@@ -5,7 +5,7 @@ mode: subagent
 model: opencode/deepseek-v4.1-flash-free
 steps: 30
 permissions:
-  - { action: *, resource: "*", effect: deny }
+  - { action: "*", resource: "*", effect: deny }
   - { action: read, resource: "*", effect: allow }
   - { action: read, resource: "*.env", effect: deny }
   - { action: read, resource: "*.env.*", effect: deny }
