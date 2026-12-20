@@ -4,7 +4,7 @@
 
 Garantizar trazabilidad, calidad y gobernanza del código fuente.
 
-Este estándar complementa y nunca sustituye a Governance Standard.
+Este estándar complementa y nunca sustituye a `FRAMEWORK.md`.
 
 ---
 
@@ -73,10 +73,10 @@ Toda funcionalidad debe pasar por Pull Request.
 
 Ciclo de vida:
 
-1. Se crea al finalizar el primer Development del Loop.
-2. Se actualiza con los informes de cada Harness posterior (Validation, Security, Documentation, DevOps cuando se ejecuten).
-3. Se revisa durante el Harness Review.
-4. Solo se hace merge tras la decisión Aprobado o Aprobado con observaciones.
+1. La abre `dev` tras su primer commit (con confirmación), vinculada al origen y al DESIGN.
+2. Se actualiza con el estado de cada etapa (devops, verify, review), enlazando `REPORT-<ID>.md`.
+3. La evalúa `review` (recomendación) y la revisa técnicamente una persona distinta del autor.
+4. Solo se hace merge tras G2 con Aprobado o Aprobado con observaciones, y el merge lo hace una persona.
 
 ### Revisiones
 
@@ -86,7 +86,7 @@ Mínimo:
 
 ### Ready
 
-Toda Pull Request debe referenciar un elemento de origen que cumpla la Definition of Ready según Governance Standard.
+Toda Pull Request debe referenciar un elemento de origen que cumpla la Definition of Ready (`FRAMEWORK.md` §2).
 
 ### Done
 
@@ -94,11 +94,11 @@ Toda Pull Request debe cumplir:
 
 Definition of Done
 
-según Governance Standard.
+(`FRAMEWORK.md` §2).
 
 ### Trazabilidad
 
-Toda funcionalidad debe estar vinculada a un elemento de origen (historia, requisito, incidencia o deuda técnica registrada, según Governance Standard), referenciado en la Pull Request y en los commits.
+Toda funcionalidad debe estar vinculada a un elemento de origen (historia, requisito, incidencia o deuda técnica registrada, según `FRAMEWORK.md`), referenciado en la Pull Request y en los commits.
 
 ---
 
@@ -138,36 +138,13 @@ Merge con vulnerabilidades críticas.
 
 ---
 
-## Quality Gate
-
-✅ Governance Standard
-
-✅ Validation completado
-
-✅ Security completado
-
-✅ Testing completado
-
-✅ Pull Request revisada
-
-✅ Sin conflictos
-
-✅ Sin vulnerabilidades críticas
-
 ---
 
-## Métricas
+## Antes del merge
 
-### Flujo
+- G2 aprobado por una persona (`REPORT-<ID>.md`).
+- Gates aplicables cumplidos, sin hallazgos Crítico/Alto abiertos y sin vulnerabilidades críticas.
+- Pull Request revisada por una persona distinta del autor.
+- Sin conflictos.
 
-- Lead Time
-- Review Time
-- Deployment Frequency
-
-### Calidad
-
-- Defectos post-merge
-
-### Seguridad
-
-- Incidentes por secretos expuestos
+Las métricas de flujo (lead time, frecuencia de despliegue) no se exigen ni se miden en este framework.

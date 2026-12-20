@@ -1,10 +1,10 @@
-# Spring Development Standard
+# Spring Standard
 
 ## Objetivo
 
 Definir los estándares obligatorios para el desarrollo backend basado en Java y Spring Boot.
 
-Este estándar complementa y nunca sustituye a Governance Standard.
+Este estándar complementa y nunca sustituye a `FRAMEWORK.md`.
 
 ---
 
@@ -39,7 +39,7 @@ Aplica a:
 ### Plataforma
 
 - Java 21
-- Spring Boot 3.x
+- Spring Boot 4.2.x
 
 ### Estructura
 
@@ -104,8 +104,8 @@ Sin datos sensibles en logs.
 
 Toda API pública debe estar documentada mediante OpenAPI:
 
-- El contrato se define en el código durante Development (anotaciones o generación automática).
-- Se verifica y publica en Documentation.
+- El contrato se define en el código (anotaciones o generación automática).
+- `dev` lo mantiene al día junto al README (gate 11); `verify` lo comprueba.
 
 ### Decisiones arquitectónicas
 
@@ -113,7 +113,7 @@ Toda decisión arquitectónica relevante debe estar respaldada por:
 
 ADR-XXX.md
 
-según Governance Standard.
+(los redacta `architect`, ver `FRAMEWORK.md` §1).
 
 ### Testing
 
@@ -167,7 +167,7 @@ Testing Standard
 
 ### Seguridad
 
-Incumplir Security Harness.
+Incumplir las políticas de seguridad (`FRAMEWORK.md` §8) y los gates 6-8.
 
 ### Secretos
 
@@ -176,44 +176,17 @@ Incumplir Security Harness.
 
 ---
 
-## Quality Gate
-
-Cada ítem se evalúa en el Harness indicado entre paréntesis; sin indicación, en Development Backend.
-
-Debe cumplir:
-
-✅ Governance Standard
-
-✅ Security Harness
-
-✅ Testing Standard
-
-✅ Contrato OpenAPI definido en el código (Development) y publicado (Documentation)
-
-✅ DTOs utilizados
-
-✅ Global Exception Handler presente
-
-✅ ADR generado cuando aplique
-
 ---
 
-## Métricas
+## Verificación
 
-### Calidad
+La hace `verify` con los gates de `FRAMEWORK.md` §4 (compilación, pruebas, cobertura, duplicación, seguridad de código, documentación).
+Además, sobre el diff, una desviación de este estándar es hallazgo **Media** (Alta si afecta a seguridad):
 
-- Complejidad
-- Duplicación
+- DTOs en las APIs, nunca entidades JPA.
+- Global Exception Handler (`@RestControllerAdvice`) presente.
+- Constructor Injection; sin lógica de negocio ni SQL en Controller.
+- ADR cuando haya decisión arquitectónica relevante.
+- Health checks si el DESIGN los pide.
 
-### Rendimiento
-
-- Tiempo de respuesta
-- Throughput
-
-### Operación
-
-- Health Checks implementados
-
-### Seguridad
-
-- Vulnerabilidades abiertas
+Rendimiento (tiempo de respuesta, throughput) y complejidad son **informativos**: solo se exigen si el DESIGN fija un objetivo medible.

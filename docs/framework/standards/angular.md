@@ -1,10 +1,10 @@
-# Angular Development Standard
+# Angular Standard
 
 ## Objetivo
 
 Definir los estándares obligatorios para el desarrollo frontend Angular.
 
-Este estándar complementa y nunca sustituye a Governance Standard.
+Este estándar complementa y nunca sustituye a `FRAMEWORK.md`.
 
 ---
 
@@ -84,11 +84,11 @@ Sin datos sensibles en mensajes de error ni en logs.
 
 ### Seguridad
 
-Cumplir Security Harness.
+Cumplir las políticas de seguridad (`FRAMEWORK.md` §8) y los gates 6-8.
 
 ### Testing
 
-Cumplir Testing Standard.
+Cumplir `testing.md`.
 
 ### Decisiones arquitectónicas
 
@@ -96,7 +96,7 @@ Toda decisión arquitectónica relevante debe estar respaldada por:
 
 ADR-XXX.md
 
-según Governance Standard.
+(los redacta `architect`, ver `FRAMEWORK.md` §1).
 
 ---
 
@@ -145,40 +145,17 @@ Manipulación directa cuando exista alternativa Angular.
 
 ---
 
-## Quality Gate
-
-✅ Governance Standard
-
-✅ Security Harness
-
-✅ Testing Standard
-
-✅ Tipado estricto
-
-✅ Gestión centralizada de errores presente
-
-✅ Lazy Loading aplicado cuando corresponda
-
-✅ ADR generado cuando aplique
-
 ---
 
-## Métricas
+## Verificación
 
-### Calidad
+La hace `verify` con los gates de `FRAMEWORK.md` §4 (compilación, pruebas, cobertura, duplicación, seguridad de código, documentación).
+Además, sobre el diff, una desviación de este estándar es hallazgo **Media** (Alta si afecta a seguridad):
 
-- Complejidad
-- Duplicación
+- Tipado estricto, sin `any` injustificado.
+- Gestión centralizada de errores (HTTP Interceptor y ErrorHandler global).
+- Lazy Loading cuando corresponda.
+- ADR cuando haya decisión arquitectónica relevante.
 
-### Rendimiento
-
-- Bundle Size
-- Tiempo de renderizado
-
-### Seguridad
-
-- Vulnerabilidades abiertas
-
-### Operación
-
-- Errores de compilación
+Antes de escribir, `dev` consulta las buenas prácticas de la versión del proyecto con el MCP `angular-cli` (`get_best_practices`).
+Tamaño de bundle y tiempo de renderizado son **informativos**: solo se exigen si el DESIGN fija un objetivo medible.

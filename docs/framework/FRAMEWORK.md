@@ -12,10 +12,12 @@
 **Escalado a Completo** si el cambio: modifica contratos de API públicos · cambia el modelo de datos · afecta a seguridad · afecta a más de un módulo o sus límites · requiere una decisión que merezca ADR.
 Hotfix = Bugfix urgente: no se omite ninguna etapa ni G1.
 
-## 2. Definition of Ready
+## 2. Definition of Ready y de Done
 
 Hay origen registrado, alcance claro, criterios de aceptación y dependencias/prioridad conocidas.
 Bugfix: pasos de reproducción y comportamiento esperado. Refactor: comportamiento observable intacto, cobertura igual o mayor.
+
+**Done:** todos los gates aplicables cumplidos (REPORT) · sin hallazgos Crítico/Alto abiertos · README/OpenAPI al día · PR revisada por una persona distinta del autor · G2 en Aprobado o Aprobado con observaciones.
 
 ## 3. Etapas
 

@@ -9,6 +9,6 @@ Complementa FRAMEWORK.md; `verify` comprueba su cumplimiento y `dev` lo aplica d
 - Todo bug corregido incluye un test de regresión.
 - Pruebas automatizables y deterministas.
 
-**Recomendado:** tests de integración (Testcontainers), Playwright en frontend, contract testing en APIs.
+**Recomendado:** tests de integración (Testcontainers sobre el daemon `dind`), Playwright en frontend, contract testing en APIs.
 
-**Prohibido:** tests no deterministas, dependencias de entornos externos, cobertura artificial o tests sin valor funcional.
+**Prohibido:** tests no deterministas, dependencias de servicios externos reales (Testcontainers sobre `dind` está permitido), cobertura artificial o tests sin valor funcional.
