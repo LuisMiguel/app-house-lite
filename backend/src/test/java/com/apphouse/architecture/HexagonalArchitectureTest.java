@@ -1,0 +1,154 @@
+package com.apphouse.architecture;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verificación automática de los límites hexagonales definidos en ADR-001.
+ *
+ * <p>Se usa la API programática de ArchUnit dentro de pruebas JUnit 5 para garantizar que las
+ * reglas se ejecutan y se reportan como pruebas (el motor JUnit de ArchUnit no se descubría en
+ * esta configuración de Surefire).</p>
+ */
+class HexagonalArchitectureTest {
+
+    private static final JavaClasses CLASSES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.apphouse");
+
+    private static final ArchRule PING_DOMAIN_DEPENDS_ONLY_ON_JDK =
+            classes()
+                    .that().resideInAPackage("..ping.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..ping.domain..");
+
+    private static final ArchRule GROUPS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..groups.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..groups.domain..");
+
+    private static final ArchRule MODULES_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..modules.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..modules.domain..");
+
+    private static final ArchRule USERS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..users.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..users.domain..");
+
+    private static final ArchRule DOMAIN_DOES_NOT_DEPEND_ON_SPRING_OR_JPA =
+            noClasses()
+                    .that().resideInAPackage("..domain..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage("org.springframework..", "jakarta.persistence..");
+
+    private static final ArchRule PING_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..ping.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..ping.domain..", "..ping.application..");
+
+    private static final ArchRule GROUPS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..groups.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..groups.domain..", "..groups.application..");
+
+    private static final ArchRule USERS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..users.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..domain..", "..users.application..");
+
+    private static final ArchRule PING_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE =
+            noClasses()
+                    .that().resideInAPackage("..ping.api..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage("..ping.infrastructure..");
+
+    private static final ArchRule API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE =
+            noClasses()
+                    .that().resideInAPackage("..api..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage("..infrastructure..");
+
+    private static final ArchRule PING_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..ping.infrastructure..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..ping.domain..",
+                            "..ping.application..",
+                            "..ping.infrastructure..",
+                            "org.springframework..");
+
+    private static final ArchRule BUSINESS_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAnyPackage(
+                            "..groups.infrastructure..",
+                            "..modules.infrastructure..",
+                            "..users.infrastructure..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..domain..",
+                            "..application..",
+                            "..infrastructure..",
+                            "org.springframework..",
+                            "jakarta..",
+                            "org.slf4j..");
+
+    private static final ArchRule SHARED_ERROR_IS_TRANSVERSAL =
+            noClasses()
+                    .that().resideInAPackage("..shared.api.error..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage("..ping..", "..groups..", "..modules..", "..users..");
+
+    @Test
+    void domainDependsOnlyOnJdk() {
+        PING_DOMAIN_DEPENDS_ONLY_ON_JDK.check(CLASSES);
+        GROUPS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
+        MODULES_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
+        USERS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
+    }
+
+    @Test
+    void domainDoesNotDependOnSpringOrJpa() {
+        DOMAIN_DOES_NOT_DEPEND_ON_SPRING_OR_JPA.check(CLASSES);
+    }
+
+    @Test
+    void applicationDependsOnlyOnDomain() {
+        PING_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
+        GROUPS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
+        USERS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
+    }
+
+    @Test
+    void apiDoesNotDependOnInfrastructure() {
+        PING_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
+        API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
+    }
+
+    @Test
+    void infrastructureDependsOnlyOnAllowedPackages() {
+        PING_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        BUSINESS_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+    }
+
+    @Test
+    void sharedErrorIsTransversal() {
+        SHARED_ERROR_IS_TRANSVERSAL.check(CLASSES);
+    }
+}

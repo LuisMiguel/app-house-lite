@@ -1,0 +1,4 @@
+backend/target
+
+# Entorno local: nunca versionar credenciales ni configuración de la máquina (.env.example sí).
+.env

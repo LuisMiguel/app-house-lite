@@ -1,0 +1,17 @@
+package com.apphouse.modules.domain.model;
+
+/**
+ * Módulo del sistema. El código es un identificador estable e inmutable usado por el código.
+ * Java puro: sin dependencias de framework.
+ */
+public record Module(Long id, String code, String name, String description, boolean active) {
+
+    public Module {
+        if (code == null || code.isBlank()) {
+            throw new IllegalArgumentException("Module code must not be blank");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Module name must not be blank");
+        }
+    }
+}

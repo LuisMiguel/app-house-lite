@@ -1,0 +1,14 @@
+target/
+.mvn/
+*.log
+logs/
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Entorno local: nunca en el contexto de build (SEC-003 / DEP-005; HIST-004).
+.env
+*.env

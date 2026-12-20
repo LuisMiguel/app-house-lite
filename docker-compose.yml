@@ -1,0 +1,70 @@
+name: app-house
+
+services:
+  backend:
+    image: app-house-backend:${APP_IMAGE_TAG:-0.1.0}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080"
+    environment:
+      SERVER_PORT: "8080"
+      JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
+      APP_DB_URL: "jdbc:postgresql://postgres:5432/${APP_DB_NAME:-appdb}"
+      APP_DB_USERNAME: "${APP_DB_USERNAME:?APP_DB_USERNAME es obligatorio: copia .env.example a .env y rellénalo}"
+      APP_DB_PASSWORD: "${APP_DB_PASSWORD:?APP_DB_PASSWORD es obligatorio: copia .env.example a .env y rellénalo}"
+      APP_INITIAL_ADMIN_EMAIL: "${APP_INITIAL_ADMIN_EMAIL:-}"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    mem_limit: 512m
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  postgres:
+    # Imagen fijada por etiqueta exacta + digest (nunca `latest`; ADR-004).
+    # Misma referencia que la suite de pruebas (PostgresTestSupport.DEFAULT_POSTGRES_IMAGE).
+    # El criterio duro OSV (cero críticas/altas) se verifica en E0 con osv-scanner (persona).
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    environment:
+      POSTGRES_DB: "${APP_DB_NAME:-appdb}"
+      POSTGRES_USER: "${APP_DB_USERNAME:?APP_DB_USERNAME es obligatorio: copia .env.example a .env y rellénalo}"
+      POSTGRES_PASSWORD: "${APP_DB_PASSWORD:?APP_DB_PASSWORD es obligatorio: copia .env.example a .env y rellénalo}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres-data:

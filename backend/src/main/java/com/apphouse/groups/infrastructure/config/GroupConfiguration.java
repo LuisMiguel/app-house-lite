@@ -1,0 +1,33 @@
+package com.apphouse.groups.infrastructure.config;
+
+import com.apphouse.groups.application.service.GroupHierarchyService;
+import com.apphouse.groups.domain.port.in.GroupHierarchyUseCase;
+import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.groups.infrastructure.persistence.GroupMapper;
+import com.apphouse.groups.infrastructure.persistence.GroupPersistenceAdapter;
+import com.apphouse.groups.infrastructure.persistence.GroupSpringDataRepository;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Wiring de beans del dominio de grupos (constructor injection, sin anotaciones en dominio).
+ */
+@Configuration
+public class GroupConfiguration {
+
+    @Bean
+    public GroupMapper groupMapper() {
+        return new GroupMapper();
+    }
+
+    @Bean
+    public GroupRepository groupRepository(
+            GroupSpringDataRepository repository, GroupMapper mapper) {
+        return new GroupPersistenceAdapter(repository, mapper);
+    }
+
+    @Bean
+    public GroupHierarchyUseCase groupHierarchyUseCase(GroupRepository groupRepository) {
+        return new GroupHierarchyService(groupRepository);
+    }
+}

@@ -1,0 +1,8 @@
+# EOL LF obligatorio: el despliegue se ejecuta también desde Windows (RSK-012).
+Dockerfile text eol=lf
+*.dockerignore text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+.env.example text eol=lf
+backend/mvnw text eol=lf
+backend/mvnw.cmd text eol=crlf

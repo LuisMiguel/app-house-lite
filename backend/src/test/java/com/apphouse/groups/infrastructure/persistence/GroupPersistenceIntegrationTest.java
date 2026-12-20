@@ -1,0 +1,101 @@
+package com.apphouse.groups.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.model.InvalidGroupHierarchyException;
+import com.apphouse.groups.domain.port.in.GroupHierarchyUseCase;
+import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.modules.domain.model.Module;
+import com.apphouse.modules.domain.port.out.ModuleRepository;
+import com.apphouse.support.PostgresTestSupport;
+import java.time.Instant;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+
+@SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
+class GroupPersistenceIntegrationTest extends PostgresTestSupport {
+
+    @Autowired
+    private GroupRepository groupRepository;
+
+    @Autowired
+    private GroupHierarchyUseCase groupHierarchyUseCase;
+
+    @Autowired
+    private ModuleRepository moduleRepository;
+
+    @Test
+    void seedDataCreatesSingleRootAndSystemModules() {
+        assertThat(groupRepository.findRoot())
+                .isPresent()
+                .get()
+                .satisfies(root -> assertThat(root.parentId()).isNull());
+        assertThat(moduleRepository.findAll())
+                .extracting(Module::code)
+                .contains("users", "groups", "modules", "access-logs");
+    }
+
+    @Test
+    void recursiveQueryReturnsSelfAndDescendantsOnThreeLevels() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group level1 = saveChild("subtree-level-1", root.id());
+        Group level2 = saveChild("subtree-level-2", level1.id());
+        Group level3 = saveChild("subtree-level-3", level2.id());
+
+        List<Group> subtree = groupRepository.findSubtreeIncludingSelf(level1.id());
+
+        assertThat(subtree)
+                .extracting(Group::id)
+                .containsExactlyInAnyOrder(level1.id(), level2.id(), level3.id());
+        assertThat(groupRepository.findSubtreeIncludingSelf(root.id()))
+                .extracting(Group::id)
+                .contains(root.id(), level1.id(), level2.id(), level3.id());
+        assertThat(groupRepository.findSubtreeIncludingSelf(level3.id()))
+                .extracting(Group::id)
+                .containsExactly(level3.id());
+    }
+
+    @Test
+    void siblingNameIsUniqueUnderSameParent() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group parent = saveChild("sibling-parent", root.id());
+        saveChild("duplicate-sibling", parent.id());
+
+        assertThat(groupRepository.existsByParentIdAndName(parent.id(), "duplicate-sibling"))
+                .isTrue();
+        assertThat(groupRepository.existsByParentIdAndName(parent.id(), "missing-sibling"))
+                .isFalse();
+        assertThatThrownBy(() -> saveChild("duplicate-sibling", parent.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void moveGroupRejectsCyclesAndAllowsValidMove() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group parent = saveChild("move-parent", root.id());
+        Group child = saveChild("move-child", parent.id());
+        Group grandchild = saveChild("move-grandchild", child.id());
+
+        assertThatThrownBy(() -> groupHierarchyUseCase.moveGroup(parent.id(), grandchild.id()))
+                .isInstanceOf(InvalidGroupHierarchyException.class);
+        assertThat(groupRepository.findById(parent.id()).orElseThrow().parentId())
+                .isEqualTo(root.id());
+
+        Group moved = groupHierarchyUseCase.moveGroup(grandchild.id(), root.id());
+
+        assertThat(moved.parentId()).isEqualTo(root.id());
+        assertThat(groupHierarchyUseCase.findSubtree(parent.id()))
+                .extracting(Group::id)
+                .containsExactlyInAnyOrder(parent.id(), child.id());
+    }
+
+    private Group saveChild(String name, Long parentId) {
+        return groupRepository.save(
+                new Group(null, name, "integration test", parentId, Instant.now()));
+    }
+}
