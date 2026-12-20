@@ -1,6 +1,6 @@
 # FRAMEWORK — Reglas normativas
 
-Única fuente de verdad. Los agentes la leen una vez; no hay Harness ni Loops en documentos aparte.
+Única fuente de verdad. Los agentes la leen una vez; las reglas de cada etapa están en su propio agente.
 
 ## 1. Tipo de cambio y modo
 

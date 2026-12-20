@@ -117,9 +117,7 @@ ADR-XXX.md
 
 ### Testing
 
-Toda estrategia de pruebas debe cumplir:
-
-Testing Standard
+Toda estrategia de pruebas debe cumplir `testing.md`.
 
 ---
 

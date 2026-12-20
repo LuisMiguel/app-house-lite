@@ -46,6 +46,15 @@ Análisis de solo lectura sobre el estado actual:
 8. **Documentación (gate 11).** Actualizar `backend/README.md` con configuración y variables de entorno, migraciones/semilla, comportamiento del administrador inicial, pruebas (Docker/Testcontainers y `dind`), arquitectura de los nuevos dominios, sección de despliegue acorde a `Dockerfile`/`docker-compose.yml` y entrada en el historial; corregir la referencia inexistente a `docs/api/openapi.json`. No hay cambios de API (OpenAPI sin cambios de contrato).
 9. **Etapas y orden.** Orden estándar: `dev` → `devops` (aplica: Feature y hay configuración, despliegue, dependencias y variables de entorno) → `verify` → `review` → G2. Sin desviaciones ni ADR.
 
+## Adenda 2026-12-20 · Reverificación del análisis (reanudación)
+
+Revisión de solo lectura del estado actual antes de confirmar G1; no cambia alcance, solución, riesgos ni decisiones (sin ADR):
+
+- `backend/pom.xml` sigue sin `spring-boot-starter-flyway` (declara `flyway-core` y `flyway-database-postgresql`). Context7 (Spring Boot 4) confirma que `FlywayAutoConfiguration` está en el módulo `spring-boot-flyway` y que el starter `spring-boot-starter-flyway` + `org.flywaydb:flyway-database-postgresql` es lo que ejecuta las migraciones en PostgreSQL.
+- Se confirman las brechas 1–4: migraciones V1/V2, dominios, puertos, adaptadores JPA, bootstrap del administrador y pruebas ya existen; `application.yml` usa datasource por variables de entorno con `ddl-auto: validate`; `backend/README.md` está desactualizado (incluida la referencia a `docs/api/openapi.json`, inexistente); `docker-compose.yml`, `.env.example`, `backend/Dockerfile` y `backend/.dockerignore` están presentes.
+- La rama `feature/HIST-009-access-data-model` existe y contiene el commit `9d30fe8` con este DESIGN; no hay `docs/adr/` ni `docs/reports/` con artefactos previos.
+- No se fijan ni cambian versiones de dependencias ni imágenes, por lo que no aplica nueva consulta OSV.
+
 ## Componentes, APIs y datos afectados
 
 | Elemento | Cambio |

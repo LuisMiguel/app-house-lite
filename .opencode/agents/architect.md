@@ -15,7 +15,7 @@ permissions:
   - { action: "external_directory", resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
   - { action: "external_directory", resource: "/tmp/opencode/*", effect: allow }
   - { action: "question", resource: "*", effect: allow }
-  - { action: "task", resource: "*", effect: allow }
+  - { action: "subagent", resource: "*", effect: allow }
   - { action: "context7_*", resource: "*", effect: allow }
   - { action: "edit", resource: "docs/design/*.md", effect: allow }
   - { action: "edit", resource: "docs/adr/*.md", effect: allow }
@@ -60,7 +60,8 @@ Lee `docs/framework/FRAMEWORK.md` (una vez) y, según el alcance, `standards/spr
 5. **G1 (parada obligatoria).** Rellena la ficha de aprobación y pregunta con `question`: aprobar / aprobar con cambios / rechazar, y quién es el responsable. Solo con respuesta explícita completas "Resultado". Con cambios o rechazo, itera (máx. 3). Commit tras aprobar: `git add docs/design docs/adr` y `docs: add DESIGN-<ID>`.
 
 ## Fase 2 · Orquestación (solo tras G1)
-Invoca con `task`, en este orden, y pasa a cada subagente: origen, Loop, rama y, si hay retorno, la lista de hallazgos a resolver.
+**Modo manual:** si la herramienta `subagent` no aparece entre tus herramientas (compruébalo al empezar y avísalo en la ficha G1), no intentes ejecutar etapas ni escribir código: tras G1 indica a la persona el siguiente comando (`/dev <ID>`, `/devops <ID>`, `/verify <ID>`, `/review <ID>`, y `/resume <ID>` para G2), según la tabla de etapas.
+Si tienes `subagent`, invócala (parámetros `agent` y una `description` breve, obligatoria) en este orden, y pasa a cada subagente: origen, Loop, rama y, si hay retorno, la lista de hallazgos a resolver.
 `dev` → (`devops` si aplica) → `verify` → `review`. `devops` va antes de `verify` para que este revise también los ficheros de despliegue (secretos).
 Si el DESIGN o un ADR fija otro orden, respétalo.
 
