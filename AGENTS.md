@@ -6,10 +6,10 @@ Ante conflicto: FRAMEWORK > seguridad > testing > Spring/Angular/Git.
 
 ## Flujo
 
-`/feature ID` · `/bugfix ID` · `/refactor ID` → **architect** diseña → **G1: tú apruebas el diseño** → **dev** → **verify** → **devops** (si aplica) → **review** → **G2: tú decides**.
+`/feature ID` · `/bugfix ID` · `/refactor ID` → **architect** diseña → **G1: tú apruebas el diseño** → **dev** → **devops** (si aplica) → **verify** → **review** → **G2: tú decides**.
 
 Entre G1 y G2 los agentes trabajan solos: si una etapa falla, vuelven a la etapa responsable y reintentan (máx. 3 por etapa). Solo te interrumpen para lo de la tabla siguiente.
-Si la sesión se corta o aportas evidencia: `/resume ID`. Para ver el estado: `/status ID`.
+Si la sesión se corta o tras una parada: `/resume ID`. Para ver el estado: `/status ID`.
 
 ## Qué aprueba una persona, por qué y cómo
 
@@ -19,9 +19,8 @@ Si la sesión se corta o aportas evidencia: `/resume ID`. Para ver el estado: `/
 | **G2 · Decisión final** | Independencia: decide alguien distinto de quien generó el cambio | Tras `review`, antes del merge | Ficha al inicio del REPORT. Mismas tres respuestas |
 | Excepciones a un estándar y riesgos aceptados | Rompen una regla permanente o asumen impacto | Se listan en la ficha de G2 | Se aprueban junto con G2 |
 | `git push`, PR, merge | Acciones compartidas o irreversibles | Cuando el agente las necesita | Confirmación en el momento; el merge es siempre tuyo |
-| Evidencia de lo que el agente no puede ejecutar (Docker) | No hay Docker en el contenedor | Solo si el DESIGN lo marca | Pegas la salida cruda en `docs/evidence/<ID>.md` |
 
-Todo lo demás es autónomo: ramas, commits locales, ejecutar pruebas, corregir fallos, actualizar README/OpenAPI.
+Todo lo demás es autónomo: ramas, commits locales, ejecutar pruebas, construir y levantar contenedores en `dind`, corregir fallos, actualizar README/OpenAPI.
 
 ## Reglas comunes
 
@@ -40,12 +39,14 @@ No cargues todo. Lee `FRAMEWORK.md` una vez y, según el alcance: `standards/{sp
 ## Estructura asumida
 
 ```text
-backend/  frontend/  docs/{backlog,design,adr,reports,evidence,framework,templates}/
+backend/  frontend/  docs/{backlog,design,adr,reports,framework,templates}/
 ```
 
 ## Entorno
 
-Servicios (desde este contenedor, no `localhost`): `postgres:5432` (`appdb`), `redis:6379` (con contraseña), `sonarqube:9000`. Angular: `ng serve --host 0.0.0.0`.
+Servicios (desde este contenedor, no `localhost`): `postgres:5432` (`appdb`), `redis:6379` (con contraseña), `sonarqube:9000` (Community Build 26.12). Angular: `ng serve --host 0.0.0.0`.
+Docker: CLI contra el daemon aislado `dind` (`DOCKER_HOST=tcp://dind:2375`); no es el Docker del host y no se cambia. Los puertos de lo que se lance publican en `dind`: usa `http://dind:<puerto>`. Testcontainers: si no alcanza los puertos, prueba `TESTCONTAINERS_HOST_OVERRIDE=dind` (no verificado).
+MCP por agente: `context7` (architect, dev), `playwright` (dev, verify; solo localhost o `dind`, nunca webs externas), `sonarqube` (verify), `angular-cli` (dev). `devops` y `review` no usan ninguno. Ningún agente lee ni imprime tokens (`SONAR_TOKEN*`, `GH_TOKEN`).
 
 ## Idioma
 

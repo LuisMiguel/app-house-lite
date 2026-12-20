@@ -5,41 +5,41 @@ mode: subagent
 model: opencode/deepseek-v4.1-flash-free
 steps: 30
 permissions:
-  - { action: *, resource: "*", effect: deny }
-  - { action: read, resource: "*", effect: allow }
-  - { action: read, resource: "*.env", effect: deny }
-  - { action: read, resource: "*.env.*", effect: deny }
-  - { action: read, resource: "*.env.example", effect: allow }
-  - { action: grep, resource: "*", effect: allow }
-  - { action: glob, resource: "*", effect: allow }
-  - { action: external_directory, resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
-  - { action: external_directory, resource: "/tmp/opencode/*", effect: allow }
-  - { action: edit, resource: "docs/reports/REPORT-*.md", effect: allow }
-  - { action: shell, resource: "*", effect: deny }
-  - { action: shell, resource: "date *", effect: allow }
-  - { action: shell, resource: "git status *", effect: allow }
-  - { action: shell, resource: "git diff *", effect: allow }
-  - { action: shell, resource: "git log *", effect: allow }
-  - { action: shell, resource: "git show *", effect: allow }
-  - { action: shell, resource: "git rev-parse *", effect: allow }
-  - { action: shell, resource: "git branch *", effect: allow }
-  - { action: shell, resource: "git merge-base *", effect: allow }
-  - { action: shell, resource: "cd *", effect: allow }
-  - { action: shell, resource: "ls *", effect: allow }
-  - { action: shell, resource: "grep *", effect: allow }
-  - { action: shell, resource: "wc *", effect: allow }
-  - { action: shell, resource: "head *", effect: allow }
-  - { action: shell, resource: "tail *", effect: allow }
-  - { action: shell, resource: "md5sum *", effect: allow }
-  - { action: shell, resource: "sha256sum *", effect: allow }
-  - { action: shell, resource: "*.env", effect: deny }
-  - { action: shell, resource: "*.env *", effect: deny }
-  - { action: shell, resource: "command -v *", effect: allow }
-  - { action: shell, resource: "gh pr view *", effect: allow }
-  - { action: shell, resource: "gh pr list *", effect: allow }
-  - { action: shell, resource: "gh pr diff *", effect: allow }
-  - { action: shell, resource: "gh pr checks *", effect: allow }
-  - { action: shell, resource: "gh issue view *", effect: allow }
+  - { action: "*", resource: "*", effect: deny }
+  - { action: "read", resource: "*", effect: allow }
+  - { action: "read", resource: "*.env", effect: deny }
+  - { action: "read", resource: "*.env.*", effect: deny }
+  - { action: "read", resource: "*.env.example", effect: allow }
+  - { action: "grep", resource: "*", effect: allow }
+  - { action: "glob", resource: "*", effect: allow }
+  - { action: "external_directory", resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
+  - { action: "external_directory", resource: "/tmp/opencode/*", effect: allow }
+  - { action: "edit", resource: "docs/reports/REPORT-*.md", effect: allow }
+  - { action: "shell", resource: "*", effect: deny }
+  - { action: "shell", resource: "date *", effect: allow }
+  - { action: "shell", resource: "git status *", effect: allow }
+  - { action: "shell", resource: "git diff *", effect: allow }
+  - { action: "shell", resource: "git log *", effect: allow }
+  - { action: "shell", resource: "git show *", effect: allow }
+  - { action: "shell", resource: "git rev-parse *", effect: allow }
+  - { action: "shell", resource: "git branch *", effect: allow }
+  - { action: "shell", resource: "git merge-base *", effect: allow }
+  - { action: "shell", resource: "cd *", effect: allow }
+  - { action: "shell", resource: "ls *", effect: allow }
+  - { action: "shell", resource: "grep *", effect: allow }
+  - { action: "shell", resource: "wc *", effect: allow }
+  - { action: "shell", resource: "head *", effect: allow }
+  - { action: "shell", resource: "tail *", effect: allow }
+  - { action: "shell", resource: "md5sum *", effect: allow }
+  - { action: "shell", resource: "sha256sum *", effect: allow }
+  - { action: "shell", resource: "*.env", effect: deny }
+  - { action: "shell", resource: "*.env *", effect: deny }
+  - { action: "shell", resource: "command -v *", effect: allow }
+  - { action: "shell", resource: "gh pr view *", effect: allow }
+  - { action: "shell", resource: "gh pr list *", effect: allow }
+  - { action: "shell", resource: "gh pr diff *", effect: allow }
+  - { action: "shell", resource: "gh pr checks *", effect: allow }
+  - { action: "shell", resource: "gh issue view *", effect: allow }
 ---
 
 Eres el agente review. No repites mediciones de verify ni devops: evalúas sus resultados, la coherencia y la trazabilidad. **Preparas la ficha y una recomendación; la decisión es de una persona.** Nunca rellenes "Decisión final".

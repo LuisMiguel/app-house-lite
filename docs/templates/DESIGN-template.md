@@ -10,7 +10,7 @@
 | **Por qué lo decides tú** | El agente no aprueba su propio diseño. Tras tu respuesta construye hasta G2 sin parar. |
 | **Qué cambia** | <componentes, APIs y datos afectados, 1-3 líneas> |
 | **Riesgos que aceptas** | <RSK-001 (severidad): 1 línea cada uno, o "ninguno relevante"> |
-| **Te señalo** | <ADR, versiones verificadas con OSV, pasos con Docker que te tocan, o "nada"> |
+| **Te señalo** | <ADR, versiones verificadas con OSV, excepciones previstas, o "nada"> |
 | **Responde** | `aprobado` · `aprobado con cambios: …` · `rechazado: …` |
 | **Resultado** | _(lo rellena el agente tras tu respuesta)_ Responsable · fecha · resultado |
 
@@ -48,4 +48,5 @@ API pública: Sí/No · Modelo de datos: Sí/No · Seguridad: Sí/No · Más de 
 | # | Tarea | Backend/Frontend |
 |---|---|---|
 
-Etapas: dev ✔ · verify ✔ · review ✔ · devops: Sí/No (motivo) · pasos con Docker para una persona: Sí/No
+Etapas: dev ✔ · devops: Sí/No (motivo) · verify ✔ · review ✔
+Si hay despliegue, qué mide devops: versiones de imagen, salud, tamaños, arranque.

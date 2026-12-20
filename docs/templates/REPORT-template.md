@@ -11,7 +11,7 @@
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
 | **Recomendación del agente** | Aprobado / Aprobado con observaciones / Rechazado → vuelve a: … · Motivo en una línea |
 | **Verificado (ver Gates)** | N de N gates cumplidos · hallazgos abiertos: C/A/M/B = 0/0/n/n |
-| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, evidencia aportada por personas, lo no medible> |
+| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, lo no medible> |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
@@ -57,7 +57,7 @@ Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor 
 
 ## Operación (solo si aplica)
 
-Resumen de gate 12 y métricas "no medido" con el comando para medirlas. Si no aplica: "No aplica: el cambio no toca config, Docker, scripts, dependencias ni variables de entorno".
+Resumen de gate 12 con comandos y cifras medidas en `dind`; lo "no medido" con su comando. Si no aplica: "No aplica: el cambio no toca config, Docker, scripts, dependencias ni variables de entorno".
 
 ## Detalle de verificación (solo valores medidos)
 

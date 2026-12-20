@@ -24,11 +24,12 @@ Bugfix: pasos de reproducción y comportamiento esperado. Refactor: comportamien
 | Diseño | architect | siempre | `DESIGN-<ID>.md` (+ ADR si hay decisión relevante) |
 | **G1** | persona | siempre | aprobación del diseño |
 | Desarrollo | dev | siempre (backend y/o frontend según el plan) | código, tests, README/OpenAPI si cambian |
+| Operación | devops | Feature siempre; Bugfix/Refactor solo si cambia config, Docker, scripts, dependencias o variables de entorno | artefactos de despliegue y sección Operación del REPORT |
 | Verificación | verify | siempre | secciones de calidad y seguridad del REPORT |
-| Operación | devops | Feature siempre; Bugfix/Refactor solo si cambia config, Docker, scripts, dependencias o variables de entorno | sección Operación del REPORT |
 | Revisión | review | siempre | ficha de decisión del REPORT |
 | **G2** | persona | siempre | decisión final |
 
+`devops` va antes de `verify` para que este revise también los ficheros de despliegue.
 La documentación la actualiza `dev` como parte de "hecho" y `verify` la comprueba (gate 11): no hay etapa aparte.
 
 ## 4. Gates
@@ -40,7 +41,7 @@ Cada gate solo se da por cumplido con la **fuente** indicada. Si no se puede med
 | 1 | Compila | 0 errores | `mvn`/`ng build` | verify | dev |
 | 2 | Pruebas | 0 fallidas | `mvn test`/`ng test` | verify | dev |
 | 3 | Cobertura de código nuevo/modificado | ≥ 80 % (la global es informativa) | JaCoCo / `--code-coverage` | verify | dev |
-| 4 | Duplicación | ≤ 5 % | SonarQube | verify | dev |
+| 4 | Duplicación | ≤ 5 % | SonarQube (MCP `sonarqube` o su API) | verify | dev |
 | 5 | Criterios de aceptación | todos con evidencia | test, ejecución o código | verify | dev (architect si el diseño no los cubre) |
 | 6 | Secretos | 0 en código, config e imágenes | `grep` + hotspots Sonar | verify, devops | dev |
 | 7 | Vulnerabilidades críticas | 0 | OWASP DC / `npm audit` / OSV con consulta de control | verify | dev |
@@ -48,7 +49,7 @@ Cada gate solo se da por cumplido con la **fuente** indicada. Si no se puede med
 | 9 | Bugfix: regresión | el test falla sin el arreglo y pasa con él | worktree en el commit base | verify | dev |
 | 10 | Refactor: tests intactos | 0 tests borrados, desactivados o con aserciones cambiadas | `git diff` de tests | verify | dev |
 | 11 | Documentación | README/OpenAPI al día si cambió API o comportamiento | `git diff` | verify | dev |
-| 12 | Operación (si aplica) | versiones fijadas, no root, healthcheck, recuperación, reproducible | lectura estática + evidencia E1 | devops | devops |
+| 12 | Operación (si aplica) | versiones fijadas, no root, servicio healthy, recuperación, build reproducible | lectura estática + `docker build`/`compose` ejecutados (daemon `dind`) | devops | devops |
 | 13 | Trazabilidad | origen → DESIGN → código → tests → REPORT → PR | referencias | review | architect |
 
 Informativos (se registran, no bloquean): complejidad, rendimiento, dependencias desactualizadas sin vulnerabilidad (Media/Baja), warnings.
@@ -100,6 +101,5 @@ La PR necesita además un revisor técnico distinto del autor (git.md).
 | DESIGN | `docs/design/DESIGN-<ID>.md` | architect | siempre |
 | ADR | `docs/adr/ADR-NNN.md` | architect | solo con decisión arquitectónica relevante |
 | REPORT | `docs/reports/REPORT-<ID>.md` | verify, devops y review (cada uno su sección); G2 lo registra architect | siempre |
-| Evidencia | `docs/evidence/<ID>.md` | la persona | solo si hay pasos con Docker |
 
 Los artefactos no se borran; la versión vigente es la última y el historial está en git.

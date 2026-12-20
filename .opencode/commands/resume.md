@@ -3,7 +3,7 @@ description: "Retoma un Loop tras una parada o tras aportar evidencia: /resume I
 agent: architect
 subagent: false
 ---
-Retoma el Loop del origen $1. Sin modificar nada todavía, deduce el estado: `DESIGN-$1.md` (¿G1 aprobado?), `REPORT-$1.md` (gates, iteraciones, hallazgos abiertos, decisión), `docs/evidence/$1.md` (¿E0/E1 aportadas y con commit vigente?) y `git status`/`git log` de la rama.
+Retoma el Loop del origen $1. Sin modificar nada todavía, deduce el estado: `DESIGN-$1.md` (¿G1 aprobado?), `REPORT-$1.md` (gates, iteraciones, hallazgos abiertos, decisión) y `git status`/`git log` de la rama.
 Continúa desde la primera etapa pendiente según tu Fase 2 (o pide G1/G2 si toca). No repitas etapas cuyo resultado sigue vigente.
 
-Notas de la persona (decisión, evidencia aportada, etc.): $2
+Notas de la persona (decisión, excepción concedida, etc.): $2
