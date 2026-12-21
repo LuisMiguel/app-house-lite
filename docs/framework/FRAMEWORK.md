@@ -42,7 +42,7 @@ Cada gate solo se da por cumplido con la **fuente** indicada. Si no se puede med
 |---|---|---|---|---|---|
 | 1 | Compila | 0 errores | `mvn`/`ng build` | verify | dev |
 | 2 | Pruebas | 0 fallidas | `mvn test`/`ng test` | verify | dev |
-| 3 | Cobertura de código nuevo/modificado | ≥ 80 % (la global es informativa) | JaCoCo / `--code-coverage` | verify | dev |
+| 3 | Cobertura de código nuevo/modificado | ≥ 80 % (la global es informativa) | JaCoCo vía `scripts/jacoco-coverage.py` (nivel clase) o medidas *new code* de Sonar / `--code-coverage` | verify | dev |
 | 4 | Duplicación | ≤ 5 % | SonarQube (MCP `sonarqube` o su API) | verify | dev |
 | 5 | Criterios de aceptación | todos con evidencia | test, ejecución o código | verify | dev (architect si el diseño no los cubre) |
 | 6 | Secretos | 0 en código, config e imágenes | `grep` + hotspots Sonar | verify, devops | dev |

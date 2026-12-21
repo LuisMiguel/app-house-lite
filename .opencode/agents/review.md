@@ -13,7 +13,7 @@ permissions:
   - { action: "grep", resource: "*", effect: allow }
   - { action: "glob", resource: "*", effect: allow }
   - { action: "external_directory", resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
-  - { action: "external_directory", resource: "/tmp/opencode/*", effect: allow }
+  - { action: "external_directory", resource: "/tmp/*", effect: allow }
   - { action: "edit", resource: "docs/reports/REPORT-*.md", effect: allow }
   - { action: "shell", resource: "*", effect: deny }
   - { action: "shell", resource: "date *", effect: allow }
@@ -24,6 +24,10 @@ permissions:
   - { action: "shell", resource: "git rev-parse *", effect: allow }
   - { action: "shell", resource: "git branch *", effect: allow }
   - { action: "shell", resource: "git merge-base *", effect: allow }
+  - { action: "shell", resource: "git ls-files *", effect: allow }
+  - { action: "shell", resource: "git grep *", effect: allow }
+  - { action: "shell", resource: "git rev-list *", effect: allow }
+  - { action: "shell", resource: "git ls-tree *", effect: allow }
   - { action: "shell", resource: "cd *", effect: allow }
   - { action: "shell", resource: "ls *", effect: allow }
   - { action: "shell", resource: "grep *", effect: allow }
@@ -32,6 +36,30 @@ permissions:
   - { action: "shell", resource: "tail *", effect: allow }
   - { action: "shell", resource: "md5sum *", effect: allow }
   - { action: "shell", resource: "sha256sum *", effect: allow }
+  - { action: "shell", resource: "pwd *", effect: allow }
+  - { action: "shell", resource: "id *", effect: allow }
+  - { action: "shell", resource: "whoami *", effect: allow }
+  - { action: "shell", resource: "which *", effect: allow }
+  - { action: "shell", resource: "command -v *", effect: allow }
+  - { action: "shell", resource: "df *", effect: allow }
+  - { action: "shell", resource: "stat *", effect: allow }
+  - { action: "shell", resource: "diff *", effect: allow }
+  - { action: "shell", resource: "sleep *", effect: allow }
+  - { action: "shell", resource: "seq *", effect: allow }
+  - { action: "shell", resource: "printf *", effect: allow }
+  - { action: "shell", resource: "echo *", effect: allow }
+  - { action: "shell", resource: "jq *", effect: allow }
+  - { action: "shell", resource: "sort *", effect: allow }
+  - { action: "shell", resource: "uniq *", effect: allow }
+  - { action: "shell", resource: "cut *", effect: allow }
+  - { action: "shell", resource: "tr *", effect: allow }
+  - { action: "shell", resource: "time *", effect: allow }
+  - { action: "shell", resource: "/usr/bin/time *", effect: allow }
+  - { action: "shell", resource: "mkdir -p /tmp/*", effect: allow }
+  - { action: "shell", resource: "cp /tmp/* /tmp/*", effect: allow }
+  - { action: "shell", resource: "java -version", effect: allow }
+  - { action: "shell", resource: "mvn -v", effect: allow }
+  - { action: "shell", resource: "node -v", effect: allow }
   - { action: "shell", resource: "*.env", effect: deny }
   - { action: "shell", resource: "*.env *", effect: deny }
   - { action: "shell", resource: "command -v *", effect: allow }

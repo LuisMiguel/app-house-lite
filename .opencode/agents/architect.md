@@ -13,7 +13,7 @@ permissions:
   - { action: "grep", resource: "*", effect: allow }
   - { action: "glob", resource: "*", effect: allow }
   - { action: "external_directory", resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
-  - { action: "external_directory", resource: "/tmp/opencode/*", effect: allow }
+  - { action: "external_directory", resource: "/tmp/*", effect: allow }
   - { action: "question", resource: "*", effect: allow }
   - { action: "subagent", resource: "*", effect: allow }
   - { action: "context7_*", resource: "*", effect: allow }
@@ -28,6 +28,10 @@ permissions:
   - { action: "shell", resource: "git rev-parse *", effect: allow }
   - { action: "shell", resource: "git branch *", effect: allow }
   - { action: "shell", resource: "git merge-base *", effect: allow }
+  - { action: "shell", resource: "git ls-files *", effect: allow }
+  - { action: "shell", resource: "git grep *", effect: allow }
+  - { action: "shell", resource: "git rev-list *", effect: allow }
+  - { action: "shell", resource: "git ls-tree *", effect: allow }
   - { action: "shell", resource: "git switch -c *", effect: allow }
   - { action: "shell", resource: "git checkout -b *", effect: allow }
   - { action: "shell", resource: "git add docs/*", effect: allow }
@@ -35,6 +39,12 @@ permissions:
   - { action: "shell", resource: "curl -s https://api.osv.dev/*", effect: allow }
   - { action: "shell", resource: "curl -sf https://api.osv.dev/*", effect: allow }
   - { action: "shell", resource: "curl -s -X POST https://api.osv.dev/*", effect: allow }
+  - { action: "shell", resource: "sudo *", effect: deny }
+  - { action: "shell", resource: "su *", effect: deny }
+  - { action: "shell", resource: "*-X *sonarqube:9000*", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000*-X *", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000*--data*", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000* -d *", effect: deny }
   - { action: "shell", resource: "git push --force *", effect: deny }
   - { action: "shell", resource: "git reset --hard *", effect: deny }
   - { action: "shell", resource: "rm -rf *", effect: deny }

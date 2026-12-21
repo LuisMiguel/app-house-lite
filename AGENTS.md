@@ -9,7 +9,7 @@ Ante conflicto: FRAMEWORK > seguridad > testing > Spring/Angular/Git.
 `/feature ID` · `/bugfix ID` · `/refactor ID` → **architect** diseña → **G1: tú apruebas el diseño** → **dev** → **devops** (si aplica) → **verify** → **review** → **G2: tú decides**.
 
 Entre G1 y G2 los agentes trabajan solos: si una etapa falla, vuelven a la etapa responsable y reintentan (máx. 3 por etapa). Solo te interrumpen para lo de la tabla siguiente.
-Si la sesión se corta o tras una parada: `/resume ID`. Para ver el estado: `/status ID`.
+Si la sesión se corta o tras una parada: `/resume ID`. Si tu opencode no deja a `architect` lanzar subagentes, ejecuta tú cada etapa: `/dev ID` → `/devops ID` (si aplica) → `/verify ID` → `/review ID` → `/resume ID` (G2). Para ver el estado: `/status ID`.
 
 ## Qué aprueba una persona, por qué y cómo
 
@@ -39,7 +39,7 @@ No cargues todo. Lee `FRAMEWORK.md` una vez y, según el alcance: `standards/{sp
 ## Estructura asumida
 
 ```text
-backend/  frontend/  docs/{backlog,design,adr,reports,framework,templates}/
+backend/  frontend/  scripts/  docs/{backlog,design,adr,reports,framework,templates}/
 ```
 
 ## Entorno

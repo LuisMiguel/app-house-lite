@@ -39,7 +39,7 @@ Aplica a:
 ### Plataforma
 
 - Java 21
-- Spring Boot 4.2.x
+- Spring Boot 3.x
 
 ### Estructura
 
