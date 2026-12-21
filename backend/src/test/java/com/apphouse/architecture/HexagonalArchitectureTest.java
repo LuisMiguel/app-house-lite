@@ -46,6 +46,12 @@ class HexagonalArchitectureTest {
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage("java..", "..users.domain..");
 
+    private static final ArchRule AUTH_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..auth.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..auth.domain..", "..users.domain..");
+
     private static final ArchRule DOMAIN_DOES_NOT_DEPEND_ON_SPRING_OR_JPA =
             noClasses()
                     .that().resideInAPackage("..domain..")
@@ -69,6 +75,12 @@ class HexagonalArchitectureTest {
                     .that().resideInAPackage("..users.application..")
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage("java..", "..domain..", "..users.application..");
+
+    private static final ArchRule AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..auth.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..domain..", "..auth.application..");
 
     private static final ArchRule PING_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE =
             noClasses()
@@ -109,11 +121,33 @@ class HexagonalArchitectureTest {
                             "jakarta..",
                             "org.slf4j..");
 
+    private static final ArchRule AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..auth.infrastructure..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..auth.domain..",
+                            "..auth.application..",
+                            "..auth.infrastructure..",
+                            "..users.domain..",
+                            "..groups.domain..",
+                            "org.springframework..",
+                            "jakarta..",
+                            "org.slf4j..");
+
+    private static final ArchRule AUTH_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE =
+            noClasses()
+                    .that().resideInAPackage("..auth.api..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage("..auth.infrastructure..");
+
     private static final ArchRule SHARED_ERROR_IS_TRANSVERSAL =
             noClasses()
                     .that().resideInAPackage("..shared.api.error..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage("..ping..", "..groups..", "..modules..", "..users..");
+                    .resideInAnyPackage("..ping..", "..groups..", "..modules..", "..users..",
+                            "..auth..");
 
     @Test
     void domainDependsOnlyOnJdk() {
@@ -121,6 +155,7 @@ class HexagonalArchitectureTest {
         GROUPS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
         MODULES_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
         USERS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
+        AUTH_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN.check(CLASSES);
     }
 
     @Test
@@ -133,18 +168,21 @@ class HexagonalArchitectureTest {
         PING_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         GROUPS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         USERS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
+        AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
     }
 
     @Test
     void apiDoesNotDependOnInfrastructure() {
         PING_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
         API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
+        AUTH_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
     }
 
     @Test
     void infrastructureDependsOnlyOnAllowedPackages() {
         PING_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         BUSINESS_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 
     @Test
