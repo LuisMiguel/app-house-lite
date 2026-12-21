@@ -18,6 +18,11 @@ services:
       APP_DB_USERNAME: "${APP_DB_USERNAME:?APP_DB_USERNAME es obligatorio: copia .env.example a .env y rellénalo}"
       APP_DB_PASSWORD: "${APP_DB_PASSWORD:?APP_DB_PASSWORD es obligatorio: copia .env.example a .env y rellénalo}"
       APP_INITIAL_ADMIN_EMAIL: "${APP_INITIAL_ADMIN_EMAIL:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:?GOOGLE_CLIENT_ID es obligatorio: copia .env.example a .env y rellénalo}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:?GOOGLE_CLIENT_SECRET es obligatorio: copia .env.example a .env y rellénalo}"
+      APP_AUTH_ALLOWED_EMAIL_DOMAINS: "${APP_AUTH_ALLOWED_EMAIL_DOMAINS:-gmail.com,googlemail.com}"
+      APP_AUTH_SUCCESS_REDIRECT_URI: "${APP_AUTH_SUCCESS_REDIRECT_URI:-/}"
+      APP_SESSION_COOKIE_SECURE: "${APP_SESSION_COOKIE_SECURE:-false}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
       interval: 10s
