@@ -1,0 +1,113 @@
+package com.apphouse.auth.api;
+
+import com.apphouse.auth.api.dto.MeResponse;
+import com.apphouse.auth.api.mapper.AuthResponseMapper;
+import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.auth.domain.port.in.AuthMeUseCase;
+import com.apphouse.shared.api.error.ErrorResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Adaptador de entrada REST de autenticación. Sin lógica de negocio: delega en los casos de uso
+ * y traduce los rechazos de dominio a excepciones de Spring Security para el advice uniforme.
+ */
+@RestController
+@RequestMapping("/api/v1/auth")
+public class AuthController {
+
+    private static final String SESSION_COOKIE_SCHEME = "sessionCookie";
+    private static final String JSESSIONID = "JSESSIONID";
+
+    private final AuthMeUseCase authMeUseCase;
+    private final AuthResponseMapper responseMapper;
+
+    public AuthController(AuthMeUseCase authMeUseCase, AuthResponseMapper responseMapper) {
+        this.authMeUseCase = authMeUseCase;
+        this.responseMapper = responseMapper;
+    }
+
+    @Operation(
+            summary = "Usuario autenticado actual",
+            description = "Devuelve el usuario con sesión activa revalidando que siga APPROVED. "
+                    + "Requiere cookie de sesión JSESSIONID.",
+            tags = "auth",
+            security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
+    @ApiResponse(
+            responseCode = "200",
+            description = "Usuario autenticado y aprobado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = MeResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "No autenticado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "Acceso denegado: el usuario ya no está aprobado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @GetMapping(value = "/me", produces = MediaType.APPLICATION_JSON_VALUE)
+    public MeResponse me(Authentication authentication) {
+        try {
+            return responseMapper.toResponse(authMeUseCase.currentUser(authentication.getName()));
+        } catch (AuthAccessDeniedException ex) {
+            throw new AccessDeniedException("Access denied");
+        }
+    }
+
+    @Operation(
+            summary = "Cerrar sesión",
+            description = "Invalida la sesión HTTP, limpia el contexto de seguridad y borra la "
+                    + "cookie JSESSIONID. Requiere sesión autenticada y token CSRF válido "
+                    + "(cabecera X-XSRF-TOKEN o cookie XSRF-TOKEN).",
+            tags = "auth",
+            security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
+    @ApiResponse(responseCode = "204", description = "Sesión cerrada")
+    @ApiResponse(
+            responseCode = "401",
+            description = "No autenticado",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "403",
+            description = "Acceso denegado o token CSRF inválido",
+            content = @Content(
+                    mediaType = MediaType.APPLICATION_JSON_VALUE,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        new SecurityContextLogoutHandler().logout(request, response, authentication);
+
+        Cookie cookie = new Cookie(JSESSIONID, "");
+        String contextPath = request.getContextPath();
+        cookie.setPath(contextPath == null || contextPath.isEmpty() ? "/" : contextPath);
+        cookie.setMaxAge(0);
+        cookie.setHttpOnly(true);
+        response.addCookie(cookie);
+    }
+}

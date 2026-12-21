@@ -9,6 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -33,6 +35,8 @@ public class GlobalExceptionHandler {
     private static final String NOT_FOUND = "NOT_FOUND";
     private static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
     private static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
+    private static final String UNAUTHENTICATED = "UNAUTHENTICATED";
+    private static final String ACCESS_DENIED = "ACCESS_DENIED";
     private static final String INTERNAL_ERROR = "INTERNAL_ERROR";
 
     private static final String VALIDATION_MESSAGE = "Validation failed";
@@ -40,6 +44,8 @@ public class GlobalExceptionHandler {
     private static final String NOT_FOUND_MESSAGE = "Recurso no encontrado";
     private static final String METHOD_NOT_ALLOWED_MESSAGE = "Metodo no permitido";
     private static final String UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Tipo de contenido no soportado";
+    private static final String UNAUTHENTICATED_MESSAGE = "No autenticado";
+    private static final String ACCESS_DENIED_MESSAGE = "Acceso denegado";
     private static final String INTERNAL_MESSAGE = "Error interno";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -85,6 +91,20 @@ public class GlobalExceptionHandler {
             HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
         return build(HttpStatus.UNSUPPORTED_MEDIA_TYPE, UNSUPPORTED_MEDIA_TYPE,
                 UNSUPPORTED_MEDIA_TYPE_MESSAGE, List.of(), request);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ErrorResponse> handleAuthentication(
+            AuthenticationException ex, HttpServletRequest request) {
+        return build(HttpStatus.UNAUTHORIZED, UNAUTHENTICATED, UNAUTHENTICATED_MESSAGE,
+                List.of(), request);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(
+            AccessDeniedException ex, HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, ACCESS_DENIED, ACCESS_DENIED_MESSAGE,
+                List.of(), request);
     }
 
     @ExceptionHandler(Exception.class)

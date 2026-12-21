@@ -1,0 +1,105 @@
+package com.apphouse.auth.infrastructure.security;
+
+import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
+import com.apphouse.auth.infrastructure.config.AuthSettings;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.servlet.HandlerExceptionResolver;
+
+/**
+ * Configuración de seguridad: login OAuth2/OIDC con Google, sesión HTTP en servidor (ADR-006),
+ * CSRF con cookie para futuros clientes, logout por defecto deshabilitado (se expone en
+ * {@code AuthController}) y respuestas 401/403 uniformes vía el {@code @RestControllerAdvice}.
+ */
+@Configuration
+public class SecurityConfiguration {
+
+    private static final String[] PUBLIC_PATHS = {
+        "/oauth2/authorization/**",
+        "/login/oauth2/code/**",
+        "/api/v1/ping",
+        "/actuator/health/**",
+        "/error",
+        "/v3/api-docs/**",
+        "/swagger-ui/**"
+    };
+
+    @Bean
+    public GoogleIdentityMapper googleIdentityMapper() {
+        return new GoogleIdentityMapper();
+    }
+
+    @Bean
+    public SecurityContextRepository securityContextRepository() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    public AuthenticationEntryPoint authEntryPoint(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver) {
+        return new AuthEntryPoint(handlerExceptionResolver);
+    }
+
+    @Bean
+    public AccessDeniedHandler authAccessDeniedHandler(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver) {
+        return new AuthAccessDeniedHandler(handlerExceptionResolver);
+    }
+
+    @Bean
+    public OAuth2LoginSuccessHandler oauth2LoginSuccessHandler(
+            GoogleAuthenticationUseCase googleAuthenticationUseCase,
+            GoogleIdentityMapper googleIdentityMapper,
+            SecurityContextRepository securityContextRepository,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver,
+            AuthSettings authSettings) {
+        return new OAuth2LoginSuccessHandler(
+                googleAuthenticationUseCase,
+                googleIdentityMapper,
+                securityContextRepository,
+                handlerExceptionResolver,
+                authSettings.successRedirectUri());
+    }
+
+    @Bean
+    public OAuth2LoginFailureHandler oauth2LoginFailureHandler(
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver) {
+        return new OAuth2LoginFailureHandler(handlerExceptionResolver);
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            OAuth2LoginSuccessHandler successHandler,
+            OAuth2LoginFailureHandler failureHandler,
+            AuthenticationEntryPoint authEntryPoint,
+            AccessDeniedHandler authAccessDeniedHandler,
+            SecurityContextRepository securityContextRepository)
+            throws Exception {
+        http
+                .authorizeHttpRequests(authorize -> authorize
+                        .requestMatchers(PUBLIC_PATHS).permitAll()
+                        .anyRequest().authenticated())
+                .oauth2Login(oauth -> oauth
+                        .securityContextRepository(securityContextRepository)
+                        .successHandler(successHandler)
+                        .failureHandler(failureHandler))
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+                .logout(logout -> logout.disable())
+                .securityContext(context -> context
+                        .securityContextRepository(securityContextRepository))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authEntryPoint)
+                        .accessDeniedHandler(authAccessDeniedHandler));
+        return http.build();
+    }
+}
