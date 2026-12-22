@@ -1,0 +1,40 @@
+package com.apphouse.auth.infrastructure.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+import com.apphouse.auth.application.service.AuthMeService;
+import com.apphouse.auth.application.service.GoogleAuthenticationService;
+import com.apphouse.auth.domain.port.out.AccessEventPublisher;
+import com.apphouse.auth.infrastructure.events.NoOpAccessEventPublisher;
+import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.users.domain.port.out.UserRepository;
+import org.junit.jupiter.api.Test;
+
+class AuthConfigurationTest {
+
+    private final AuthConfiguration configuration = new AuthConfiguration();
+
+    @Test
+    void wiresAuthBeansWithDefaults() {
+        AuthSettings settings = configuration.authSettings("gmail.com,googlemail.com", "/");
+        AccessEventPublisher publisher = configuration.accessEventPublisher();
+        UserRepository userRepository = mock(UserRepository.class);
+        GroupRepository groupRepository = mock(GroupRepository.class);
+
+        assertThat(settings.allowedEmailDomains()).containsExactly("gmail.com", "googlemail.com");
+        assertThat(publisher).isInstanceOf(NoOpAccessEventPublisher.class);
+        assertThat(configuration.googleAuthenticationUseCase(userRepository, publisher, settings))
+                .isInstanceOf(GoogleAuthenticationService.class);
+        assertThat(configuration.authMeUseCase(userRepository, groupRepository))
+                .isInstanceOf(AuthMeService.class);
+    }
+
+    @Test
+    void rejectsEmptyAllowedDomainsAtStartup() {
+        assertThatThrownBy(() -> configuration.authSettings("", "/"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("allowed-email-domains");
+    }
+}

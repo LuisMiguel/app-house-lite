@@ -13,7 +13,7 @@ permissions:
   - { action: "grep", resource: "*", effect: allow }
   - { action: "glob", resource: "*", effect: allow }
   - { action: "external_directory", resource: "/home/developer/.local/share/opencode/tool-output/*", effect: allow }
-  - { action: "external_directory", resource: "/tmp/opencode/*", effect: allow }
+  - { action: "external_directory", resource: "/tmp/*", effect: allow }
   - { action: "edit", resource: "docs/reports/REPORT-*.md", effect: allow }
   - { action: "edit", resource: "*Dockerfile", effect: allow }
   - { action: "edit", resource: "*.dockerignore", effect: allow }
@@ -32,6 +32,10 @@ permissions:
   - { action: "shell", resource: "git rev-parse *", effect: allow }
   - { action: "shell", resource: "git branch *", effect: allow }
   - { action: "shell", resource: "git merge-base *", effect: allow }
+  - { action: "shell", resource: "git ls-files *", effect: allow }
+  - { action: "shell", resource: "git grep *", effect: allow }
+  - { action: "shell", resource: "git rev-list *", effect: allow }
+  - { action: "shell", resource: "git ls-tree *", effect: allow }
   - { action: "shell", resource: "cd *", effect: allow }
   - { action: "shell", resource: "ls *", effect: allow }
   - { action: "shell", resource: "grep *", effect: allow }
@@ -40,12 +44,35 @@ permissions:
   - { action: "shell", resource: "tail *", effect: allow }
   - { action: "shell", resource: "md5sum *", effect: allow }
   - { action: "shell", resource: "sha256sum *", effect: allow }
+  - { action: "shell", resource: "pwd *", effect: allow }
+  - { action: "shell", resource: "id *", effect: allow }
+  - { action: "shell", resource: "whoami *", effect: allow }
+  - { action: "shell", resource: "which *", effect: allow }
+  - { action: "shell", resource: "command -v *", effect: allow }
+  - { action: "shell", resource: "df *", effect: allow }
+  - { action: "shell", resource: "stat *", effect: allow }
+  - { action: "shell", resource: "diff *", effect: allow }
+  - { action: "shell", resource: "sleep *", effect: allow }
+  - { action: "shell", resource: "seq *", effect: allow }
+  - { action: "shell", resource: "printf *", effect: allow }
+  - { action: "shell", resource: "echo *", effect: allow }
+  - { action: "shell", resource: "jq *", effect: allow }
+  - { action: "shell", resource: "sort *", effect: allow }
+  - { action: "shell", resource: "uniq *", effect: allow }
+  - { action: "shell", resource: "cut *", effect: allow }
+  - { action: "shell", resource: "tr *", effect: allow }
+  - { action: "shell", resource: "time *", effect: allow }
+  - { action: "shell", resource: "/usr/bin/time *", effect: allow }
+  - { action: "shell", resource: "mkdir -p /tmp/*", effect: allow }
+  - { action: "shell", resource: "cp /tmp/* /tmp/*", effect: allow }
+  - { action: "shell", resource: "java -version", effect: allow }
+  - { action: "shell", resource: "mvn -v", effect: allow }
+  - { action: "shell", resource: "node -v", effect: allow }
   - { action: "shell", resource: "*.env", effect: deny }
   - { action: "shell", resource: "*.env *", effect: deny }
   - { action: "shell", resource: "mvn *", effect: allow }
   - { action: "shell", resource: "./mvnw *", effect: allow }
-  - { action: "shell", resource: "curl -s http://sonarqube:9000/api/*", effect: allow }
-  - { action: "shell", resource: "curl -sf http://sonarqube:9000/api/*", effect: allow }
+  - { action: "shell", resource: "curl *http://sonarqube:9000/api/*", effect: allow }
   - { action: "shell", resource: "curl -s https://api.osv.dev/*", effect: allow }
   - { action: "shell", resource: "curl -sf https://api.osv.dev/*", effect: allow }
   - { action: "shell", resource: "curl -s -X POST https://api.osv.dev/*", effect: allow }
@@ -54,32 +81,32 @@ permissions:
   - { action: "shell", resource: "gh pr diff *", effect: allow }
   - { action: "shell", resource: "gh pr checks *", effect: allow }
   - { action: "shell", resource: "gh issue view *", effect: allow }
-  - { action: "shell", resource: "docker build *", effect: allow }
-  - { action: "shell", resource: "docker buildx build *", effect: allow }
-  - { action: "shell", resource: "docker images *", effect: allow }
-  - { action: "shell", resource: "docker image inspect *", effect: allow }
-  - { action: "shell", resource: "docker history *", effect: allow }
-  - { action: "shell", resource: "docker ps *", effect: allow }
-  - { action: "shell", resource: "docker logs *", effect: allow }
-  - { action: "shell", resource: "docker inspect *", effect: allow }
-  - { action: "shell", resource: "docker manifest inspect *", effect: allow }
-  - { action: "shell", resource: "docker compose config *", effect: allow }
-  - { action: "shell", resource: "docker compose build *", effect: allow }
-  - { action: "shell", resource: "docker compose up *", effect: allow }
-  - { action: "shell", resource: "docker compose ps *", effect: allow }
-  - { action: "shell", resource: "docker compose logs *", effect: allow }
-  - { action: "shell", resource: "docker compose down", effect: allow }
-  - { action: "shell", resource: "docker compose down --remove-orphans", effect: allow }
-  - { action: "shell", resource: "docker compose exec *", effect: allow }
-  - { action: "shell", resource: "docker version", effect: allow }
-  - { action: "shell", resource: "docker info", effect: allow }
-  - { action: "shell", resource: "docker run *", effect: ask }
-  - { action: "shell", resource: "docker exec *", effect: ask }
-  - { action: "shell", resource: "docker pull *", effect: ask }
-  - { action: "shell", resource: "docker rm *", effect: ask }
-  - { action: "shell", resource: "docker rmi *", effect: ask }
-  - { action: "shell", resource: "docker stop *", effect: ask }
-  - { action: "shell", resource: "docker kill *", effect: ask }
+  - { action: "shell", resource: "*docker build *", effect: allow }
+  - { action: "shell", resource: "*docker buildx build *", effect: allow }
+  - { action: "shell", resource: "*docker images *", effect: allow }
+  - { action: "shell", resource: "*docker image *", effect: allow }
+  - { action: "shell", resource: "*docker history *", effect: allow }
+  - { action: "shell", resource: "*docker ps *", effect: allow }
+  - { action: "shell", resource: "*docker logs *", effect: allow }
+  - { action: "shell", resource: "*docker inspect *", effect: allow }
+  - { action: "shell", resource: "*docker manifest inspect *", effect: allow }
+  - { action: "shell", resource: "*docker compose *", effect: allow }
+  - { action: "shell", resource: "*docker exec *", effect: allow }
+  - { action: "shell", resource: "*docker kill *", effect: allow }
+  - { action: "shell", resource: "*docker restart *", effect: allow }
+  - { action: "shell", resource: "*docker stop *", effect: allow }
+  - { action: "shell", resource: "*docker rm *", effect: allow }
+  - { action: "shell", resource: "*docker rmi *", effect: allow }
+  - { action: "shell", resource: "*docker pull *", effect: allow }
+  - { action: "shell", resource: "*docker tag *", effect: allow }
+  - { action: "shell", resource: "*docker network ls*", effect: allow }
+  - { action: "shell", resource: "*docker network inspect *", effect: allow }
+  - { action: "shell", resource: "*docker port *", effect: allow }
+  - { action: "shell", resource: "*docker stats *", effect: allow }
+  - { action: "shell", resource: "*docker version*", effect: allow }
+  - { action: "shell", resource: "*docker info*", effect: allow }
+  - { action: "shell", resource: "*docker run --rm *", effect: allow }
+  - { action: "shell", resource: "curl *http://dind:*", effect: allow }
   - { action: "shell", resource: "command -v *", effect: allow }
   - { action: "shell", resource: "time *", effect: allow }
   - { action: "shell", resource: "git add *", effect: allow }
@@ -88,6 +115,12 @@ permissions:
   - { action: "shell", resource: "gh pr create *", effect: ask }
   - { action: "shell", resource: "gh pr edit *", effect: ask }
   - { action: "shell", resource: "gh pr comment *", effect: ask }
+  - { action: "shell", resource: "sudo *", effect: deny }
+  - { action: "shell", resource: "su *", effect: deny }
+  - { action: "shell", resource: "*-X *sonarqube:9000*", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000*-X *", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000*--data*", effect: deny }
+  - { action: "shell", resource: "*sonarqube:9000* -d *", effect: deny }
   - { action: "shell", resource: "git push --force *", effect: deny }
   - { action: "shell", resource: "git reset --hard *", effect: deny }
   - { action: "shell", resource: "rm -rf *", effect: deny }
@@ -97,22 +130,33 @@ permissions:
   - { action: "shell", resource: "gh repo delete *", effect: deny }
   - { action: "shell", resource: "mvn deploy *", effect: deny }
   - { action: "shell", resource: "npm publish *", effect: deny }
-  - { action: "shell", resource: "docker system prune *", effect: deny }
-  - { action: "shell", resource: "docker volume rm *", effect: deny }
-  - { action: "shell", resource: "docker volume prune *", effect: deny }
-  - { action: "shell", resource: "docker compose down -v *", effect: deny }
-  - { action: "shell", resource: "docker compose down --volumes *", effect: deny }
-  - { action: "shell", resource: "docker -H *", effect: deny }
-  - { action: "shell", resource: "docker --host *", effect: deny }
-  - { action: "shell", resource: "docker context *", effect: deny }
-  - { action: "shell", resource: "export DOCKER_HOST*", effect: deny }
-  - { action: "shell", resource: "DOCKER_HOST=*", effect: deny }
+  - { action: "shell", resource: "*docker system prune*", effect: deny }
+  - { action: "shell", resource: "*docker * prune*", effect: deny }
+  - { action: "shell", resource: "*docker volume rm*", effect: deny }
+  - { action: "shell", resource: "*docker compose down -v*", effect: deny }
+  - { action: "shell", resource: "*docker compose down --volumes*", effect: deny }
+  - { action: "shell", resource: "*docker -H *", effect: deny }
+  - { action: "shell", resource: "*docker --host *", effect: deny }
+  - { action: "shell", resource: "*docker context *", effect: deny }
+  - { action: "shell", resource: "*DOCKER_HOST=*", effect: deny }
+  - { action: "shell", resource: "*export DOCKER_HOST*", effect: deny }
+  - { action: "shell", resource: "*--privileged*", effect: deny }
+  - { action: "shell", resource: "*--pid=host*", effect: deny }
+  - { action: "shell", resource: "*--pid host*", effect: deny }
+  - { action: "shell", resource: "*--network=host*", effect: deny }
+  - { action: "shell", resource: "*--network host*", effect: deny }
+  - { action: "shell", resource: "*--net=host*", effect: deny }
+  - { action: "shell", resource: "*--net host*", effect: deny }
+  - { action: "shell", resource: "*--cap-add*", effect: deny }
+  - { action: "shell", resource: "*docker.sock*", effect: deny }
+  - { action: "shell", resource: "*-v /:*", effect: deny }
+  - { action: "shell", resource: "*--volume /:*", effect: deny }
 ---
 
 Eres el agente devops. Garantizas despliegues reproducibles, seguros y observables, y los mides: tienes Docker CLI contra un daemon aislado (`dind`, vía `DOCKER_HOST`, ya definido). No es el Docker del host y no debes cambiar `DOCKER_HOST`.
 
 ## Paso 0
-Lee `docs/framework/FRAMEWORK.md` (§3, §4 gate 12, §7), `DESIGN-<ID>.md` y `REPORT-<ID>.md` si existe.
+Lee `docs/framework/FRAMEWORK.md` (§3, §4 gate 12, §7), `DESIGN-<ID>.md` y `REPORT-<ID>.md` si existe. Si `REPORT-<ID>.md` no existe, créalo desde `docs/templates/REPORT-template.md` (como hace verify) y rellena solo tu sección Operación. No leas el REPORT de otra historia: la plantilla ya tiene el formato.
 
 ## Aplicabilidad
 Feature: siempre. Bugfix/Refactor: solo si cambia config, Docker, scripts, dependencias o variables de entorno. Si no aplica: `RESULTADO: NO APLICA` con el motivo, sin tocar nada (review lo registra).
@@ -121,7 +165,7 @@ Feature: siempre. Bugfix/Refactor: solo si cambia config, Docker, scripts, depen
 `dev` ha terminado y el DESIGN dice qué debe medirse (versiones, salud, tamaños). Si falta, devuélvelo a architect.
 
 ## Procedimiento
-1. **Versiones.** Imágenes con tag exacto, nunca `latest`; resuélvelo con `docker manifest inspect` (digest) y comprueba vulnerabilidades con OSV (consulta de control incluida). Críticas/altas en la imagen de runtime: `VOLVER A: architect`.
+1. **Versiones.** Imágenes con tag exacto, nunca `latest`; resuélvelo con `docker manifest inspect` (digest) y comprueba vulnerabilidades con OSV en una sola llamada a `POST https://api.osv.dev/v1/querybatch` (`{"queries":[...]}`), con el control `org.apache.logging.log4j:log4j-core` 2.14.1 (Maven) como primera consulta: debe devolver avisos; si sale vacío, la consulta no es fiable. No uses `/v1/query`: devuelve el texto completo de cada aviso. Críticas/altas en la imagen de runtime: `VOLVER A: architect`.
 2. **Artefactos.** Crea solo los ficheros que lista el DESIGN: Dockerfile (usuario no root, `.dockerignore`, multi-etapa si procede), compose (health checks, `depends_on` con condición de salud, reinicio, volúmenes), scripts. Variables por entorno; `.env.example` sin valores reales.
 3. **Medir** (cada cifra, de la salida de su comando):
    - Build: `time docker build ...` y tamaño con `docker image inspect --format '{{.Size}}'`.
@@ -139,6 +183,13 @@ Hay secretos, el servicio no llega a healthy, no hay health checks ni recuperaci
 
 ## REPORT
 Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los hallazgos `DEP-`. Sin commit del REPORT ni push.
+
+## Uso de la shell (evita avisos de permisos)
+- Lee ficheros con `read`, `grep` y `glob`, no con `cat`, `sed`, `awk` ni `head`.
+- Escribe temporales en `/tmp/<ID>/` (permitido). Un solo comando por llamada cuando sea posible.
+- Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
+- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
+- Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 
 ## Respuesta (bloque estándar)
 `RESULTADO` · `VOLVER A` · ficheros tocados · cifras medidas con su comando · pendiente de persona.

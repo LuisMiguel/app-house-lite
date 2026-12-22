@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -98,6 +100,28 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void authenticationExceptionReturns401UniformWithoutLeakingMessage() throws Exception {
+        mockMvc.perform(get("/fixture/unauthenticated"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.message").value("No autenticado"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.path").value("/fixture/unauthenticated"))
+                .andExpect(content().string(not(containsString("sensitive-email"))));
+    }
+
+    @Test
+    void accessDeniedExceptionReturns403UniformWithoutLeakingMessage() throws Exception {
+        mockMvc.perform(get("/fixture/forbidden"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.path").value("/fixture/forbidden"))
+                .andExpect(content().string(not(containsString("USER_PENDING"))));
+    }
+
+    @Test
     void genericExceptionReturns500WithoutLeakingMessage() throws Exception {
         mockMvc.perform(get("/fixture/error"))
                 .andExpect(status().isInternalServerError())
@@ -134,6 +158,16 @@ class GlobalExceptionHandlerTest {
         public void mediaTypeNotSupported() throws Exception {
             throw new HttpMediaTypeNotSupportedException(
                     MediaType.TEXT_PLAIN, java.util.List.of(MediaType.APPLICATION_JSON));
+        }
+
+        @GetMapping("/fixture/unauthenticated")
+        public void unauthenticated() {
+            throw new InsufficientAuthenticationException("sensitive-email@example.com");
+        }
+
+        @GetMapping("/fixture/forbidden")
+        public void forbidden() {
+            throw new AccessDeniedException("USER_PENDING");
         }
 
         @GetMapping("/fixture/error")

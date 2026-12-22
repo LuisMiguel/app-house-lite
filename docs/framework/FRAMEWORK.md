@@ -1,6 +1,6 @@
 # FRAMEWORK — Reglas normativas
 
-Única fuente de verdad. Los agentes la leen una vez; no hay Harness ni Loops en documentos aparte.
+Única fuente de verdad. Los agentes la leen una vez; las reglas de cada etapa están en su propio agente.
 
 ## 1. Tipo de cambio y modo
 
@@ -42,7 +42,7 @@ Cada gate solo se da por cumplido con la **fuente** indicada. Si no se puede med
 |---|---|---|---|---|---|
 | 1 | Compila | 0 errores | `mvn`/`ng build` | verify | dev |
 | 2 | Pruebas | 0 fallidas | `mvn test`/`ng test` | verify | dev |
-| 3 | Cobertura de código nuevo/modificado | ≥ 80 % (la global es informativa) | JaCoCo / `--code-coverage` | verify | dev |
+| 3 | Cobertura de código nuevo/modificado | ≥ 80 % (la global es informativa) | JaCoCo vía `scripts/jacoco-coverage.py` (nivel clase) o medidas *new code* de Sonar / `--code-coverage` | verify | dev |
 | 4 | Duplicación | ≤ 5 % | SonarQube (MCP `sonarqube` o su API) | verify | dev |
 | 5 | Criterios de aceptación | todos con evidencia | test, ejecución o código | verify | dev (architect si el diseño no los cubre) |
 | 6 | Secretos | 0 en código, config e imágenes | `grep` + hotspots Sonar | verify, devops | dev |
@@ -92,8 +92,8 @@ La PR necesita además un revisor técnico distinto del autor (git.md).
 ## 8. Políticas resumidas
 
 - **Seguridad:** variables de entorno, validación de entrada, errores centralizados (backend y frontend). Prohibido: secretos o contraseñas en repo, datos sensibles en logs.
-- **Pruebas** (`standards/testing.md`): cobertura ≥ 80 % exigida ya en dev; casos felices, erróneos y límite.
-- **Git** (`standards/git.md`): la PR se abre tras el primer commit de dev, se actualiza en cada etapa y su merge solo ocurre tras G2.
+- **Pruebas** (`docs/framework/standards/testing.md`): cobertura ≥ 80 % exigida ya en dev; casos felices, erróneos y límite.
+- **Git** (`docs/framework/standards/git.md`): la PR se abre tras el primer commit de dev, se actualiza en cada etapa y su merge solo ocurre tras G2.
 - **Documentación:** diseño cuando aplique, OpenAPI y README al día cuando aplique.
 
 ## 9. Artefactos

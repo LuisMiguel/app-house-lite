@@ -39,7 +39,7 @@ Aplica a:
 ### Plataforma
 
 - Java 21
-- Spring Boot 4.2.x
+- Spring Boot 3.x
 
 ### Estructura
 
@@ -117,9 +117,7 @@ ADR-XXX.md
 
 ### Testing
 
-Toda estrategia de pruebas debe cumplir:
-
-Testing Standard
+Toda estrategia de pruebas debe cumplir `testing.md`.
 
 ---
 

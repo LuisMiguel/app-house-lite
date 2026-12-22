@@ -2,13 +2,12 @@
 
 ## Descripción
 
-Backend de app-house para HIST-001 (esqueleto del backend). Expone `GET /api/v1/ping`, centraliza el
-manejo de errores y publica su contrato OpenAPI. Proyecto Maven con Java 21 y Spring Boot 4.2.x,
-organizado en arquitectura hexagonal por dominios (ADR-001).
-
-> **Excepción de plataforma:** `docs/framework/standards/spring.md` exige Spring Boot 3.x. Se usa
-> Spring Boot 4.2.x por los avisos críticos detectados en la línea 3.x (SECURITY-001). La excepción
-> está documentada en DESIGN-001 y **pendiente de aprobación formal en Review** (RSK-011).
+Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acceso) y HIST-010
+(login con Google OAuth2/OIDC y sesión HTTP). Expone `GET /api/v1/ping`, centraliza el manejo de
+errores, publica su contrato OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios,
+grupos jerárquicos, módulos y roles por módulo, gestiona el administrador inicial y autentica con
+Google restringiendo el acceso a usuarios aprobados. Proyecto Maven con Java 21 y Spring Boot
+4.2.x, organizado en arquitectura hexagonal por dominios.
 
 ## Arquitectura
 
@@ -25,27 +24,217 @@ src/main/java/com/apphouse/
 │   │   ├── dto/PingResponse.java
 │   │   └── mapper/PingResponseMapper.java
 │   └── infrastructure/config/PingConfiguration.java  wiring de beans
+├── groups/
+│   ├── domain/
+│   │   ├── model/                          Group, GroupNotFoundException,
+│   │   │                                   InvalidGroupHierarchyException
+│   │   └── port/
+│   │       ├── in/GroupHierarchyUseCase.java
+│   │       └── out/GroupRepository.java    puerto de persistencia
+│   ├── application/service/GroupHierarchyService.java  moveGroup / findSubtree
+│   └── infrastructure/
+│       ├── config/GroupConfiguration.java
+│       └── persistence/                    entidad JPA, mapper, adaptador y Spring Data
+│                                           (consulta recursiva WITH RECURSIVE)
+├── modules/
+│   ├── domain/model/Module.java
+│   ├── domain/port/out/ModuleRepository.java
+│   └── infrastructure/                     configuración y adaptador JPA
+├── auth/
+│   ├── domain/
+│   │   ├── model/                          GoogleIdentity, AccessEvent, AccessEventOutcome,
+│   │   │                                   AccessDenialReason, AuthAccessDeniedException,
+│   │   │                                   CurrentUser
+│   │   └── port/
+│   │       ├── in/                         GoogleAuthenticationUseCase, AuthMeUseCase
+│   │       └── out/AccessEventPublisher.java
+│   ├── application/service/                GoogleAuthenticationService, AuthMeService
+│   ├── api/
+│   │   ├── AuthController.java             GET /api/v1/auth/me, POST /api/v1/auth/logout
+│   │   ├── dto/                            MeResponse, GroupResponse
+│   │   └── mapper/AuthResponseMapper.java
+│   └── infrastructure/
+│       ├── config/                         AuthConfiguration y AuthSettings
+│       ├── events/NoOpAccessEventPublisher.java
+│       └── security/                       SecurityConfiguration, OAuth2LoginSuccessHandler,
+│                                           OAuth2LoginFailureHandler, GoogleIdentityMapper,
+│                                           AuthEntryPoint, AuthAccessDeniedHandler
+├── users/
+│   ├── domain/
+│   │   ├── model/                          User, UserStatus, ModuleRole, UserModuleRole,
+│   │   │                                   InitialAdminException, InvalidEmailException
+│   │   └── port/
+│   │       ├── in/InitialAdminUseCase.java
+│   │       └── out/                        UserRepository, UserModuleRoleRepository
+│   ├── application/service/InitialAdminService.java
+│   └── infrastructure/
+│       ├── bootstrap/                      InitialAdminRunner y su configuración
+│       ├── config/UserConfiguration.java
+│       └── persistence/                    entidades JPA, mappers y adaptadores
 └── shared/api/
-    ├── docs/OpenApiConfiguration.java      metadatos OpenAPI (título y versión)
+    ├── docs/OpenApiConfiguration.java      metadatos, esquema de sesión y endpoints OAuth2
     └── error/
         ├── ErrorResponse.java
         ├── ErrorDetail.java
-        ├── GlobalExceptionHandler.java     @RestControllerAdvice
-        └── ApiErrorController.java         /error fuera del advice (SEC-008)
+        ├── GlobalExceptionHandler.java     @RestControllerAdvice (incluye 401/403)
+        └── ApiErrorController.java         /error fuera del advice
 ```
 
-`domain` y `application` no dependen de Spring. Los límites hexagonales se verifican con ArchUnit
-(`HexagonalArchitectureTest`).
+`domain` y `application` son Java puro (sin Spring ni JPA) y los puertos de persistencia viven en
+`domain/port/out`; las implementaciones JPA y los mappers viven en `infrastructure/persistence`.
+Los límites hexagonales se verifican con ArchUnit (`HexagonalArchitectureTest`).
 
 ## Requisitos
 
 - JDK 21
 - Maven 3.9.16 se descarga y utiliza mediante Maven Wrapper (`./mvnw` / `.\mvnw.cmd`); no depende
   de la instalación local de Maven
+- PostgreSQL accesible para arrancar la aplicación (el esquema lo gestiona Flyway)
+- Docker para las pruebas de integración con Testcontainers (en este entorno, daemon aislado
+  `dind`: `DOCKER_HOST=tcp://dind:2375`)
 
 En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los mismos argumentos.
 
+## Configuración y variables de entorno
+
+| Variable / propiedad | Valor | Notas |
+|---|---|---|
+| `APP_DB_URL` → `spring.datasource.url` | sin valor por defecto | obligatoria; p. ej. `jdbc:postgresql://postgres:5432/appdb` |
+| `APP_DB_USERNAME` → `spring.datasource.username` | sin valor por defecto | obligatoria; solo por entorno |
+| `APP_DB_PASSWORD` → `spring.datasource.password` | sin valor por defecto | obligatoria; solo por entorno |
+| `APP_INITIAL_ADMIN_EMAIL` → `app.initial-admin-email` | vacío por defecto | obligatoria solo si no existe ya un administrador (ver más abajo) |
+| `SERVER_PORT` → `server.port` | `8080` | puerto HTTP |
+| `spring.application.name` | `app-house-backend` | |
+| `spring.jpa.hibernate.ddl-auto` | `validate` | nunca `update`; el esquema lo crea Flyway |
+| `spring.jpa.open-in-view` | `false` | |
+| `spring.flyway.enabled` | `true` | `locations=classpath:db/migration` |
+| `management.endpoints.web.exposure.include` | `health,info` | |
+| `management.endpoint.health.probes.enabled` | `true` | grupos `liveness` y `readiness` |
+| `springdoc.api-docs.path` | `/v3/api-docs` | |
+| `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled` | `false` (perfil por defecto) / `true` (perfil `local`) | |
+| `GOOGLE_CLIENT_ID` → `spring.security.oauth2.client.registration.google.client-id` | sin valor por defecto | obligatoria; si falta, el arranque falla |
+| `GOOGLE_CLIENT_SECRET` → `spring.security.oauth2.client.registration.google.client-secret` | sin valor por defecto | obligatoria; solo por entorno |
+| `spring.security.oauth2.client.registration.google.scope` | `openid,email,profile` | |
+| `APP_AUTH_ALLOWED_EMAIL_DOMAINS` → `app.auth.allowed-email-domains` | `gmail.com,googlemail.com` | dominios permitidos separados por comas; se normalizan a minúsculas y si queda vacío el arranque falla |
+| `APP_AUTH_SUCCESS_REDIRECT_URI` → `app.auth.success-redirect-uri` | `/` | URI de redirección tras un login correcto |
+| `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `false` | `true` en producción con HTTPS; `false` solo para HTTP local |
+| `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` |
+
+Las credenciales de la base de datos, las de Google y el email del administrador inicial se leen
+**solo** de variables de entorno: no hay secretos en el código ni en la configuración versionada.
+`.env` está ignorado por Git; `.env.example` documenta los nombres de las variables sin valores
+reales. Las pruebas usan credenciales ficticias de client Google en
+`src/test/resources/application.properties` y no contactan con Google.
+`docker-compose.yml` exige `APP_DB_USERNAME` y `APP_DB_PASSWORD` (falla si faltan) y construye
+`APP_DB_URL` contra el servicio `postgres`.
+
+## Persistencia y migraciones Flyway
+
+El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway en Spring Boot 4) y
+`flyway-database-postgresql`. Al arrancar, Flyway aplica las migraciones versionadas de
+`src/main/resources/db/migration` antes de que Hibernate valide el esquema (`ddl-auto: validate`):
+
+- `V1__create_access_model.sql`: crea tablas, claves, restricciones e índices.
+- `V2__seed_access_reference_data.sql`: datos semilla idempotentes (`ON CONFLICT DO NOTHING`).
+
+Tablas:
+
+| Tabla | Claves y restricciones |
+|---|---|
+| `app_group` | `id`; `name` y `description`; `parent_id` FK a `app_group` (nulo solo en el grupo raíz); `created_at`. Nombre único entre hermanos (índices únicos parciales por `parent_id`) y un único grupo raíz; índice en `parent_id`. |
+| `app_module` | `id`; `code` único y estable; `name`; `description`; `active`. |
+| `app_user` | `id`; `email` único con índice único sobre `lower(email)`; `first_name`; `last_name`; `status` con CHECK `PENDING | APPROVED | REJECTED | DISABLED`; `group_id` FK a `app_group` (un usuario pertenece como máximo a un grupo; nulo hasta la aprobación); `created_at`; `approved_at`; `last_access_at`; índice en `group_id`. |
+| `user_module_role` | PK `(user_id, module_id)`; FKs a `app_user` y `app_module`; `role` con CHECK `NO_ACCESS | READER | ADMIN`; índice en `module_id`. La ausencia de fila equivale a `NO_ACCESS`. |
+
+Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
+`access-logs`.
+
+La consulta del subárbol de grupos es una CTE recursiva PostgreSQL (`WITH RECURSIVE`) que devuelve
+el propio grupo y todos sus descendientes; la comprobación de ciclos se hace en el dominio
+(`Group.changeParent`) y la orquesta `GroupHierarchyService` (caso de uso `GroupHierarchyUseCase`).
+
+## Administrador inicial
+
+`InitialAdminRunner` (`ApplicationRunner`) ejecuta `InitialAdminUseCase` dentro de una única
+transacción (`TransactionTemplate`) al arrancar:
+
+- Si ya existe una fila de rol `ADMIN` sobre el módulo `users`, no hace nada (idempotente, no
+  duplica ni modifica datos). La comprobación es por rol, aunque el usuario esté deshabilitado
+  (RSK-004 de DESIGN-009).
+- En caso contrario exige `APP_INITIAL_ADMIN_EMAIL` no vacía y con formato válido; si falta o es
+  inválida, el arranque falla con un mensaje claro que cita la variable.
+- Falla si ya existe un usuario con ese email sin ser administrador, o si faltan el grupo raíz o los
+  módulos semilla.
+- Crea un usuario `APPROVED` con el email normalizado (trim + minúsculas), en el grupo raíz, con
+  fecha de alta y de aprobación, y le asigna rol `ADMIN` sobre todos los módulos presentes en el
+  arranque (con la semilla, los cuatro módulos del sistema).
+
+## Autenticación con Google OAuth2/OIDC y sesión
+
+Mecanismo: **sesión HTTP en servidor** (`JSESSIONID`), según `docs/adr/ADR-006.md` (no JWT). El
+dominio `auth` es hexagonal: los casos de uso y puertos son Java puro y la seguridad OAuth2,
+sesión, CSRF y API viven en infraestructura/API.
+
+Flujo de login:
+
+1. `GET /oauth2/authorization/google` (público) inicia OIDC contra Google con `openid,email,profile`.
+2. `GET /login/oauth2/code/google` (público) recoge el callback. `GoogleIdentityMapper` extrae de
+   los claims OIDC `email`, `email_verified` (booleano o texto `"true"`), `given_name`,
+   `family_name` y `sub`; no confía en otros atributos.
+3. `GoogleAuthenticationService` valida, en este orden: email verificado, dominio permitido
+   (comparación exacta sin distinguir mayúsculas), nombres y apellidos no vacíos, y busca el
+   usuario por email normalizado. Si no existe lo crea en `PENDING` (email, nombre, apellidos,
+   `createdAt`, sin grupo ni aprobación) y lo guarda **sin transacción que pueda revertirlo** antes
+   de denegar; después publica el evento `DENIED` y lanza `AuthAccessDeniedException`.
+4. Solo un usuario `APPROVED` completa el login: guarda el `SecurityContext` en la sesión (principal
+   con el email normalizado) y redirige `302` a `APP_AUTH_SUCCESS_REDIRECT_URI` (por defecto `/`).
+5. Cualquier rechazo (email no verificado, dominio no permitido, perfil incompleto, usuario
+   `PENDING`, `REJECTED` o `DISABLED`) limpia el contexto, invalida la sesión existente y responde
+   `403` uniforme. Nunca se expone el motivo interno ni el email; el motivo solo viaja al evento
+   de dominio. Los fallos del proveedor/estado OAuth2 responden `401` uniforme.
+
+Sesión, cookies y CSRF:
+
+- La sesión se guarda en memoria del contenedor (se pierde al reiniciar y no se comparte entre
+  réplicas; despliegue de una instancia, RSK-001 de DESIGN-010).
+- Cookie `JSESSIONID` con `HttpOnly=true`, `SameSite=Lax` y `Secure` configurable
+  (`APP_SESSION_COOKIE_SECURE`; `false` por defecto solo para HTTP local).
+- CSRF activo con `CookieCsrfTokenRepository` (`XSRF-TOKEN` en cookie, `X-XSRF-TOKEN` en
+  cabecera) para el futuro cliente y `POST /api/v1/auth/logout`. El logout por defecto de Spring
+  Security está deshabilitado; el cierre se expone en `AuthController`.
+- Uso del CSRF por el cliente: obtiene la cookie `XSRF-TOKEN` de una petición previa (por ejemplo
+  `GET /api/v1/ping`) y envía la cabecera `X-XSRF-TOKEN` con el **valor plano** de esa cookie (sin
+  ofuscación XOR) en las peticiones que lo requieran; la cookie sola no basta.
+- Endpoints públicos: `/oauth2/authorization/**`, `/login/oauth2/code/**`, `/api/v1/ping`,
+  `/actuator/health/**`, `/error`, `/v3/api-docs/**` y `/swagger-ui/**`. El resto, incluidos
+  `/api/v1/auth/me`, `/api/v1/auth/logout` y las APIs de negocio, requiere sesión autenticada.
+- `GET /api/v1/auth/me` responde `200` con `{"email","firstName","lastName","group":{"id","name"}|null}`;
+  revalida en cada llamada que el usuario exista y siga `APPROVED` y resuelve su grupo si existe
+  (`group: null` si no tiene grupo o el grupo ya no existe). Sin sesión devuelve `401`; si el
+  usuario dejó de estar aprobado, `403` uniforme.
+- `POST /api/v1/auth/logout`: con sesión autenticada y CSRF válido (cookie `XSRF-TOKEN` +
+  cabecera `X-XSRF-TOKEN` con el valor plano de la cookie) invalida la sesión, limpia el
+  `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin sesión responde `401`
+  `UNAUTHENTICATED`; sin CSRF o con CSRF inválido responde `403` `ACCESS_DENIED` y conserva la
+  sesión.
+- Eventos de acceso: puerto `AccessEventPublisher` (`SUCCESS`/`DENIED`, motivo interno, fecha).
+  El adaptador actual es `NoOpAccessEventPublisher`; la persistencia de logs pertenece a HIST-008.
+
+Errores uniformes (`ErrorResponse`, `details` vacío, sin trazas ni datos internos):
+
+| Situación | HTTP | `code` | `message` |
+|---|---|---|---|
+| Sin sesión autenticada | `401` | `UNAUTHENTICATED` | `No autenticado` |
+| Acceso denegado (login rechazado, `/me` no aprobado, CSRF inválido) | `403` | `ACCESS_DENIED` | `Acceso denegado` |
+
+La implementación no añade migraciones ni cambia `app_user`: reutiliza `status`, `group_id` y las
+fechas existentes.
+
 ## Arranque local
+
+Con PostgreSQL disponible y las variables `APP_DB_URL`, `APP_DB_USERNAME`, `APP_DB_PASSWORD`,
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (y `APP_INITIAL_ADMIN_EMAIL` si la base está vacía)
+exportadas en el entorno:
 
 ```bash
 # Perfil local: habilita /v3/api-docs y Swagger UI
@@ -55,22 +244,10 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 ./mvnw spring-boot:run
 ```
 
-La aplicación escucha en `${SERVER_PORT:8080}`.
-
-## Configuración
-
-| Propiedad | Valor |
-|---|---|
-| `spring.application.name` | `app-house-backend` |
-| `server.port` | `${SERVER_PORT:8080}` |
-| `management.endpoints.web.exposure.include` | `health,info` |
-| `management.endpoint.health.probes.enabled` | `true` |
-| `springdoc.api-docs.path` | `/v3/api-docs` |
-| `springdoc.api-docs.enabled` | `false` (perfil por defecto) / `true` (perfil `local`) |
-| `springdoc.swagger-ui.enabled` | `false` (perfil por defecto) / `true` (perfil `local`) |
-
-No hay credenciales ni secretos en la configuración. Cualquier valor sensible futuro se leerá de
-variables de entorno.
+La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos o sin las
+credenciales del cliente OAuth2 de Google el arranque falla (no hay credenciales por defecto).
+Los dominios permitidos y la URI de redirección de éxito se pueden ajustar con
+`APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_AUTH_SUCCESS_REDIRECT_URI`.
 
 ## Ejecución
 
@@ -81,7 +258,7 @@ variables de entorno.
 # Empaquetar
 ./mvnw clean package
 
-# Ejecutar el jar
+# Ejecutar el jar (con las variables de entorno de BBDD ya definidas)
 java -jar target/app-house-backend-0.1.0-SNAPSHOT.jar
 ```
 
@@ -95,44 +272,91 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 
 | Prueba | Tipo |
 |---|---|
-| `PingServiceTest`, `PingResponseMapperTest` | Unitaria (JUnit 5 puro) |
+| Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`, `auth`) | Unitarias (JUnit 5 + Mockito) |
 | `PingControllerTest` | `@WebMvcTest` |
-| `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400 y 415) | MockMvc standalone (manejo de errores) |
-| `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest` | `@SpringBootTest` + MockMvc |
-| `HexagonalArchitectureTest` | ArchUnit |
+| `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401 y 403) | MockMvc standalone (manejo de errores) |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`) |
 
-JaCoCo genera CSV, HTML y XML en `target/site/jacoco/` y comprueba una cobertura de línea `>= 0.80`
-en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap sin lógica).
+Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
+(`PostgresTestSupport`), con la imagen fijada por etiqueta y digest
+(`postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94`,
+sobrescribible con `APP_TEST_POSTGRES_IMAGE`). Requieren un daemon Docker accesible: en este entorno
+`DOCKER_HOST=tcp://dind:2375`; si Testcontainers no alcanza el puerto publicado del contenedor,
+puede probarse `TESTCONTAINERS_HOST_OVERRIDE=dind`. Las pruebas cubren alta, consulta normalizada
+por email, restricciones (email duplicado ignorando mayúsculas, FK de grupo, PK compuesta y FKs de
+roles, unicidad de hermanos), árbol de grupos recursivo de tres niveles y arranque del
+administrador (creación, idempotencia, errores y conflicto).
+
+HIST-010 añade pruebas unitarias y de integración que **simulan Google sin llamadas reales** (no se
+contacta con `accounts.google.com` ni `oauth2.googleapis.com`): claims OIDC controlados con
+`DefaultOidcUser`/`OidcIdToken` y atributos, invocación del handler de éxito, sesiones `MockMvc` y
+configuración de test con `client-id`/`client-secret` ficticios. Cubren los siete casos de login
+(usuario nuevo, `PENDING`, `REJECTED`, `DISABLED`, `APPROVED`, email no verificado y dominio no
+permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401/403 uniforme, logout con cookie
+`XSRF-TOKEN` y cabecera `X-XSRF-TOKEN` reales (204 con sesión, 401 `UNAUTHENTICATED` sin sesión,
+403 `ACCESS_DENIED` sin CSRF o con CSRF inválido), callback OAuth2 de error, arranque del flujo de
+autorización `302` hacia Google y el contrato OpenAPI en perfil `local`.
+
+JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
+global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
+sin lógica). Además, el código nuevo/modificado de HIST-009 se mide por separado y debe mantener
+una cobertura `>= 80 %` (gate 3 del framework).
 
 ## APIs
 
 | Método y ruta | Respuesta |
 |---|---|
-| `GET /api/v1/ping` | `200` con `{"status":"ok"}` |
-| `GET /actuator/health` | Health check (`UP`) |
+| `GET /api/v1/ping` | `200` con `{"status":"ok"}`; público |
+| `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`); `401`/`403` uniformes |
+| `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF; `401`/`403` uniformes |
+| `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
+| `GET /login/oauth2/code/google` | Callback OIDC; `302` a la URI de éxito, `401`/`403` uniformes; público |
+| `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
 | `GET /v3/api-docs` | Contrato OpenAPI (`app-house API`, versión `v1`); solo perfil `local` |
-| `/error` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) | Error centralizado (`ErrorResponse`), sin Whitelabel ni traza. Los siete verbos se declaran explícitamente en `ApiErrorController` (ADR-005) |
+| `/error` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) | Error centralizado (`ErrorResponse`), sin Whitelabel ni traza. Los siete verbos se declaran explícitamente en `ApiErrorController` |
 
-El contrato OpenAPI publicado está en [`docs/api/openapi.json`](../docs/api/openapi.json). Se genera
-con la aplicación arrancada en el perfil `local` sobre el puerto por defecto (`8080`); el bloque
-`servers` refleja ese origen y debe ajustarse al entorno que consuma el contrato.
-
-Para regenerarlo:
+HIST-010 actualiza el contrato OpenAPI: esquema de seguridad `sessionCookie` (cookie `JSESSIONID`),
+documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oauth2/code/google`
+(302/401/403), y respuestas 200/401/403 de `/api/v1/auth/me` y 204/401/403 de
+`/api/v1/auth/logout`. Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para
+consultarlo, arranca en perfil `local`:
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
-curl -s http://localhost:8080/v3/api-docs | python3 -m json.tool > ../docs/api/openapi.json
+curl -s http://localhost:8080/v3/api-docs | python3 -m json.tool
 ```
 
 El contrato incluye también `/error`, expuesto por `ApiErrorController` con los siete verbos que el
-despacho de error atiende, declarados explícitamente (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` y
-`OPTIONS`; sin `TRACE`). Sus respuestas aparecen con código `200` por generación automática de springdoc;
-el comportamiento real (400/404/405/415/500) está cubierto por las pruebas de manejo de errores.
+despacho de error atiende, declarados explícitamente (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`,
+`DELETE` y `OPTIONS`; sin `TRACE`). Sus respuestas aparecen con código `200` por generación
+automática de springdoc; el comportamiento real (400/404/405/415/500) está cubierto por las
+pruebas de manejo de errores.
 
 ## Despliegue
 
-HIST-001 no incluye Docker, Docker Compose ni pipeline de CI; el artefacto es un jar ejecutable. La
-validación operativa corresponde al Harness DevOps (DEPLOYMENT-001).
+El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` y
+`docker-compose.yml`:
+
+- `Dockerfile` multi-stage: compila con Maven + JDK 21 y ejecuta en una imagen JRE Alpine con
+  usuario no root `10001:10001`; solo copia el jar a `/app/app.jar`.
+- `docker-compose.yml` levanta `backend` y `postgres`:
+  - `postgres` usa la imagen `postgres:17.6-alpine` fijada por digest, con healthcheck
+    (`pg_isready`) y volumen `postgres-data`.
+  - `backend` depende de `postgres` en estado `healthy`, publica
+    `${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080`, se ejecuta con `read_only: true`,
+    `tmpfs` en `/tmp`, `cap_drop: ALL`, `no-new-privileges` y healthcheck sobre
+    `/actuator/health/readiness`.
+  - Requiere `APP_DB_USERNAME` y `APP_DB_PASSWORD` por entorno (falla si faltan) y toma el email del
+    administrador inicial de `APP_INITIAL_ADMIN_EMAIL`. `APP_DB_NAME` (por defecto `appdb`) se usa
+    para construir `APP_DB_URL` hacia el servicio `postgres`. Desde HIST-010 debe recibir también
+    `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), además de opcionalmente
+    `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`.
+- `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
+  secreto entra en el contexto de build.
+
+Copia `.env.example` a `.env` (no versionado) y rellena las credenciales en tu entorno antes de
+levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp://dind:2375`).
 
 ## Observabilidad
 
@@ -142,17 +366,20 @@ validación operativa corresponde al Harness DevOps (DEPLOYMENT-001).
 
 ## Contactos
 
-Equipo de desarrollo de app-house. Trazabilidad de los cambios en `docs/backlog/` (HIST-001, HIST-003),
-`docs/design/` (DESIGN-001, DESIGN-003) y `docs/adr/` (ADR-001, ADR-005).
+Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-010.md` y
+`docs/design/DESIGN-010.md`. Los artefactos de Loops anteriores que no están en este repositorio no
+se enlazan desde aquí.
 
 ## Historial
 
 | Fecha | Cambio |
 |---|---|
-| 2026-12-17 | Development Backend (HIST-008): padre `spring-boot-starter-parent` actualizado de `4.2.0` a `4.2.1` (última versión de parche estable de 4.2.x); DESIGN-008 y ADR-009 |
-| 2026-12-17 | Development Backend (HIST-007): Maven Wrapper 3.3.2 `only-script` con Maven 3.9.16 (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`); comandos con `./mvnw` y `.\mvnw.cmd` en Windows; README sin dependencia del Maven instalado |
-| 2026-12-15 | Documentation (HIST-003): `springdoc-openapi-starter-webmvc-ui` `3.3.0`, `/error` con los siete verbos explícitos y pruebas de 400/415 (5 pruebas en `ApiErrorControllerTest`, 29 en el backend); contrato OpenAPI sin cambios |
-| 2026-12-10 | Documentation: contrato OpenAPI publicado y README sincronizado con la implementación (VAL-010) |
+| 2026-12-22 | Fix (HIST-010, DEP-001): `POST /api/v1/auth/logout` acepta el token CSRF plano en la cabecera `X-XSRF-TOKEN` (`CsrfTokenRequestAttributeHandler` con atributo de petición desactivado sobre `CookieCsrfTokenRepository`), de modo que cookie `XSRF-TOKEN` + cabecera con su valor devuelven `204` con sesión y `401 UNAUTHENTICATED` sin ella, en lugar de `403`; sin CSRF o con CSRF inválido sigue respondiendo `403 ACCESS_DENIED`; pruebas de integración con cookie y cabecera reales; README actualizado |
+| 2026-12-21 | Development Backend (HIST-010): login con Google OAuth2/OIDC y sesión HTTP en servidor (ADR-006) con `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` y `spring-boot-starter-security-test`; módulo hexagonal `auth` (alta automática `PENDING`, validación de email verificado/dominio/perfil, solo `APPROVED` accede, eventos por puerto con adaptador no-op); `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` con CSRF; errores 401 `UNAUTHENTICATED` y 403 `ACCESS_DENIED` uniformes; esquema OpenAPI `sessionCookie` y endpoints OAuth2 documentados; variables `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`; pruebas unitarias, MockMvc, integración, OpenAPI, ArchUnit sin llamadas a Google; README y `.env.example` actualizados |
+| 2026-12-20 | Development Backend (HIST-009): `spring-boot-starter-flyway` para autoconfigurar Flyway en Spring Boot 4; modelo de datos de acceso (`app_group`, `app_module`, `app_user`, `user_module_role`) con migraciones V1/V2 y semilla; dominios `groups`, `modules` y `users` con puertos en dominio y adaptadores JPA; administrador inicial idempotente por `APP_INITIAL_ADMIN_EMAIL`; pruebas unitarias, de integración con PostgreSQL efímero (Testcontainers) y ArchUnit; README actualizado |
+| 2026-12-17 | Development Backend (HIST-007): Maven Wrapper 3.3.2 `only-script` con Maven 3.9.16 (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`); comandos con `./mvnw` y `.\mvnw.cmd` en Windows |
+| 2026-12-15 | Documentation (HIST-003): `/error` con los siete verbos explícitos y pruebas de 400/415 |
+| 2026-12-10 | Documentation: contrato OpenAPI publicado y README sincronizado con la implementación |
 | 2026-12-09 | Iteración 3: Spring Boot 4.2.x, `/error` centralizado y `/v3/api-docs` solo en `local` |
 | 2026-12-08 | Iteración 2: handlers de error específicos y metadatos OpenAPI |
 | 2026-12-07 | Iteración 1: esqueleto inicial del backend |
