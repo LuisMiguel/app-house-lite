@@ -2,12 +2,20 @@
 
 ## Descripción
 
+<<<<<<< HEAD
 Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acceso) y HIST-010
 (login con Google OAuth2/OIDC y sesión HTTP). Expone `GET /api/v1/ping`, centraliza el manejo de
 errores, publica su contrato OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios,
 grupos jerárquicos, módulos y roles por módulo, gestiona el administrador inicial y autentica con
 Google restringiendo el acceso a usuarios aprobados. Proyecto Maven con Java 21 y Spring Boot
 4.2.x, organizado en arquitectura hexagonal por dominios.
+=======
+Backend de app-house para HIST-001 (esqueleto) y HIST-009 (modelo de datos de acceso). Expone
+`GET /api/v1/ping`, centraliza el manejo de errores, publica su contrato OpenAPI y persiste en
+PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y roles por módulo, además
+del administrador inicial. Proyecto Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura
+hexagonal por dominios.
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 ## Arquitectura
 
@@ -40,6 +48,7 @@ src/main/java/com/apphouse/
 │   ├── domain/model/Module.java
 │   ├── domain/port/out/ModuleRepository.java
 │   └── infrastructure/                     configuración y adaptador JPA
+<<<<<<< HEAD
 ├── auth/
 │   ├── domain/
 │   │   ├── model/                          GoogleIdentity, AccessEvent, AccessEventOutcome,
@@ -59,6 +68,8 @@ src/main/java/com/apphouse/
 │       └── security/                       SecurityConfiguration, OAuth2LoginSuccessHandler,
 │                                           OAuth2LoginFailureHandler, GoogleIdentityMapper,
 │                                           AuthEntryPoint, AuthAccessDeniedHandler
+=======
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User, UserStatus, ModuleRole, UserModuleRole,
@@ -76,7 +87,11 @@ src/main/java/com/apphouse/
     └── error/
         ├── ErrorResponse.java
         ├── ErrorDetail.java
+<<<<<<< HEAD
         ├── GlobalExceptionHandler.java     @RestControllerAdvice (incluye 401/403)
+=======
+        ├── GlobalExceptionHandler.java     @RestControllerAdvice
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
         └── ApiErrorController.java         /error fuera del advice
 ```
 
@@ -112,6 +127,7 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `management.endpoint.health.probes.enabled` | `true` | grupos `liveness` y `readiness` |
 | `springdoc.api-docs.path` | `/v3/api-docs` | |
 | `springdoc.api-docs.enabled` / `springdoc.swagger-ui.enabled` | `false` (perfil por defecto) / `true` (perfil `local`) | |
+<<<<<<< HEAD
 | `GOOGLE_CLIENT_ID` → `spring.security.oauth2.client.registration.google.client-id` | sin valor por defecto | obligatoria; si falta, el arranque falla |
 | `GOOGLE_CLIENT_SECRET` → `spring.security.oauth2.client.registration.google.client-secret` | sin valor por defecto | obligatoria; solo por entorno |
 | `spring.security.oauth2.client.registration.google.scope` | `openid,email,profile` | |
@@ -125,6 +141,12 @@ Las credenciales de la base de datos, las de Google y el email del administrador
 `.env` está ignorado por Git; `.env.example` documenta los nombres de las variables sin valores
 reales. Las pruebas usan credenciales ficticias de client Google en
 `src/test/resources/application.properties` y no contactan con Google.
+=======
+
+Las credenciales de la base de datos y el email del administrador inicial se leen **solo** de
+variables de entorno: no hay secretos en el código ni en la configuración versionada. `.env` está
+ignorado por Git; `.env.example` documenta los nombres de las variables sin valores reales.
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 `docker-compose.yml` exige `APP_DB_USERNAME` y `APP_DB_PASSWORD` (falla si faltan) y construye
 `APP_DB_URL` contra el servicio `postgres`.
 
@@ -169,6 +191,7 @@ transacción (`TransactionTemplate`) al arrancar:
   fecha de alta y de aprobación, y le asigna rol `ADMIN` sobre todos los módulos presentes en el
   arranque (con la semilla, los cuatro módulos del sistema).
 
+<<<<<<< HEAD
 ## Autenticación con Google OAuth2/OIDC y sesión
 
 Mecanismo: **sesión HTTP en servidor** (`JSESSIONID`), según `docs/adr/ADR-006.md` (no JWT). El
@@ -235,6 +258,12 @@ fechas existentes.
 Con PostgreSQL disponible y las variables `APP_DB_URL`, `APP_DB_USERNAME`, `APP_DB_PASSWORD`,
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (y `APP_INITIAL_ADMIN_EMAIL` si la base está vacía)
 exportadas en el entorno:
+=======
+## Arranque local
+
+Con PostgreSQL disponible y las variables `APP_DB_URL`, `APP_DB_USERNAME`, `APP_DB_PASSWORD` (y
+`APP_INITIAL_ADMIN_EMAIL` si la base está vacía) exportadas en el entorno:
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 ```bash
 # Perfil local: habilita /v3/api-docs y Swagger UI
@@ -244,10 +273,15 @@ exportadas en el entorno:
 ./mvnw spring-boot:run
 ```
 
+<<<<<<< HEAD
 La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos o sin las
 credenciales del cliente OAuth2 de Google el arranque falla (no hay credenciales por defecto).
 Los dominios permitidos y la URI de redirección de éxito se pueden ajustar con
 `APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_AUTH_SUCCESS_REDIRECT_URI`.
+=======
+La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos el arranque
+falla (no hay credenciales por defecto).
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 ## Ejecución
 
@@ -272,11 +306,19 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 
 | Prueba | Tipo |
 |---|---|
+<<<<<<< HEAD
 | Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`, `auth`) | Unitarias (JUnit 5 + Mockito) |
 | `PingControllerTest` | `@WebMvcTest` |
 | `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401 y 403) | MockMvc standalone (manejo de errores) |
 | `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
 | `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`) |
+=======
+| Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`) | Unitarias (JUnit 5 + Mockito) |
+| `PingControllerTest` | `@WebMvcTest` |
+| `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400 y 415) | MockMvc standalone (manejo de errores) |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA) |
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
 (`PostgresTestSupport`), con la imagen fijada por etiqueta y digest
@@ -288,6 +330,7 @@ por email, restricciones (email duplicado ignorando mayúsculas, FK de grupo, PK
 roles, unicidad de hermanos), árbol de grupos recursivo de tres niveles y arranque del
 administrador (creación, idempotencia, errores y conflicto).
 
+<<<<<<< HEAD
 HIST-010 añade pruebas unitarias y de integración que **simulan Google sin llamadas reales** (no se
 contacta con `accounts.google.com` ni `oauth2.googleapis.com`): claims OIDC controlados con
 `DefaultOidcUser`/`OidcIdToken` y atributos, invocación del handler de éxito, sesiones `MockMvc` y
@@ -298,6 +341,8 @@ permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401/403 uniforme, 
 403 `ACCESS_DENIED` sin CSRF o con CSRF inválido), callback OAuth2 de error, arranque del flujo de
 autorización `302` hacia Google y el contrato OpenAPI en perfil `local`.
 
+=======
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
 sin lógica). Además, el código nuevo/modificado de HIST-009 se mide por separado y debe mantener
@@ -307,6 +352,7 @@ una cobertura `>= 80 %` (gate 3 del framework).
 
 | Método y ruta | Respuesta |
 |---|---|
+<<<<<<< HEAD
 | `GET /api/v1/ping` | `200` con `{"status":"ok"}`; público |
 | `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`); `401`/`403` uniformes |
 | `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF; `401`/`403` uniformes |
@@ -321,6 +367,15 @@ documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oau
 (302/401/403), y respuestas 200/401/403 de `/api/v1/auth/me` y 204/401/403 de
 `/api/v1/auth/logout`. Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para
 consultarlo, arranca en perfil `local`:
+=======
+| `GET /api/v1/ping` | `200` con `{"status":"ok"}` |
+| `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness` |
+| `GET /v3/api-docs` | Contrato OpenAPI (`app-house API`, versión `v1`); solo perfil `local` |
+| `/error` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) | Error centralizado (`ErrorResponse`), sin Whitelabel ni traza. Los siete verbos se declaran explícitamente en `ApiErrorController` |
+
+HIST-009 no añade endpoints ni cambia el contrato OpenAPI: el contrato se define en el código con
+anotaciones y springdoc. Para consultarlo, arranca en perfil `local`:
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
@@ -349,9 +404,13 @@ El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` 
     `/actuator/health/readiness`.
   - Requiere `APP_DB_USERNAME` y `APP_DB_PASSWORD` por entorno (falla si faltan) y toma el email del
     administrador inicial de `APP_INITIAL_ADMIN_EMAIL`. `APP_DB_NAME` (por defecto `appdb`) se usa
+<<<<<<< HEAD
     para construir `APP_DB_URL` hacia el servicio `postgres`. Desde HIST-010 debe recibir también
     `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), además de opcionalmente
     `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`.
+=======
+    para construir `APP_DB_URL` hacia el servicio `postgres`.
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 - `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
   secreto entra en el contexto de build.
 
@@ -366,16 +425,24 @@ levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp:
 
 ## Contactos
 
+<<<<<<< HEAD
 Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-010.md` y
 `docs/design/DESIGN-010.md`. Los artefactos de Loops anteriores que no están en este repositorio no
+=======
+Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-009.md` y
+`docs/design/DESIGN-009.md`. Los artefactos de Loops anteriores que no están en este repositorio no
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 se enlazan desde aquí.
 
 ## Historial
 
 | Fecha | Cambio |
 |---|---|
+<<<<<<< HEAD
 | 2026-12-22 | Fix (HIST-010, DEP-001): `POST /api/v1/auth/logout` acepta el token CSRF plano en la cabecera `X-XSRF-TOKEN` (`CsrfTokenRequestAttributeHandler` con atributo de petición desactivado sobre `CookieCsrfTokenRepository`), de modo que cookie `XSRF-TOKEN` + cabecera con su valor devuelven `204` con sesión y `401 UNAUTHENTICATED` sin ella, en lugar de `403`; sin CSRF o con CSRF inválido sigue respondiendo `403 ACCESS_DENIED`; pruebas de integración con cookie y cabecera reales; README actualizado |
 | 2026-12-21 | Development Backend (HIST-010): login con Google OAuth2/OIDC y sesión HTTP en servidor (ADR-006) con `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` y `spring-boot-starter-security-test`; módulo hexagonal `auth` (alta automática `PENDING`, validación de email verificado/dominio/perfil, solo `APPROVED` accede, eventos por puerto con adaptador no-op); `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` con CSRF; errores 401 `UNAUTHENTICATED` y 403 `ACCESS_DENIED` uniformes; esquema OpenAPI `sessionCookie` y endpoints OAuth2 documentados; variables `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`; pruebas unitarias, MockMvc, integración, OpenAPI, ArchUnit sin llamadas a Google; README y `.env.example` actualizados |
+=======
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 | 2026-12-20 | Development Backend (HIST-009): `spring-boot-starter-flyway` para autoconfigurar Flyway en Spring Boot 4; modelo de datos de acceso (`app_group`, `app_module`, `app_user`, `user_module_role`) con migraciones V1/V2 y semilla; dominios `groups`, `modules` y `users` con puertos en dominio y adaptadores JPA; administrador inicial idempotente por `APP_INITIAL_ADMIN_EMAIL`; pruebas unitarias, de integración con PostgreSQL efímero (Testcontainers) y ArchUnit; README actualizado |
 | 2026-12-17 | Development Backend (HIST-007): Maven Wrapper 3.3.2 `only-script` con Maven 3.9.16 (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`); comandos con `./mvnw` y `.\mvnw.cmd` en Windows |
 | 2026-12-15 | Documentation (HIST-003): `/error` con los siete verbos explícitos y pruebas de 400/415 |

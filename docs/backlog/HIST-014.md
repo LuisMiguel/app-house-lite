@@ -1,9 +1,16 @@
 # HIST-014: Motor de autorización por rol de módulo y alcance de grupo
 
+<<<<<<< HEAD
 Prioridad: Alta. Dependencias: HIST-011, HIST-012, HIST-013.
 
 ## Descripción
 Implementar el control de permisos transversal. El rol del usuario en cada módulo (`NO_ACCESS`, `READER`, `ADMIN`) determina qué operaciones puede hacer en él, y el grupo del usuario determina sobre qué elementos: los de su grupo y los de sus grupos descendientes. Esta historia unifica y reutiliza lo aplicado de forma puntual en HIST-011, HIST-012 y HIST-013.
+=======
+Prioridad: Alta. Dependencias: HIST-004, HIST-005, HIST-006.
+
+## Descripción
+Implementar el control de permisos transversal. El rol del usuario en cada módulo (`NO_ACCESS`, `READER`, `ADMIN`) determina qué operaciones puede hacer en él, y el grupo del usuario determina sobre qué elementos: los de su grupo y los de sus grupos descendientes. Esta historia unifica y reutiliza lo aplicado de forma puntual en HIST-004, HIST-005 y HIST-006.
+>>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 
 ## Alcance
 Incluido: servicio de permisos efectivos, anotación o regla de seguridad por módulo y operación, mecanismo reutilizable para filtrar consultas por subárbol, validación de elementos individuales, invalidación inmediata de permisos, pruebas sobre un recurso de ejemplo.
