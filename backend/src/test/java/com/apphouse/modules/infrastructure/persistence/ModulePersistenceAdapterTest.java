@@ -50,19 +50,21 @@ class ModulePersistenceAdapterTest {
     @Test
     void saveMapsEntityAndResult() {
         Module module = new Module(null, "new", "New", null, true);
-        given(repository.save(any(ModuleJpaEntity.class))).willAnswer(invocation -> {
+        given(repository.saveAndFlush(any(ModuleJpaEntity.class))).willAnswer(invocation -> {
             ModuleJpaEntity entity = invocation.getArgument(0);
             return new ModuleJpaEntity(
                     7L, entity.getCode(), entity.getName(), entity.getDescription(),
-                    entity.isActive());
+                    entity.isActive(), 1);
         });
 
         Module saved = adapter.save(module);
 
         ArgumentCaptor<ModuleJpaEntity> captor = ArgumentCaptor.forClass(ModuleJpaEntity.class);
-        verify(repository).save(captor.capture());
+        verify(repository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getId()).isNull();
         assertThat(captor.getValue().getCode()).isEqualTo("new");
+        assertThat(captor.getValue().getVersion()).isZero();
         assertThat(saved.id()).isEqualTo(7L);
+        assertThat(saved.version()).isEqualTo(1);
     }
 }

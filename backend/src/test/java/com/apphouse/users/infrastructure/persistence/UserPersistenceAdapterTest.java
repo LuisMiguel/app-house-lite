@@ -66,7 +66,7 @@ class UserPersistenceAdapterTest {
                 CREATED_AT,
                 null,
                 null);
-        given(repository.save(any(UserJpaEntity.class))).willAnswer(invocation -> {
+        given(repository.saveAndFlush(any(UserJpaEntity.class))).willAnswer(invocation -> {
             UserJpaEntity entity = invocation.getArgument(0);
             return new UserJpaEntity(
                     8L,
@@ -77,17 +77,20 @@ class UserPersistenceAdapterTest {
                     entity.getGroupId(),
                     entity.getCreatedAt(),
                     entity.getApprovedAt(),
-                    entity.getLastAccessAt());
+                    entity.getLastAccessAt(),
+                    1);
         });
 
         User saved = adapter.save(user);
 
         ArgumentCaptor<UserJpaEntity> captor = ArgumentCaptor.forClass(UserJpaEntity.class);
-        verify(repository).save(captor.capture());
+        verify(repository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getEmail()).isEqualTo("new.user@example.com");
         assertThat(captor.getValue().getId()).isNull();
+        assertThat(captor.getValue().getVersion()).isZero();
         assertThat(saved.id()).isEqualTo(8L);
         assertThat(saved.email()).isEqualTo("new.user@example.com");
+        assertThat(saved.version()).isEqualTo(1);
     }
 
     private static UserJpaEntity entity(String email) {

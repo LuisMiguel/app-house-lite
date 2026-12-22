@@ -32,6 +32,6 @@ public class ModulePersistenceAdapter implements ModuleRepository {
 
     @Override
     public Module save(Module module) {
-        return mapper.toDomain(repository.save(mapper.toEntity(module)));
+        return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(module)));
     }
 }

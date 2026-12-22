@@ -93,4 +93,15 @@ class UserTest {
         assertThat(ModuleRole.values())
                 .containsExactly(ModuleRole.NO_ACCESS, ModuleRole.READER, ModuleRole.ADMIN);
     }
+
+    @Test
+    void versionDefaultsToZeroAndExplicitVersionIsKept() {
+        User legacy = new User(
+                null, "a@b.co", "Jane", "Doe", UserStatus.PENDING, null, CREATED_AT, null, null);
+        User versioned = new User(
+                null, "a@b.co", "Jane", "Doe", UserStatus.PENDING, null, CREATED_AT, null, null, 7);
+
+        assertThat(legacy.version()).isZero();
+        assertThat(versioned.version()).isEqualTo(7);
+    }
 }

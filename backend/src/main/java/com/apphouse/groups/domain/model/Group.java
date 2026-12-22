@@ -10,7 +10,13 @@ import java.util.Set;
  * <p>El grupo raíz (parentId nulo) solo se crea por semilla; un grupo nuevo debe indicar padre.
  * Un cambio de padre no puede apuntar al propio grupo ni a uno de sus descendientes.</p>
  */
-public record Group(Long id, String name, String description, Long parentId, Instant createdAt) {
+public record Group(
+        Long id,
+        String name,
+        String description,
+        Long parentId,
+        Instant createdAt,
+        int version) {
 
     public Group {
         if (name == null || name.isBlank()) {
@@ -22,6 +28,13 @@ public record Group(Long id, String name, String description, Long parentId, Ins
         if (id == null && parentId == null) {
             throw new IllegalArgumentException("A new group cannot be the root group");
         }
+    }
+
+    /**
+     * Constructor compatible con la firma anterior sin versión: delega con {@code version = 0}.
+     */
+    public Group(Long id, String name, String description, Long parentId, Instant createdAt) {
+        this(id, name, description, parentId, createdAt, 0);
     }
 
     /**
@@ -41,6 +54,6 @@ public record Group(Long id, String name, String description, Long parentId, Ins
         if (subtreeIdsIncludingSelf != null && subtreeIdsIncludingSelf.contains(newParentId)) {
             throw new InvalidGroupHierarchyException("A group cannot be moved under one of its descendants");
         }
-        return new Group(id, name, description, newParentId, createdAt);
+        return new Group(id, name, description, newParentId, createdAt, version);
     }
 }

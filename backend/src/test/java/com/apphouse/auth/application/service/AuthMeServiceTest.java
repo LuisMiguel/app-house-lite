@@ -52,7 +52,22 @@ class AuthMeServiceTest {
         CurrentUser current = service.currentUser("ADA@Gmail.com");
 
         assertThat(current).isEqualTo(new CurrentUser(
-                "ada@gmail.com", "Ada", "Lovelace", 7L, "Root"));
+                "ada@gmail.com", "Ada", "Lovelace", 7L, "Root", 0, 0));
+    }
+
+    @Test
+    void propagatesUserAndGroupVersions() {
+        when(userRepository.findByEmail("ada@gmail.com"))
+                .thenReturn(Optional.of(new User(1L, "ada@gmail.com", "Ada", "Lovelace",
+                        UserStatus.APPROVED, 7L, CREATED_AT, null, null, 2)));
+        when(groupRepository.findById(7L))
+                .thenReturn(Optional.of(
+                        new Group(7L, "Root", "Root group", null, CREATED_AT, 5)));
+
+        CurrentUser current = service.currentUser("ada@gmail.com");
+
+        assertThat(current.version()).isEqualTo(2);
+        assertThat(current.groupVersion()).isEqualTo(5);
     }
 
     @Test

@@ -13,7 +13,8 @@ public class GroupMapper {
                 entity.getName(),
                 entity.getDescription(),
                 entity.getParentId(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(),
+                entity.getVersion());
     }
 
     public GroupJpaEntity toEntity(Group group) {
@@ -22,6 +23,7 @@ public class GroupMapper {
                 group.name(),
                 group.description(),
                 group.parentId(),
-                group.createdAt());
+                group.createdAt(),
+                group.version());
     }
 }

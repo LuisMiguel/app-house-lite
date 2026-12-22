@@ -19,7 +19,8 @@ public record User(
         Long groupId,
         Instant createdAt,
         Instant approvedAt,
-        Instant lastAccessAt) {
+        Instant lastAccessAt,
+        int version) {
 
     private static final Pattern EMAIL_PATTERN =
             Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -35,6 +36,23 @@ public record User(
         if (status == null) {
             throw new IllegalArgumentException("User status must not be null");
         }
+    }
+
+    /**
+     * Constructor compatible con la firma anterior sin versión: delega con {@code version = 0}.
+     */
+    public User(
+            Long id,
+            String email,
+            String firstName,
+            String lastName,
+            UserStatus status,
+            Long groupId,
+            Instant createdAt,
+            Instant approvedAt,
+            Instant lastAccessAt) {
+        this(id, email, firstName, lastName, status, groupId, createdAt, approvedAt,
+                lastAccessAt, 0);
     }
 
     /**

@@ -46,15 +46,18 @@ public class AuthMeService implements AuthMeUseCase {
 
         Long resolvedGroupId = null;
         String resolvedGroupName = null;
+        int resolvedGroupVersion = 0;
         if (user.groupId() != null) {
             Optional<Group> group = groupRepository.findById(user.groupId());
             if (group.isPresent()) {
                 resolvedGroupId = group.get().id();
                 resolvedGroupName = group.get().name();
+                resolvedGroupVersion = group.get().version();
             }
         }
         return new CurrentUser(
-                user.email(), user.firstName(), user.lastName(), resolvedGroupId, resolvedGroupName);
+                user.email(), user.firstName(), user.lastName(), resolvedGroupId, resolvedGroupName,
+                user.version(), resolvedGroupVersion);
     }
 
     private static AccessDenialReason reasonFor(UserStatus status) {

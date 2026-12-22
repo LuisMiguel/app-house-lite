@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 @SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
 class GroupPersistenceIntegrationTest extends PostgresTestSupport {
@@ -89,9 +90,32 @@ class GroupPersistenceIntegrationTest extends PostgresTestSupport {
         Group moved = groupHierarchyUseCase.moveGroup(grandchild.id(), root.id());
 
         assertThat(moved.parentId()).isEqualTo(root.id());
+        assertThat(moved.version()).isEqualTo(1);
         assertThat(groupHierarchyUseCase.findSubtree(parent.id()))
                 .extracting(Group::id)
                 .containsExactlyInAnyOrder(parent.id(), child.id());
+    }
+
+    @Test
+    void optimisticLockConflictDetectedOnStaleGroupVersion() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group saved = saveChild("optimistic-group", root.id());
+        assertThat(saved.version()).isZero();
+
+        Group updated = groupRepository.save(new Group(
+                saved.id(), saved.name(), "updated description", saved.parentId(),
+                saved.createdAt(), saved.version()));
+        assertThat(updated.version()).isEqualTo(1);
+
+        Group stale = new Group(
+                saved.id(), saved.name(), "stale description", saved.parentId(),
+                saved.createdAt(), saved.version());
+        assertThatThrownBy(() -> groupRepository.save(stale))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        Group reloaded = groupRepository.findById(saved.id()).orElseThrow();
+        assertThat(reloaded.description()).isEqualTo("updated description");
+        assertThat(reloaded.version()).isEqualTo(1);
     }
 
     private Group saveChild(String name, Long parentId) {

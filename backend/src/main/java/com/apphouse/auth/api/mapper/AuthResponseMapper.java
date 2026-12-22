@@ -13,8 +13,8 @@ public class AuthResponseMapper {
 
     public MeResponse toResponse(CurrentUser user) {
         GroupResponse group = user.groupId() != null && user.groupName() != null
-                ? new GroupResponse(user.groupId(), user.groupName())
+                ? new GroupResponse(user.groupId(), user.groupName(), user.groupVersion())
                 : null;
-        return new MeResponse(user.email(), user.firstName(), user.lastName(), group);
+        return new MeResponse(user.email(), user.firstName(), user.lastName(), group, user.version());
     }
 }

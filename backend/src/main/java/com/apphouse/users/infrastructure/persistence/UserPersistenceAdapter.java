@@ -35,7 +35,7 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public User save(User user) {
-        return mapper.toDomain(repository.save(mapper.toEntity(user)));
+        return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(user)));
     }
 
     private static String normalize(String email) {
