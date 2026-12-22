@@ -1,6 +1,6 @@
 # HIST-015: Registro de accesos y auditoría de cambios administrativos
 
-Prioridad: Media. Dependencias: HIST-002, HIST-003, HIST-006, HIST-007.
+Prioridad: Alta. Dependencias: HIST-009, HIST-010, HIST-011, HIST-012, HIST-013 , HIST-014.
 
 ## Descripción
 Registrar en la BBDD los intentos de acceso a la aplicación, correctos y denegados, y las acciones administrativas sobre usuarios, grupos y módulos. Ambos registros son consultables por los administradores del módulo `access-logs`.
@@ -16,7 +16,7 @@ Excluido: auditoría de operaciones de módulos de negocio futuros, exportación
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
 2. Se registra un evento en `access_log` por cada login correcto, cada login denegado (según su causa), cada login fallido y cada logout, con email, fecha y hora, IP y user agent.
-3. Se registra una entrada en `audit_log` por cada acción administrativa de HIST-005 y HIST-006, con el actor y los valores anterior y nuevo.
+3. Se registra una entrada en `audit_log` por cada acción administrativa de HIST-012 y HIST-013, con el actor y los valores anterior y nuevo.
 4. Ningún registro incluye tokens, códigos de autorización ni otros datos sensibles.
 5. Un fallo al escribir el log no impide el login, el logout ni la operación administrativa, y el error queda en el log de la aplicación.
 6. Al iniciar sesión correctamente se actualiza la fecha de último acceso del usuario.

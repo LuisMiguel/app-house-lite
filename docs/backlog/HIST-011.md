@@ -1,13 +1,13 @@
 # HIST-011: Catálogo de módulos
 
-Prioridad: Alta. Dependencias: HIST-002, HIST-003.
+Prioridad: Alta. Dependencias: HIST-009, HIST-010.
 
 ## Descripción
-Gestionar el catálogo de módulos de la aplicación, dados de alta en BBDD. Cada usuario tendrá un rol sobre cada módulo (`NO_ACCESS`, `READER`, `ADMIN`); `NO_ACCESS` oculta el módulo al usuario. Esta historia cubre el catálogo y la consulta de módulos visibles; la asignación de roles a usuarios se hace en HIST-006.
+Gestionar el catálogo de módulos de la aplicación, dados de alta en BBDD. Cada usuario tendrá un rol sobre cada módulo (`NO_ACCESS`, `READER`, `ADMIN`); `NO_ACCESS` oculta el módulo al usuario. Esta historia cubre el catálogo y la consulta de módulos visibles; la asignación de roles a usuarios se hace en HIST-013.
 
 ## Alcance
 Incluido: alta de módulos por migración Flyway, API para consultar y editar módulos, verificación de coherencia entre código y BBDD al arrancar, endpoint de módulos visibles del usuario, pruebas.
-Excluido: crear o borrar módulos desde la API, asignación de roles (HIST-006), motor de autorización completo (HIST-007), frontend.
+Excluido: crear o borrar módulos desde la API, asignación de roles (HIST-013), motor de autorización completo (HIST-014), frontend.
 
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.

@@ -1,13 +1,13 @@
 # HIST-012: Módulo de gestión de grupos jerárquicos
 
-Prioridad: Alta. Dependencias: HIST-002, HIST-003, HIST-004.
+Prioridad: Alta. Dependencias: HIST-009, HIST-010, HIST-011.
 
 ## Descripción
 Crear el módulo de gestión de grupos. Un grupo delimita los elementos que sus usuarios pueden ver y gestionar. Los grupos forman un árbol: un grupo padre tiene acceso a todos los elementos de sus grupos hijos y descendientes, pero no al revés. Un administrador del módulo `groups` solo gestiona el subárbol de su propio grupo.
 
 ## Alcance
 Incluido: API REST CRUD de grupos, mover un grupo en el árbol, consulta del subárbol, listado de usuarios de un grupo, validaciones, pruebas.
-Excluido: aplicación del filtrado por grupo en otros módulos (HIST-007), frontend.
+Excluido: aplicación del filtrado por grupo en otros módulos (HIST-013), frontend.
 
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.

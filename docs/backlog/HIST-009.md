@@ -7,7 +7,7 @@ Incorporar PostgreSQL al backend y crear el modelo de datos del módulo de acces
 
 ## Alcance
 Incluido: configuración de la conexión a PostgreSQL, migraciones Flyway, entidades y puertos de persistencia en la arquitectura hexagonal (dominios `users`, `groups` y `modules`), datos semilla (grupo raíz y módulos del sistema), creación del administrador inicial, pruebas de persistencia.
-Excluido: autenticación, endpoints de negocio, tablas de log y auditoría (HIST-008), Redis, frontend.
+Excluido: autenticación, endpoints de negocio, tablas de log y auditoría (HIST-015), Redis, frontend.
 
 ## Modelo de datos
 - `app_group`: id, nombre, descripción, parent_id (FK a `app_group`, nulo solo en el grupo raíz), fecha de creación. El nombre es único entre grupos con el mismo padre.

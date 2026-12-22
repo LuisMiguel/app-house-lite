@@ -1,6 +1,6 @@
 # HIST-013: Administración y aprobación de usuarios con roles por módulo
 
-Prioridad: Alta. Dependencias: HIST-003, HIST-004, HIST-005.
+Prioridad: Alta. Dependencias: HIST-010, HIST-011, HIST-012.
 
 ## Descripción
 Desde el panel de administración se podrán gestionar los usuarios registrados: ver los pendientes, aprobarlos asignándoles grupo y rol por módulo, rechazarlos, modificarlos o deshabilitarlos (fase 2 del alta). Al aprobar un usuario se le envía un correo indicando que ya forma parte de la plataforma. Cuando entra un usuario nuevo, se avisa por correo a los administradores.
