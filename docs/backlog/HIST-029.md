@@ -1,25 +1,24 @@
-# HIST-029: Pantalla de filtros de correo y procesadores
+# HIST-029: Pantallas de registro de accesos y auditoría
 
-Prioridad: Alta. Dependencias: HIST-027, HIST-019.
+Prioridad: Media. Dependencias: HIST-016, HIST-024, HIST-025.
 
 ## Descripción
-Pantalla de mantenimiento para crear y gestionar filtros de correo: nombre, criterios de selección, cuenta, procesador asignado y periodicidad, con vista previa de los correos que coinciden antes de activarlos.
+Pantalla de mantenimiento para consultar el registro de accesos y el de auditoría, con filtros y paginación.
 
 ## Alcance
-Incluido: listado, alta, edición, activación y desactivación, borrado, selección de procesador, vista previa de coincidencias, pruebas.
-Excluido: estado de ejecuciones y reprocesos (HIST-030).
+Incluido: consulta paginada y filtrada de `access_log` y `audit_log`, detalle de cambios, pruebas.
+Excluido: exportación, alertas y gráficos.
 
 ## Criterios de aceptación
 1. `npm run verify` en `frontend/` pasa sin errores.
-2. La ruta `/mantenimiento/filtros` aparece en el menú para quienes tienen rol en `mail-filters`, protegida por guarda.
-3. El listado usa `GET /api/v1/mail-filters` y muestra nombre, cuenta, grupo, procesador, periodicidad y estado activo, con un interruptor para activar o desactivar (`ADMIN`). En móvil se presenta como tarjetas.
-4. El formulario de alta y edición incluye nombre, descripción, cuenta (selector con las cuentas visibles; el grupo del filtro es el de su cuenta y se muestra de forma informativa), criterios, procesador y periodicidad.
-5. Los criterios admiten remitente (igual o contiene), asunto (igual, contiene o expresión regular), con adjunto, nombre o tipo de adjunto y fecha desde. Se exige al menos uno. Una expresión regular inválida se detecta antes de enviar y también se admite el 400 del backend.
-6. El selector de procesador se carga de `GET /api/v1/mail-filters/processors`; si el procesador de un filtro existente ya no está en el catálogo, se muestra una advertencia.
-7. La periodicidad se elige con un control comprensible (cada N minutos, horas o días) dentro del mínimo permitido por el backend.
-8. "Vista previa" llama a `GET /api/v1/mail-filters/{id}/matches` y muestra, paginados, los correos que coinciden con los criterios actuales, antes de activar el filtro. Para un filtro aún no guardado, el formulario guía a guardar primero.
-9. Un 409 por nombre duplicado o por incoherencia de cuenta y grupo se muestra con un mensaje claro. Dos filtros con criterios idénticos y distinto nombre son válidos y no generan aviso de error.
-10. Eliminar pide confirmación y explica, según el caso, si el filtro se desactiva y conserva su histórico.
-11. `READER` consulta; `ADMIN` modifica; un filtro fuera de alcance (404) lleva a la pantalla uniforme.
-12. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada: alta, validaciones, expresión regular inválida, vista previa, activar y desactivar, duplicado y roles, con comprobación de accesibilidad.
-13. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.
+2. `/mantenimiento/registros` aparece en el menú para quienes tienen rol en `access-logs`, con guarda, con pestañas "Accesos" y "Auditoría".
+3. "Accesos" usa `GET /api/v1/access-logs` y muestra fecha y hora, email, tipo de evento (etiqueta traducida), IP y user agent, por fecha descendente.
+4. "Auditoría" usa `GET /api/v1/audit-logs` y muestra fecha y hora, actor, acción (etiqueta traducida, incluidas las de correo: cuentas, filtros, ejecuciones, descargas), entidad afectada y su id. Un código de acción desconocido se muestra tal cual con un estilo neutro.
+5. El detalle de cada entrada de auditoría presenta los valores anterior y nuevo (JSON) legibles, resaltando los campos que cambian; no se muestra nada que el backend no devuelva.
+6. Filtros por `userId`, tipo o acción (`type`, `action`) y rango (`from`, `to`), reflejados en la URL para recargar o compartir.
+7. Paginación en servidor con tamaño configurable. En móvil, tarjetas y filtros plegables.
+8. Las fechas se muestran en la zona horaria y formato del idioma activo.
+9. Ambas pestañas son de solo lectura.
+10. Estados de carga, vacío y error con los componentes compartidos; un 404 lleva a la pantalla uniforme.
+11. Pruebas unitarias; pruebas de Playwright en escritorio y móvil con la API simulada: filtros, paginación, detalle de auditoría y acceso sin rol, con accesibilidad.
+12. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.

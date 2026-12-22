@@ -1,31 +1,34 @@
-# HIST-014: Motor de autorización por rol de módulo y alcance de grupo
+# HIST-014: Administración y aprobación de usuarios con roles por módulo
 
-<<<<<<< HEAD
-Prioridad: Alta. Dependencias: HIST-011, HIST-012, HIST-013.
-
-## Descripción
-Implementar el control de permisos transversal. El rol del usuario en cada módulo (`NO_ACCESS`, `READER`, `ADMIN`) determina qué operaciones puede hacer en él, y el grupo del usuario determina sobre qué elementos: los de su grupo y los de sus grupos descendientes. Esta historia unifica y reutiliza lo aplicado de forma puntual en HIST-011, HIST-012 y HIST-013.
-=======
-Prioridad: Alta. Dependencias: HIST-004, HIST-005, HIST-006.
+Prioridad: Alta. Dependencias: HIST-010, HIST-011, HIST-012, HIST-013.
 
 ## Descripción
-Implementar el control de permisos transversal. El rol del usuario en cada módulo (`NO_ACCESS`, `READER`, `ADMIN`) determina qué operaciones puede hacer en él, y el grupo del usuario determina sobre qué elementos: los de su grupo y los de sus grupos descendientes. Esta historia unifica y reutiliza lo aplicado de forma puntual en HIST-004, HIST-005 y HIST-006.
->>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
+Desde el panel de administración se podrán gestionar los usuarios registrados: ver los pendientes, aprobarlos asignándoles grupo y rol por módulo, rechazarlos, reabrir los rechazados, modificarlos o deshabilitarlos (fase 2 del alta). Al aprobar un usuario se le envía un correo indicando que ya forma parte de la plataforma. Cuando entra un usuario nuevo (o se reabre uno rechazado), se avisa por correo a los administradores.
 
 ## Alcance
-Incluido: servicio de permisos efectivos, anotación o regla de seguridad por módulo y operación, mecanismo reutilizable para filtrar consultas por subárbol, validación de elementos individuales, invalidación inmediata de permisos, pruebas sobre un recurso de ejemplo.
-Excluido: reglas concretas de los módulos de negocio futuros, frontend.
+Incluido: API REST de administración de usuarios, transiciones de estado, asignación de grupo y roles por módulo, detalle con la lista de módulos y roles, contador de pendientes, correo de bienvenida, aviso de nuevos pendientes, pruebas.
+Excluido: plantillas de correo avanzadas, auditoría (HIST-016), frontend.
 
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
-2. Los permisos efectivos se resuelven en cada petición a partir de la BBDD (o con una caché de vida muy corta y definida); un cambio de rol, grupo o estado surte efecto en la siguiente petición, sin requerir nuevo login.
-3. `READER` solo puede realizar operaciones de lectura; `ADMIN` puede leer y modificar. Una operación de escritura con `READER` devuelve 403.
-4. Con `NO_ACCESS`, sin fila de rol o con el módulo desactivado, cualquier endpoint del módulo devuelve 404.
-5. Sin sesión válida, cualquier endpoint protegido devuelve 401; `/api/v1/ping` y el flujo de login permanecen públicos. Un usuario cuyo estado no sea `APPROVED` pierde el acceso inmediatamente.
-6. Existe un mecanismo reutilizable (especificación, filtro de consulta o equivalente) que limita cualquier consulta a los elementos de los grupos del subárbol del usuario autenticado. Un usuario del grupo padre ve y gestiona los elementos de los hijos; un usuario de un hijo no ve los del padre ni los de sus hermanos.
-7. El acceso directo por id a un elemento fuera del alcance devuelve 404, y la creación de un elemento solo se permite en un grupo del subárbol del usuario.
-8. Los módulos del sistema (`users`, `groups`, `modules`, `access-logs`) usan este mismo motor, sustituyendo cualquier comprobación puntual previa.
-9. La regla se documenta y se verifica con un recurso de ejemplo y pruebas con al menos tres niveles de grupos, dos módulos y los tres roles.
-10. Las respuestas 401, 403 y 404 se devuelven en formato uniforme por el `@RestControllerAdvice`.
-11. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
-12. Ningún secreto en código ni en configuración.
+2. Endpoints bajo `/api/v1/users`:
+   - `GET` lista paginada con filtros por estado y grupo.
+   - `GET /{id}` consulta.
+   - `PATCH /{id}` modifica nombre y apellidos (con `version`).
+   - `PUT /{id}/group` cambia el grupo (con `version`).
+   - `PUT /{id}/modules/{moduleCode}/role` cambia el rol del usuario en un módulo.
+3. `GET /api/v1/users/{id}` devuelve los datos del usuario, su `version` y `modules`: todos los módulos activos con código, nombre y rol (`NO_ACCESS` si no hay fila; para un `PENDING`, todos en `NO_ACCESS`). Esta lista es información de catálogo y se devuelve a quien administra `users` aunque no tenga rol en `modules`.
+4. Los usuarios `PENDING` no tienen grupo, por lo que son visibles para los administradores del módulo `users` con alcance sobre el grupo raíz; el resto de usuarios se rige por el alcance de su grupo.
+5. `GET /api/v1/users/pending-count` devuelve `{"count": n}` con los usuarios `PENDING` visibles para quien consulta (rol `READER` o superior en `users`).
+6. `POST /api/v1/users/{id}/approve` exige grupo y, opcionalmente, un mapa módulo-rol; los módulos no indicados quedan en `NO_ACCESS`. Pasa el usuario de `PENDING` a `APPROVED` y registra la fecha de aprobación. Sin grupo, 400 con detalle de campo.
+7. Acciones de estado: rechazar (`PENDING` a `REJECTED`), reabrir (`REJECTED` a `PENDING`), deshabilitar (`APPROVED` a `DISABLED`) y rehabilitar (`DISABLED` a `APPROVED`). Cualquier otra transición devuelve 409 `INVALID_STATE_TRANSITION`. Un usuario reabierto queda sin grupo y sin roles, como un nuevo pendiente.
+8. Un administrador del módulo `users` solo gestiona usuarios cuyo grupo esté en su subárbol y solo puede asignar grupos de su subárbol; un grupo fuera de su alcance responde 404.
+9. Tope de roles: un administrador no puede conceder en un módulo un rol superior al que él mismo tiene en ese módulo (sin fila equivale a `NO_ACCESS`, por lo que no puede conceder nada), ni modificar el rol de otro usuario en un módulo donde ese usuario tiene un rol superior al suyo. Error 403 `ROLE_EXCEEDS_OWN`.
+10. Un administrador no puede deshabilitarse (409 `SELF_DISABLE_FORBIDDEN`) ni reducirse el rol en `users` a sí mismo (409 `SELF_ROLE_REDUCTION_FORBIDDEN`), y no se puede dejar al sistema sin ningún `ADMIN` aprobado del módulo `users` (409 `LAST_ADMIN_PROTECTED`).
+11. Los cambios de grupo o de rol y las deshabilitaciones se aplican en la siguiente petición del usuario afectado.
+12. Al aprobar se envía un correo al usuario indicando que ya forma parte de la plataforma; al registrarse un usuario `PENDING` o reabrirse uno rechazado se envía un correo a los administradores del módulo `users` con alcance sobre el grupo raíz. El envío pasa por un puerto de dominio y un fallo no revierte la operación, quedando registrado en el log de la aplicación.
+13. Un conflicto de versión devuelve 409 `OPTIMISTIC_LOCK_CONFLICT`.
+14. Las pruebas usan un servidor SMTP simulado y cubren aprobación, rechazo, reapertura, transiciones inválidas, alcance, tope de roles, protección propia y del último administrador, contador de pendientes, conflicto de versión y fallo de correo.
+15. El contrato OpenAPI se genera desde el código e incluye estos endpoints. Los códigos de error nuevos se añaden a `docs/api/error-codes.md`.
+16. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
+17. Credenciales SMTP solo por variables de entorno; ningún secreto en código ni en configuración.

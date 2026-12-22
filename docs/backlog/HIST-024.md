@@ -1,24 +1,30 @@
-# HIST-024: Pantalla de grupos jerárquicos
+# HIST-024: Base del frontend: estructura, layout responsive, menú dinámico, i18n y cliente de API
 
-Prioridad: Alta. Dependencias: HIST-021, HIST-022, HIST-012.
+Prioridad: Alta. Dependencias: HIST-011, HIST-012, HIST-017.
 
 ## Descripción
-Pantalla de mantenimiento para ver y gestionar el árbol de grupos visible para el usuario: crear, editar, mover y eliminar grupos, y consultar los usuarios de cada uno.
+Crear la base del frontend Angular sobre la que se construyen todas las pantallas: estructura, tema, layout adaptable a móvil, menú construido a partir de los módulos visibles, tratamiento uniforme de errores por código, protección CSRF, internacionalización y cliente de API generado desde OpenAPI. Las decisiones técnicas están en `FRONTEND-STACK.md`.
 
 ## Alcance
-Incluido: árbol de grupos, detalle, alta, edición, movimiento, borrado, listado de usuarios de un grupo, pruebas.
-Excluido: gestión de usuarios (HIST-025), arrastrar y soltar.
+Incluido: proyecto Angular en `frontend/`, Angular Material, Tailwind sin preflight, layout, menú dinámico, `AccessService`, interceptores (errores y CSRF), pantallas 403/404, i18n con Transloco, cliente OpenAPI, componentes compartidos, configuración de pruebas.
+Excluido: login y sesión (HIST-025), pantallas de cada módulo, gráficos.
 
 ## Criterios de aceptación
-1. `npm run verify` en `frontend/` pasa sin errores.
-2. La ruta `/mantenimiento/grupos` aparece en el menú para quienes tienen rol en `groups`, protegida por guarda.
-3. El árbol se carga de `GET /api/v1/groups/tree` y se muestra con `mat-tree`, expandible y contraíble, con teclado y lector de pantalla. En móvil, el árbol ocupa la pantalla y el detalle se abre en una vista aparte con botón para volver.
-4. Al seleccionar un grupo se muestra su detalle (nombre, descripción, fecha de creación, grupo padre) y la lista paginada de sus usuarios (`GET /api/v1/groups/{id}/users`).
-5. Un `ADMIN` puede crear un grupo hijo del seleccionado, editarlo, moverlo y eliminarlo; un `READER` solo consulta y no ve esas acciones.
-6. Mover un grupo abre un diálogo con el árbol de destinos posibles; el propio grupo y sus descendientes aparecen deshabilitados, y el backend sigue siendo la validación definitiva.
-7. El nombre es obligatorio. Los 400 se muestran en el campo y un 409 por nombre duplicado entre hermanos se muestra con un mensaje claro.
-8. Eliminar pide confirmación. Los 409 por tener hijos o usuarios se explican al usuario con su causa. El grupo raíz no ofrece la acción de eliminar ni la de mover.
-9. Tras cada operación el árbol se actualiza sin recargar y mantiene la selección y los nodos expandidos.
-10. Un grupo fuera del alcance (404) lleva a la pantalla uniforme.
-11. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada y un árbol de tres niveles: alta, edición, mover, ciclo rechazado, borrado rechazado y roles `READER` y `ADMIN`, con comprobación de accesibilidad.
-12. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.
+1. `npm run verify` en `frontend/` ejecuta lint, pruebas unitarias con cobertura y compilación de producción, y termina sin errores.
+2. Angular 19 o superior, componentes standalone, `OnPush` por defecto (con regla de lint), Signals y `computed()`; carpetas `core/`, `shared/` y `features/` según `FRONTEND-STACK.md`.
+3. Angular Material con un único tema y Tailwind CSS sin `preflight`. Formularios con Typed Reactive Forms.
+4. Layout con barra superior y menú lateral: permanente desde el breakpoint `md` y panel deslizante por debajo. Toda pantalla es usable con 360 px, sin scroll horizontal de página.
+5. El menú se construye con `GET /api/v1/me/modules`: solo módulos activos con rol `READER` o `ADMIN`. Una tabla de configuración asocia código de módulo con ruta, icono y grupo de menú; un módulo sin ruta configurada no se muestra.
+6. Los módulos `users`, `groups`, `modules`, `access-logs`, `mailbox` y `mail-filters` se agrupan en "Mantenimiento"; el grupo no se muestra si el usuario no tiene ninguno. Las pantallas de correos (HIST-031) y ejecuciones (HIST-033) cuelgan de `mailbox` y `mail-filters` respectivamente y se alcanzan desde sus pantallas padre.
+7. `AccessService` expone, como signals calculados, el rol por módulo y `canRead(código)` y `canWrite(código)`; un módulo ausente en `me/modules` es `NO_ACCESS`. Ocultar acciones es solo comodidad; la seguridad la aplica el backend. Ofrece `reload()` para refrescar tras cambios sobre el propio usuario.
+8. El cliente de API se genera con `npm run api:generate` desde el OpenAPI del backend; el código generado vive en carpeta propia, no se edita y tipa peticiones y respuestas.
+9. Interceptor de CSRF: lee la cookie `XSRF-TOKEN` y envía `X-XSRF-TOKEN` en todo `POST`, `PUT`, `PATCH` y `DELETE` a `/api/v1/**`. Un 403 `CSRF_TOKEN_INVALID` provoca recargar el token y avisar al usuario.
+10. Interceptor de errores sobre el formato de HIST-011: 401 inicia la salida de sesión (HIST-025); 403 y 404 muestran la pantalla o aviso uniforme; 400 mapea `fieldErrors` por `field` y `code` al campo del formulario; 409 y demás errores con `code` se traducen por código a un mensaje del idioma activo (`errors.<CODE>`); un código desconocido muestra un mensaje genérico y nunca el `message` del backend. Los 5xx y errores de red muestran un aviso genérico. El `OPTIMISTIC_LOCK_CONFLICT` ofrece recargar los datos.
+11. Un servicio compartido para edición con `version`: los formularios de edición conservan la `version` recibida y la envían al guardar, y tras guardar la sustituyen por la devuelta.
+12. Componentes compartidos: cabecera de página, diálogo de confirmación, tabla paginada que pasa a tarjetas en pantallas estrechas, y estados de carga, vacío y error.
+13. Transloco: español por defecto, inglés preparado con la misma estructura de claves, ficheros por feature, selector de idioma que cambia sin recargar y recuerda la elección. Ningún texto visible va escrito en plantillas o código; fechas y números respetan el idioma. Una prueba verifica que todos los códigos de `docs/api/error-codes.md` tienen traducción en ambos idiomas.
+14. `proxy.conf.json` para desarrollo: frontend y API comparten origen. La configuración por entorno no contiene secretos.
+15. Playwright con dos proyectos (escritorio y móvil) y axe; un test de humo verifica que la aplicación arranca y el menú se adapta, con la API simulada.
+16. Pruebas unitarias (Vitest) de `AccessService`, menú, interceptores y componentes compartidos; cobertura >= 80% del código nuevo.
+17. El README del frontend describe arrancar, probar, regenerar el cliente y añadir un idioma.
+18. Ningún secreto en código ni en configuración.

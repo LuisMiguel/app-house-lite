@@ -1,30 +1,27 @@
-# HIST-017: Conexión a una cuenta de Gmail mediante OAuth2
+# HIST-017: Ajustes de login para el frontend y seguridad de sesión
 
-Prioridad: Alta. Dependencias: HIST-016, HIST-014, HIST-015.
+Prioridad: Alta. Dependencias: HIST-010, HIST-011, HIST-016.
 
 ## Descripción
-Permitir que un administrador del módulo `mailbox` conecte una cuenta de Gmail a un grupo mediante OAuth2 con el scope de solo lectura (`gmail.readonly`), sin manejar contraseñas. La cuenta pertenece a un grupo y pueden usarla los filtros de ese grupo y de sus descendientes. El token de refresco se guarda cifrado.
+Ajustar el login con Google de HIST-010 para que funcione con un frontend en el navegador: tras el flujo OAuth2 el usuario vuelve a la aplicación web con una redirección y no ve JSON en bruto. Se concretan además la cookie de sesión y la protección CSRF, que hasta ahora no estaban especificadas. En lo que se refiere a las respuestas de error del login, esta historia prevalece sobre HIST-010.
 
 ## Alcance
-Incluido: tabla `mail_account`, flujo de autorización OAuth2 con Google, cifrado del token, CRUD y consulta de estado de la cuenta, puerto de dominio de acceso a Gmail, pruebas.
-Excluido: lectura de correos (HIST-018), filtros (HIST-019), frontend.
-
-## Modelo de datos
-- `mail_account`: id, nombre, email (único), group_id (FK a `app_group`), estado (`PENDING_AUTH`, `CONNECTED`, `ERROR`, `DISABLED`), refresh token cifrado, fecha de conexión, fecha del último error y su mensaje, fecha de creación.
+Incluido: redirecciones tras login correcto y denegado, variable `APP_FRONTEND_URL`, atributos de la cookie de sesión, protección CSRF por cookie y cabecera, completar nombre y apellidos del administrador inicial, pruebas.
+Excluido: pantallas de frontend (HIST-025), aprobación de usuarios (HIST-014).
 
 ## Criterios de aceptación
-1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
-2. Endpoints bajo `/api/v1/mailbox/accounts`: crear (indicando el grupo), listar, consultar, modificar nombre y estado, y eliminar.
-3. `POST /api/v1/mailbox/accounts/{id}/authorize` devuelve la URL de consentimiento de Google y el endpoint de retorno completa el flujo, valida el parámetro `state` contra la sesión y guarda el token. La cuenta pasa a `CONNECTED`.
-4. Solo se solicita el scope `gmail.readonly`; la aplicación no puede modificar ni eliminar correos del servidor.
-5. El refresh token se cifra con AES-GCM antes de persistirse; la clave se define solo por variable de entorno. El token nunca se devuelve por la API, ni aparece en logs ni en `audit_log`.
-6. El email de la cuenta conectada se toma de Google y es único; conectar una cuenta ya registrada devuelve 409.
-7. Un grupo puede tener varias cuentas; la cuenta se asigna a un grupo del subárbol del usuario administrador, según el motor de HIST-014. Los recursos fuera de alcance devuelven 404.
-8. `READER` consulta y `ADMIN` modifica; sin rol o con `NO_ACCESS`, 404; sin sesión, 401.
-9. Existe un puerto de dominio `MailboxGateway` (listar mensajes, obtener mensaje, descargar adjunto) con implementación para Gmail API en infraestructura, sin dependencias del dominio hacia el SDK de Google.
-10. Si Google revoca el token o falla la autenticación, la cuenta pasa a `ERROR` con el motivo y se registra en el log de la aplicación.
-11. Las altas, cambios, conexiones y borrados de cuentas se registran en `audit_log` sin datos sensibles.
-12. Las pruebas simulan Google (sin llamadas reales) y cubren flujo correcto, `state` inválido, cuenta duplicada, token revocado, cifrado, alcance de grupo y roles.
-13. El contrato OpenAPI se genera desde el código e incluye estos endpoints.
+1. `mvn verify` en `backend/` compila y pasa todas las pruebas, incluidas las de HIST-010.
+2. `APP_FRONTEND_URL` (no secreta) define la URL base del frontend; en el perfil `local` tiene un valor por defecto y en los demás perfiles el arranque falla si falta.
+3. Tras un login correcto, el backend redirige a `APP_FRONTEND_URL`.
+4. Tras un login denegado, redirige a `${APP_FRONTEND_URL}/login?error=<código>` con los códigos `PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED` o `ERROR`, sin dejar una sesión válida.
+5. Las redirecciones solo apuntan a `APP_FRONTEND_URL`; ningún parámetro de la petición puede cambiar el destino.
+6. Las llamadas a `/api/v1/**` mantienen las respuestas 401 y 403 uniformes en JSON del `@RestControllerAdvice`.
+7. Los eventos de acceso se siguen emitiendo por el puerto de dominio y se persisten en HIST-016; el email no verificado genera `LOGIN_DENIED_EMAIL_NOT_VERIFIED`.
+8. La cookie de sesión es `HttpOnly`, con `SameSite=Lax` y `Secure` configurable (`APP_SESSION_COOKIE_SECURE`, verdadero por defecto salvo en el perfil `local`). Duración y caducidad por inactividad configurables y documentadas.
+9. Protección CSRF: el backend emite el token en la cookie `XSRF-TOKEN` (legible por JavaScript) y exige la cabecera `X-XSRF-TOKEN` en todo `POST`, `PUT`, `PATCH` y `DELETE` de `/api/v1/**`, incluido el cierre de sesión. Sin token válido, 403 con código `CSRF_TOKEN_INVALID`. Las peticiones `GET` quedan exentas.
+10. No se habilita CORS: frontend y API comparten origen (proxy en desarrollo, Nginx en despliegue). Queda documentado.
+11. Un usuario existente con nombre y apellidos vacíos, como el administrador inicial creado en HIST-009, los recibe de Google en su primer login correcto; los ya informados no se sobrescriben.
+12. Las pruebas cubren redirección correcta, cada código de denegación, destino fijo, atributos de la cookie, CSRF presente y ausente, y completado de nombre.
+13. El contrato OpenAPI refleja los endpoints de autenticación y la exigencia de `X-XSRF-TOKEN`; los códigos nuevos se añaden a `docs/api/error-codes.md`.
 14. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
-15. `client-id`, `client-secret` y la clave de cifrado solo por variables de entorno; ningún secreto en código ni en configuración.
+15. Ningún secreto en código ni en configuración.

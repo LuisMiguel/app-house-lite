@@ -1,33 +1,26 @@
-# HIST-022: Login con Google, sesión y guardas de ruta
+# HIST-022: Descarga de adjuntos, descarga bajo demanda y retención
 
-Prioridad: Alta. Dependencias: HIST-021, HIST-010.
+Prioridad: Alta. Dependencias: HIST-020, HIST-021.
 
 ## Descripción
-Pantallas y lógica de frontend para autenticarse con la cuenta de Google mediante la sesión de servidor decidida en `FRONTEND-STACK.md`: botón de acceso, carga de la sesión al arrancar, guardas de ruta, cierre de sesión y pantallas para los usuarios que no pueden entrar (pendiente, rechazado, deshabilitado, dominio no permitido).
+Descargar a disco los adjuntos de los correos que coinciden con algún filtro activo, servirlos a los usuarios (recuperándolos de Gmail si no están en local) y purgar los ficheros pasado un plazo. Si un filtro nuevo coincide con correos antiguos cuyo adjunto no se descargó o ya se purgó, se vuelve a descargar de Gmail cuando haga falta.
 
 ## Alcance
-Incluido: página de login, servicio de sesión, guardas, cierre de sesión, pantallas de acceso denegado, manejo de sesión caducada, ajuste mínimo de backend para devolver al usuario al frontend, pruebas.
-Excluido: aprobación de usuarios (HIST-025), registro de accesos, módulos de negocio.
-
-## Cambio requerido en backend (ajuste de HIST-010)
-Con `oauth2Login` el navegador recorre la redirección a Google y vuelve al backend; si el handler responde 403 con JSON, el usuario vería un texto en bruto. Para que el frontend muestre una pantalla adecuada:
-- Tras un login correcto, el backend redirige a la URL del frontend (variable de entorno `APP_FRONTEND_URL`, no secreta).
-- Tras un login denegado, redirige a `${APP_FRONTEND_URL}/login?error=<código>` con códigos `PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED` o `ERROR`, sin sesión válida.
-- Las llamadas a la API (`/api/v1/**`) mantienen el 403 uniforme del `@RestControllerAdvice`.
-- Las pruebas de HIST-010 se amplían para cubrir estas redirecciones y los eventos de acceso siguen emitiéndose igual.
+Incluido: descarga programada, descarga bajo demanda, almacenamiento en disco, retención, pruebas.
+Excluido: ejecución de procesadores (HIST-023), frontend.
 
 ## Criterios de aceptación
-1. `npm run verify` en `frontend/` pasa sin errores; `mvn verify` en `backend/` sigue pasando con el ajuste.
-2. La página `/login` muestra el botón "Entrar con Google", que navega por redirección completa a `/oauth2/authorization/google`. Es accesible y usable en móvil.
-3. Al arrancar, la aplicación consulta `GET /api/v1/auth/me`: con 200 guarda el usuario (email, nombre, apellidos, grupo) en un signal; con 401 queda sin sesión. Hasta resolverlo se muestra un estado de carga y no un parpadeo de pantallas protegidas.
-4. Una guarda de autenticación protege todas las rutas salvo `/login` y las pantallas de error; los usuarios sin sesión van a `/login` conservando la ruta solicitada, a la que vuelven tras entrar.
-5. `/login?error=<código>` muestra un mensaje específico y traducido para cada causa (pendiente de aprobación, rechazado, deshabilitado, dominio no permitido, email no verificado, error genérico) y no da acceso a nada más.
-6. El cierre de sesión llama a `POST /api/v1/auth/logout` con la cabecera `X-XSRF-TOKEN`, limpia el estado del frontend y lleva a `/login`.
-7. Si cualquier petición devuelve 401 con una sesión que parecía activa (caducada, o usuario deshabilitado tras entrar), se limpia el estado, se lleva a `/login` y se muestra un aviso de sesión finalizada.
-8. La barra superior muestra el nombre del usuario y un menú con cerrar sesión y selector de idioma; en móvil se adapta sin desbordar.
-9. La página de inicio tras entrar da la bienvenida y enlaza a los módulos accesibles del usuario.
-10. No se guarda ningún token ni dato de sesión en `localStorage` ni `sessionStorage`; la sesión depende solo de la cookie `HttpOnly`.
-11. Pruebas unitarias del servicio de sesión, las guardas y el manejo de 401.
-12. Pruebas de Playwright con el backend y Google simulados, en escritorio y móvil: usuario aprobado, pendiente, rechazado, deshabilitado, dominio no permitido, sesión caducada y cierre de sesión.
-13. Cobertura >= 80% del código nuevo, frontend y backend.
-14. Todos los textos pasan por i18n. Ningún secreto en código ni en configuración.
+1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
+2. Una tarea programada (con bloqueo por cuenta, HIST-018) descarga los adjuntos `NOT_DOWNLOADED` de los correos que coinciden con algún filtro activo de la cuenta, según `MailMatcher` (HIST-021). Al crear o activar un filtro, sus coincidencias pendientes se descargan en la siguiente ejecución, sin tocar el resto.
+3. Los ficheros se guardan bajo un directorio base configurable (volumen persistente), con nombre saneado, una ruta derivada de ids internos y comprobación contra path traversal. Se calcula el SHA-256 y se guarda tamaño real; un adjunto que supera un tamaño máximo configurable queda en `ERROR` con motivo.
+4. La descarga usa el `partId` guardado (no el `attachmentId` de Gmail, que no es estable) y es idempotente; un fallo en un adjunto no detiene los demás y lo deja en `ERROR`, con reintento en la siguiente ejecución.
+5. `POST /api/v1/mailbox/attachments/{id}/download` devuelve el fichero. Si está `NOT_DOWNLOADED`, `PURGED` o su fichero falta en disco, se descarga de Gmail en la propia petición, con un tiempo máximo configurable (por defecto 30 s); al excederlo, 504 `ATTACHMENT_DOWNLOAD_TIMEOUT` y puede reintentarse. Si la cuenta no está `CONNECTED`, 409 `MAIL_ACCOUNT_NOT_AVAILABLE`.
+6. Una descarga bajo demanda concurrente del mismo adjunto no lo descarga dos veces ni deja ficheros a medias (escritura a temporal y renombrado).
+7. La descarga bajo demanda requiere `READER` o superior en `mailbox` y alcance sobre la cuenta; se envía con `Content-Disposition` seguro y el tipo MIME guardado.
+8. Retención: se purga el fichero de un adjunto `DOWNLOADED` cuando han pasado N días desde su descarga (configurable, por defecto 30), con independencia de si se ha procesado. La tarea (con bloqueo) borra el fichero, deja el registro en `PURGED` y conserva sus metadatos.
+9. Si más tarde un filtro necesita un adjunto `PURGED` o no descargado, se descarga de nuevo en ese momento (HIST-023) o en la siguiente ejecución de descarga.
+10. Las descargas y purgas se registran en el log de la aplicación sin contenido; las descargas por usuario se registran en `audit_log` como `MAIL_ATTACHMENT_DOWNLOADED`.
+11. Las pruebas simulan Gmail y disco, y cubren descarga solo de coincidentes, descarga tras crear un filtro, re-descarga tras purga, timeout, concurrencia, path traversal, límite de tamaño, retención y alcance y roles.
+12. El contrato OpenAPI se genera desde el código; los códigos nuevos se añaden a `docs/api/error-codes.md`.
+13. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
+14. Ningún secreto en código ni en configuración; los logs no incluyen contenido de correos ni de adjuntos.

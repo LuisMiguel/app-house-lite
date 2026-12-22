@@ -1,28 +1,25 @@
-# HIST-025: Pantalla de usuarios: aprobación y roles por módulo
+# HIST-025: Login con Google, sesión y guardas de ruta
 
-Prioridad: Alta. Dependencias: HIST-021, HIST-022, HIST-024, HIST-013.
+Prioridad: Alta. Dependencias: HIST-017, HIST-024.
 
 ## Descripción
-Pantalla de mantenimiento para administrar usuarios: ver los pendientes, aprobarlos asignando grupo y rol por módulo, rechazarlos, modificarlos, cambiar su grupo y sus roles, y deshabilitarlos o rehabilitarlos (fase 2 del alta).
+Pantallas y lógica de frontend para autenticarse con Google mediante la sesión de servidor: botón de acceso, carga de la sesión al arrancar, guardas de ruta, cierre de sesión y pantallas para quienes no pueden entrar. El backend ya redirige al frontend (HIST-017).
 
 ## Alcance
-Incluido: listado con filtros, detalle y edición, aprobación, rechazo, deshabilitar y rehabilitar, matriz de roles por módulo, indicador de pendientes, ajuste de backend del detalle de usuario, pruebas.
-Excluido: avisos por correo (ya cubiertos en HIST-013), registro de accesos y auditoría (HIST-026).
-
-## Cambio requerido en backend (ajuste de HIST-013)
-La matriz de roles necesita conocer todos los módulos activos con el rol actual del usuario, y quien administra `users` no tiene por qué tener rol en `modules`, por lo que no puede leer el catálogo. Por eso `GET /api/v1/users/{id}` devuelve, además de los datos del usuario, la lista de módulos activos con su rol (`NO_ACCESS` cuando no hay fila). Para aprobar un usuario `PENDING`, el mismo endpoint ofrece esa lista con todos los roles en `NO_ACCESS`. Se amplían las pruebas y el contrato OpenAPI.
+Incluido: página de login, servicio de sesión, guardas, cierre de sesión, pantallas de acceso denegado, sesión caducada, pruebas.
+Excluido: aprobación de usuarios (HIST-028), registro de accesos, módulos de negocio.
 
 ## Criterios de aceptación
-1. `npm run verify` en `frontend/` pasa sin errores; `mvn verify` en `backend/` sigue pasando con el ajuste.
-2. La ruta `/mantenimiento/usuarios` aparece en el menú para quienes tienen rol en `users`, protegida por guarda.
-3. El listado usa `GET /api/v1/users`, paginado, con filtros por estado y por grupo (selector con el árbol visible) y muestra email, nombre, grupo, estado y fecha de último acceso. En móvil se presenta como tarjetas. Por defecto se muestran primero los pendientes.
-4. Si hay usuarios `PENDING` visibles para el administrador, el menú muestra un indicador con su número, que se actualiza al aprobar o rechazar.
-5. El detalle permite editar nombre y apellidos y cambiar el grupo; el selector de grupo ofrece solo el subárbol del administrador.
-6. Una matriz módulo × rol (`NO_ACCESS`, `READER`, `ADMIN`) edita el rol del usuario en cada módulo. Las opciones superiores al rol del propio administrador en ese módulo aparecen deshabilitadas, según `GET /api/v1/me/modules`.
-7. "Aprobar" abre un diálogo que exige grupo y permite asignar roles; sin grupo el botón queda deshabilitado y el 400 del backend se muestra si llegara a producirse. Los módulos sin asignar quedan en `NO_ACCESS`.
-8. "Rechazar", "Deshabilitar" y "Rehabilitar" piden confirmación y solo aparecen para los estados válidos (`PENDING`, `APPROVED` y `DISABLED` respectivamente); un 409 por transición no permitida se explica al usuario.
-9. Un administrador no ve la acción de deshabilitarse ni puede reducirse el rol en `users`; los errores 409 de protección del último administrador se muestran con su causa.
-10. Tras cada operación el listado, el indicador de pendientes y los datos del detalle se actualizan sin recargar. Un cambio sobre el propio usuario refresca su sesión y menú.
-11. Un `READER` solo consulta; sin rol, la ruta no es accesible. Un usuario fuera del alcance (404) lleva a la pantalla uniforme.
-12. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada: aprobación con y sin grupo, rechazo, transiciones inválidas, tope de roles, protección propia y último administrador, con comprobación de accesibilidad.
-13. Cobertura >= 80% del código nuevo, frontend y backend. Todos los textos por i18n. Ningún secreto en código ni en configuración.
+1. `npm run verify` en `frontend/` pasa sin errores.
+2. `/login` muestra "Entrar con Google", que navega por redirección completa a `/oauth2/authorization/google`; accesible y usable en móvil.
+3. Al arrancar se consulta `GET /api/v1/auth/me`: con 200 se guarda el usuario (email, nombre, apellidos, grupo) en un signal; con 401 queda sin sesión. Hasta resolverlo se muestra un estado de carga, sin parpadeo de pantallas protegidas.
+4. Una guarda protege todas las rutas salvo `/login` y las pantallas de error; sin sesión se va a `/login` conservando la ruta solicitada, a la que se vuelve tras entrar (solo rutas internas).
+5. `/login?error=<código>` muestra un mensaje traducido para `PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED` y `ERROR`, sin dar acceso a nada más. Un código desconocido muestra el genérico.
+6. El cierre de sesión llama a `POST /api/v1/auth/logout` (con `X-XSRF-TOKEN` por el interceptor de HIST-024), limpia el estado y lleva a `/login`.
+7. Un 401 con una sesión que parecía activa (caducada o usuario deshabilitado) limpia el estado, lleva a `/login` y muestra el aviso de sesión finalizada.
+8. La barra superior muestra el nombre del usuario y un menú con cerrar sesión y selector de idioma, sin desbordar en móvil.
+9. La página de inicio da la bienvenida y enlaza a los módulos accesibles.
+10. No se guarda token ni dato de sesión en `localStorage` ni `sessionStorage`; la sesión depende solo de la cookie `HttpOnly`.
+11. Pruebas unitarias del servicio de sesión, guardas y manejo de 401.
+12. Pruebas de Playwright en escritorio y móvil con backend y Google simulados: aprobado, pendiente, rechazado, deshabilitado, dominio no permitido, email no verificado, sesión caducada y cierre de sesión.
+13. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.

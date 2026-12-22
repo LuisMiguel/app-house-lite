@@ -1,23 +1,23 @@
-# HIST-030: Pantalla de ejecuciones de filtros, estados y reprocesos
+# HIST-030: Pantalla de cuentas de correo y conexión con Google
 
-Prioridad: Media. Dependencias: HIST-029, HIST-020.
+Prioridad: Alta. Dependencias: HIST-019, HIST-024, HIST-025, HIST-027.
 
 ## Descripción
-Pantalla para seguir el procesado de cada filtro: estado por correo, histórico de ejecuciones, errores y reintentos, con acciones para lanzar una ejecución o reprocesar correos con error.
+Pantalla de mantenimiento para dar de alta cuentas de correo asignadas a un grupo, conectarlas a Gmail mediante el consentimiento de Google y ver su estado. El administrador no escribe contraseñas ni ve nunca el token. El backend ya redirige al frontend tras el consentimiento (HIST-019).
 
 ## Alcance
-Incluido: consulta de ejecuciones y del histórico, ejecución manual, reproceso, pruebas.
-Excluido: configuración de filtros (HIST-029) y resultados de negocio de los procesadores.
+Incluido: listado y detalle, alta, edición, borrado, flujo de conexión, estado, pruebas.
+Excluido: correos sincronizados (HIST-031), filtros (HIST-032).
 
 ## Criterios de aceptación
 1. `npm run verify` en `frontend/` pasa sin errores.
-2. La ruta `/mantenimiento/filtros/:id/ejecuciones` es accesible desde el listado de filtros para quienes tienen rol en `mail-filters`, protegida por guarda.
-3. Un resumen superior muestra el filtro, su periodicidad, la fecha de la última ejecución y los contadores por estado (`PENDING`, `PROCESSED`, `ERROR`, `FAILED`).
-4. La pestaña "Correos" usa `GET /api/v1/mail-filters/{id}/executions`, paginada, con filtro por estado, y muestra el correo (asunto, remitente, fecha), estado con etiqueta de color y texto, número de intentos, último error y fecha del próximo intento. En móvil, tarjetas.
-5. La pestaña "Histórico" usa `GET /api/v1/mail-filters/{id}/runs` y muestra inicio, fin, correos procesados, errores y resultado de cada ejecución.
-6. Un `ADMIN` puede lanzar una ejecución (`POST .../run`) con confirmación y aviso de que se ha puesto en marcha, y reprocesar (`POST .../reprocess`) los correos en `ERROR` o `FAILED`, o todos, con confirmación que explica el alcance. Un `READER` no ve estas acciones.
-7. Un correo concreto con error permite ver el motivo completo y, si procede, reprocesarlo solo a él.
-8. La pantalla se puede refrescar manualmente y, de forma opcional, con actualización automática cada pocos segundos mientras hay una ejecución en curso; se detiene al salir de la pantalla.
-9. Un 409 o error del backend en una acción se comunica con un mensaje claro; un filtro fuera de alcance (404) lleva a la pantalla uniforme.
-10. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada: listado por estado, histórico, ejecución manual, reproceso total y parcial, errores y roles, con comprobación de accesibilidad.
+2. `/mantenimiento/correo` aparece en el menú para quienes tienen rol en `mailbox`, con guarda. El router distingue esta ruta (con `?result=` y `account=`) de `/mantenimiento/correo/mensajes`.
+3. El listado usa `GET /api/v1/mailbox/accounts` y muestra nombre, email (vacío si aún no conectada), grupo, estado (`PENDING_AUTH`, `CONNECTED`, `ERROR`, `DISABLED`) con etiqueta de color y texto, fecha de conexión y último error. Tarjetas en móvil.
+4. `ADMIN` crea una cuenta con nombre y grupo (selector del subárbol visible); queda `PENDING_AUTH`.
+5. "Conectar" llama a `POST /{id}/authorize` y redirige a Google. Al volver, la pantalla lee `result` y `account`, muestra el resultado (conectada, permiso denegado, error con su causa si procede) y refresca el estado; después limpia los parámetros de la URL.
+6. Una cuenta en `ERROR` muestra motivo y fecha con "Reconectar". `MAIL_ACCOUNT_EMAIL_DUPLICATED` y `MAIL_ACCOUNT_EMAIL_MISMATCH` se explican. Se muestra un aviso permanente de que, si la aplicación de Google está en modo de pruebas, la conexión caduca a los 7 días.
+7. Se pueden editar nombre y estado (con `version`) y eliminar la cuenta con confirmación. `MAIL_ACCOUNT_HAS_DATA` explica que solo puede deshabilitarse y ofrece esa acción.
+8. La interfaz no muestra, solicita ni almacena contraseñas ni tokens.
+9. `READER` consulta; `ADMIN` modifica; una cuenta fuera de alcance (404) lleva a la pantalla uniforme. Desde cada cuenta hay enlace a sus correos (HIST-031).
+10. Pruebas unitarias; pruebas de Playwright en escritorio y móvil con API y Google simulados: alta, conexión correcta, denegada, en error, email duplicado, borrado con datos y roles, con accesibilidad.
 11. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.

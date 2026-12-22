@@ -1,23 +1,26 @@
-# HIST-028: Pantalla de correos sincronizados y adjuntos
+# HIST-028: Pantalla de usuarios: aprobación y roles por módulo
 
-Prioridad: Media. Dependencias: HIST-027, HIST-018.
+Prioridad: Alta. Dependencias: HIST-014, HIST-024, HIST-025, HIST-027.
 
 ## Descripción
-Pantalla para consultar los correos sincronizados de una cuenta, ver el estado de sus adjuntos, descargarlos (incluida la re-descarga desde Gmail si fueron purgados) y lanzar una sincronización manual.
+Pantalla de mantenimiento para administrar usuarios: ver los pendientes, aprobarlos asignando grupo y rol por módulo, rechazarlos, reabrir los rechazados, modificarlos, cambiar su grupo y roles, y deshabilitarlos o rehabilitarlos.
 
 ## Alcance
-Incluido: listado de correos con filtros, detalle con adjuntos, descarga, sincronización manual, pruebas.
-Excluido: configuración de cuentas (HIST-027), filtros (HIST-029), vista del contenido del correo.
+Incluido: listado con filtros, detalle y edición, aprobar, rechazar, reabrir, deshabilitar y rehabilitar, matriz de roles, indicador de pendientes, pruebas.
+Excluido: avisos por correo (HIST-014), registro de accesos y auditoría (HIST-029).
 
 ## Criterios de aceptación
 1. `npm run verify` en `frontend/` pasa sin errores.
-2. La ruta `/mantenimiento/correo/mensajes` es accesible desde la pantalla de cuenta y el menú para quienes tienen rol en `mailbox`, protegida por guarda.
-3. Un selector de cuenta (entre las visibles) alimenta el listado de `GET /api/v1/mailbox/accounts/{id}/messages`, paginado, con remitente, asunto, fecha e indicador de adjuntos. Filtros por remitente, asunto y rango de fechas, reflejados en la URL. En móvil, tarjetas y filtros plegables.
-4. Se muestra la fecha y el resultado de la última sincronización de la cuenta.
-5. El detalle de un correo lista sus adjuntos con nombre, tipo, tamaño y estado (`NOT_DOWNLOADED`, `DOWNLOADED`, `PURGED`, `ERROR`) con etiqueta traducida.
-6. La acción de descarga de un adjunto llama al endpoint correspondiente y entrega el fichero al navegador. Para `NOT_DOWNLOADED` o `PURGED` se muestra un indicador de progreso porque el backend lo recupera de Gmail; un fallo se comunica con un mensaje claro y la opción de reintentar.
-7. Un `ADMIN` ve el botón "Sincronizar ahora" (`POST /api/v1/mailbox/accounts/{id}/sync`), con confirmación de que se ha lanzado y un modo de refrescar el listado; un `READER` no lo ve.
-8. No se muestra el contenido del cuerpo del correo; solo metadatos y adjuntos.
-9. Estados de carga, vacío y error con los componentes compartidos; un 404 lleva a la pantalla uniforme.
-10. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada: filtros, paginación, descarga de un adjunto presente y de uno purgado, error de descarga y sincronización manual, con comprobación de accesibilidad.
-11. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.
+2. `/mantenimiento/usuarios` aparece en el menú para quienes tienen rol en `users`, con guarda.
+3. El listado usa `GET /api/v1/users`, paginado, con filtros por estado y grupo (selector con el árbol visible) y muestra email, nombre, grupo, estado y último acceso. Tarjetas en móvil. Por defecto, primero los pendientes.
+4. El menú muestra un indicador con el número de pendientes (`GET /api/v1/users/pending-count`), que se actualiza al aprobar, rechazar o reabrir; se refresca al navegar y de forma periódica moderada, sin sondeo agresivo.
+5. El detalle (`GET /api/v1/users/{id}`) permite editar nombre y apellidos y cambiar el grupo (selector solo con el subárbol del administrador), enviando `version`.
+6. Una matriz módulo × rol (`NO_ACCESS`, `READER`, `ADMIN`) edita el rol en cada módulo usando la lista `modules` del detalle. Las opciones superiores al rol del administrador en ese módulo aparecen deshabilitadas según `me/modules`, tratando un módulo ausente como `NO_ACCESS` (no puede conceder nada en él). `ROLE_EXCEEDS_OWN` se explica igualmente.
+7. "Aprobar" abre un diálogo que exige grupo y permite asignar roles; sin grupo el botón queda deshabilitado y el 400 se muestra si llegara a producirse. Lo no asignado queda en `NO_ACCESS`.
+8. "Rechazar", "Reabrir", "Deshabilitar" y "Rehabilitar" piden confirmación y solo aparecen para los estados válidos (`PENDING`; `REJECTED`; `APPROVED`; `DISABLED`). La confirmación de "Reabrir" explica que el usuario vuelve a pendiente, sin grupo ni roles. `INVALID_STATE_TRANSITION` se explica.
+9. Un administrador no ve la acción de deshabilitarse ni puede reducirse el rol en `users`; `SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN` y `LAST_ADMIN_PROTECTED` se muestran con su causa.
+10. Tras cada operación, listado, indicador y detalle se actualizan sin recargar. Un cambio sobre el propio usuario recarga `AccessService` y el menú.
+11. `OPTIMISTIC_LOCK_CONFLICT` ofrece recargar el detalle.
+12. `READER` solo consulta; sin rol, la ruta no es accesible; un usuario fuera de alcance (404) lleva a la pantalla uniforme.
+13. Pruebas unitarias; pruebas de Playwright en escritorio y móvil con la API simulada: aprobación con y sin grupo, rechazo, reapertura, transiciones inválidas, tope de roles, protección propia y del último administrador, conflicto de versión, con accesibilidad.
+14. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.

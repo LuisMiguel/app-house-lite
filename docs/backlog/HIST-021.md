@@ -1,28 +1,34 @@
-# HIST-021: Base del frontend: estructura, layout responsive, menú dinámico, i18n y cliente de API
+# HIST-021: Filtros de correo, componente de coincidencia y catálogo de procesadores
 
-Prioridad: Alta. Dependencias: HIST-011, HIST-014.
+Prioridad: Alta. Dependencias: HIST-015, HIST-016, HIST-019, HIST-020.
 
 ## Descripción
-Crear la base del frontend Angular sobre la que se construyen todas las pantallas: estructura, tema, layout adaptable a móvil, menú construido a partir de los módulos visibles del usuario, tratamiento uniforme de errores, internacionalización y cliente de API generado desde OpenAPI. Las decisiones técnicas están en `FRONTEND-STACK.md`.
+Permitir que un administrador del módulo `mail-filters` defina filtros con nombre que seleccionan correos por remitente, asunto y otros criterios, y los asocie a un procesador. El procesador es una interfaz genérica del dominio; sus implementaciones (por ejemplo factura de luz o de agua) se registran en un catálogo de código. Cada filtro tiene un solo procesador y varios filtros pueden compartir procesador. Existe un único componente de coincidencia que reutilizan la vista previa, la descarga de adjuntos (HIST-022) y la ejecución (HIST-023).
 
 ## Alcance
-Incluido: proyecto Angular en `frontend/`, Angular Material, Tailwind sin preflight, layout, menú dinámico, servicio de acceso por módulo, interceptores, pantallas 401/403/404, i18n con Transloco, cliente OpenAPI, componentes compartidos básicos, configuración de pruebas.
-Excluido: login y sesión (HIST-022), pantallas de cada módulo, cuadro de mandos y gráficos, streaming de vídeo.
+Incluido: tabla `mail_filter`, componente de coincidencia, interfaz `MailProcessor` y catálogo, CRUD, vista previa, periodicidad, pruebas con procesadores de ejemplo.
+Excluido: descarga de adjuntos, ejecución y reintentos, procesadores reales de facturas, frontend (HIST-032).
+
+## Modelo de datos
+- `mail_filter`: id, nombre, descripción, account_id (FK a `mail_account`; el grupo es siempre el de la cuenta y no se almacena), criterios, código de procesador, periodicidad, activo (por defecto falso al crear), eliminado (borrado lógico), fecha de creación, `version`. El nombre es único **por cuenta entre filtros no eliminados**; pueden existir filtros con nombres distintos y criterios idénticos.
+- Criterios (combinados con AND): remitente (igual o contiene), asunto (igual, contiene o expresión regular), con adjunto (sí o no), nombre o tipo MIME del adjunto y fecha desde.
 
 ## Criterios de aceptación
-1. `npm run verify` en `frontend/` ejecuta lint, pruebas unitarias con cobertura y compilación de producción, y termina sin errores.
-2. Proyecto Angular 19 o superior con componentes standalone, `OnPush` por defecto (con regla de lint que lo exija), Signals y `computed()`; carpetas `core/`, `shared/` y `features/` según `FRONTEND-STACK.md`.
-3. Angular Material con un único tema y Tailwind CSS sin `preflight`; los dos conviven sin conflictos visibles. Formularios con Typed Reactive Forms.
-4. Layout con barra superior y menú lateral. Con `BreakpointObserver`, el menú es permanente desde el breakpoint `md` y se convierte en panel deslizante por debajo. Toda pantalla es usable con 360 px de ancho, sin scroll horizontal de página.
-5. El menú se construye con `GET /api/v1/me/modules`: solo aparecen módulos activos con rol `READER` o `ADMIN`. Una tabla de configuración del frontend asocia el código de módulo con ruta, icono y grupo de menú; un módulo sin ruta configurada no se muestra.
-6. Los módulos `users`, `groups`, `modules`, `access-logs`, `mailbox` y `mail-filters` se agrupan en el menú "Mantenimiento"; el grupo no se muestra si el usuario no tiene ninguno.
-7. Un servicio `AccessService` expone, como signals calculados, el rol del usuario en cada módulo y atajos `canRead(código)` y `canWrite(código)`. Las acciones de modificar se ocultan o deshabilitan para `READER`; esto es solo comodidad, la seguridad real la aplica el backend.
-8. El cliente de API se genera desde el OpenAPI del backend con `npm run api:generate`; el código generado vive en una carpeta propia, no se edita a mano y los servicios del frontend lo usan para tipar peticiones y respuestas.
-9. Un interceptor HTTP trata los errores del `@RestControllerAdvice`: 401 inicia la salida de sesión (HIST-022), 403 y 404 muestran la pantalla o aviso uniforme, 400 se mapea a errores de campo del formulario cuando hay detalle por campo y 409 muestra el mensaje del backend. Los errores 5xx y de red muestran un aviso genérico.
-10. Pantallas de error 403 y 404 y componentes compartidos reutilizables: cabecera de página, diálogo de confirmación, tabla paginada que se convierte en tarjetas en pantallas estrechas, y estados de carga, vacío y error.
-11. Internacionalización con Transloco: español por defecto, inglés preparado con la misma estructura de claves, ficheros de traducción por feature y selector de idioma que cambia sin recargar y recuerda la elección. Ningún texto visible va escrito directamente en plantillas o código; fechas y números respetan el idioma activo.
-12. `proxy.conf.json` para desarrollo, de modo que frontend y API compartan origen. La URL de la API y cualquier otro ajuste por entorno van en configuración, sin secretos.
-13. Playwright configurado con dos proyectos (escritorio y móvil) y comprobación de accesibilidad con axe; un test de humo verifica que la aplicación arranca y el menú se adapta entre ambos tamaños, con la API simulada.
-14. Las pruebas unitarias (Vitest) cubren `AccessService`, la construcción del menú, el interceptor y los componentes compartidos; cobertura >= 80% del código nuevo.
-15. El README del frontend describe cómo arrancar, probar, regenerar el cliente de API y añadir un idioma.
-16. Ningún secreto en código ni en configuración.
+1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
+2. Existe en el dominio `MailMatcher` (único componente de coincidencia): dado un filtro y un correo con sus adjuntos decide si coincide, y permite consultar los correos coincidentes de una cuenta. Vista previa, descarga y ejecución lo reutilizan sin duplicar lógica.
+3. Las expresiones regulares se validan al guardar (400 `INVALID_REGEX`), con longitud máxima del patrón y tiempo máximo de evaluación configurable para evitar ReDoS; un patrón que lo excede se trata como no coincidente y queda en el log.
+4. Existe en el dominio la interfaz `MailProcessor` con un código estable `getCode()` y un método `process(contexto)` que recibe el correo, sus adjuntos descargados y el contexto de propiedad (grupo propietario y filtro), y devuelve éxito o fallo con motivo. Los procesadores son idempotentes por contrato.
+5. Las implementaciones se registran como beans y forman un catálogo; dos con el mismo código hacen fallar el arranque. Las implementaciones de facturas se definen en historias posteriores.
+6. Endpoints bajo `/api/v1/mail-filters`: crear, listar (paginado, con filtros por cuenta y estado), consultar, modificar (con `version`), activar o desactivar y eliminar; `GET /processors` lista el catálogo.
+7. El nombre es obligatorio y único por cuenta (409 `MAIL_FILTER_NAME_DUPLICATED`); exige al menos un criterio, un procesador del catálogo (`PROCESSOR_NOT_FOUND`) y una periodicidad válida con un mínimo configurable (`INVALID_PERIODICITY`).
+8. La API recibe `accountId` y nunca un grupo; el grupo del filtro es el de su cuenta. Cuenta, filtros y datos generados pertenecen al grupo propietario; los usuarios de los subgrupos no acceden a ellos hasta las historias de reparto. Una cuenta fuera del alcance del usuario responde 404.
+9. Un filtro nuevo se crea siempre inactivo. Solo puede activarse si su cuenta existe y no está `DISABLED`.
+10. `GET /api/v1/mail-filters/{id}/matches` devuelve, paginados, los correos ya registrados que coinciden con los criterios actuales, también para filtros inactivos.
+11. Modificar criterios no borra el estado de procesado ya registrado (HIST-023).
+12. Eliminar: un filtro sin histórico de procesado se borra; con histórico se marca como eliminado y desactivado, se conserva el histórico, deja libre su nombre y deja de listarse. Ambos casos responden 204.
+13. Alcance y roles según HIST-015: `ADMIN` gestiona, `READER` consulta, sin rol 404, fuera de alcance 404, sin sesión 401.
+14. Altas, modificaciones, activaciones y bajas se registran en `audit_log` (`MAIL_FILTER_CREATED`, `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED`, `MAIL_FILTER_DELETED`).
+15. Las pruebas cubren criterios combinados, regex inválida y costosa, nombres duplicados por cuenta y repetidos entre cuentas, criterios idénticos con distinto nombre, procesador inexistente, borrado con y sin histórico, vista previa de un filtro inactivo, alcance y roles.
+16. El contrato OpenAPI se genera desde el código; los códigos nuevos se añaden a `docs/api/error-codes.md`.
+17. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
+18. Ningún secreto en código ni en configuración.

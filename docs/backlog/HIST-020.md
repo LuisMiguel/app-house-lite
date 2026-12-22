@@ -1,32 +1,33 @@
-# HIST-020: Ejecución periódica de filtros, estado de procesado y reintentos
+# HIST-020: Sincronización diaria de metadatos de correo
 
 Prioridad: Alta. Dependencias: HIST-018, HIST-019.
 
 ## Descripción
-Ejecutar periódicamente cada filtro activo sobre los correos ya sincronizados, llamar a su procesador y registrar el resultado por pareja (correo, filtro). Los correos procesados con éxito quedan marcados para ese filtro; los que fallan quedan pendientes y se reintentan. La ejecución es independiente de los permisos de usuario.
+Leer una sola vez los correos de cada cuenta conectada y registrar sus metadatos y la lista de adjuntos en BBDD, sin eliminarlos ni modificarlos en el servidor. Esta historia no descarga adjuntos ni depende de los filtros: eso es HIST-022. La sincronización es independiente de los permisos de usuario.
 
 ## Alcance
-Incluido: tabla `mail_filter_execution`, planificador con periodicidad por filtro, reintentos con espera creciente, ejecución y reproceso manual, consulta de estado, pruebas.
-Excluido: procesadores reales de facturas, frontend.
+Incluido: tablas `mail_message`, `mail_attachment` y `mail_sync_state`, tarea programada, sincronización manual, listado de correos y adjuntos, pruebas.
+Excluido: filtros (HIST-021), descarga de adjuntos y retención (HIST-022), ejecución de procesadores (HIST-023), frontend.
 
 ## Modelo de datos
-- `mail_filter_execution`: filter_id, message_id (clave primaria compuesta), estado (`PENDING`, `PROCESSED`, `ERROR`, `FAILED`), número de intentos, último error, fecha del último intento, fecha del próximo intento, fecha de procesado.
-- `mail_filter_run`: id, filter_id, inicio, fin, correos procesados, errores, resultado.
+- `mail_message`: id, account_id, id de mensaje de Gmail (único por cuenta), id de hilo, remitente, destinatarios, asunto, fecha del correo, fecha de lectura, indicador de adjuntos, snippet. No se guarda el cuerpo.
+- `mail_attachment`: id, message_id, **identificador de parte (`partId`) de Gmail, estable para re-descargar**, id de adjunto de Gmail (solo informativo, no estable), nombre, tipo MIME, tamaño, hash SHA-256 (nulo hasta descargar), ruta local (nula), estado (`NOT_DOWNLOADED`, `DOWNLOADED`, `PURGED`, `ERROR`), fecha de descarga.
+- `mail_sync_state`: account_id, marca de agua, fecha de la última sincronización, resultado y número de correos nuevos.
 
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
-2. Un planificador ejecuta cada filtro activo según su periodicidad, sin depender de ningún usuario; cambiar la periodicidad o activar o desactivar un filtro surte efecto sin reiniciar. Un bloqueo distribuido evita que el mismo filtro corra dos veces a la vez.
-3. En cada ejecución se seleccionan los correos que coinciden con el filtro y que no están en estado `PROCESSED` para ese filtro, y se llama al procesador asignado con los datos del correo y sus adjuntos.
-4. Si el procesador responde con éxito, la pareja pasa a `PROCESSED` y no se vuelve a procesar. Si falla o lanza una excepción, pasa a `ERROR`, incrementa los intentos, guarda el motivo y calcula el próximo intento con espera creciente.
-5. Los correos en `ERROR` se reintentan en ejecuciones posteriores hasta un máximo configurable de intentos; superado, pasan a `FAILED` y solo se reintentan manualmente.
-6. Si un correo coincide con el filtro pero sus adjuntos no están descargados, se solicita su descarga (HIST-018) antes de procesar; si no se puede, la pareja queda en `ERROR` y se reintenta.
-7. Un fallo en un correo no impide procesar los demás. Un mismo correo puede ser procesado por varios filtros de forma independiente, aunque compartan procesador o criterios.
-8. Se define como contrato que los procesadores sean idempotentes: reprocesar un correo no puede duplicar resultados. Se documenta y se verifica con un procesador de ejemplo en pruebas.
-9. `POST /api/v1/mail-filters/{id}/run` lanza una ejecución manual y `POST /api/v1/mail-filters/{id}/reprocess` reintenta los correos en `ERROR` o `FAILED`, o todos si se indica. Ambos requieren rol `ADMIN` en `mail-filters` y alcance sobre el filtro.
-10. `GET /api/v1/mail-filters/{id}/executions` lista, paginados, el estado por correo con filtro por estado, y `GET /api/v1/mail-filters/{id}/runs` el histórico de ejecuciones. Requieren `READER` o superior.
-11. Las ejecuciones manuales y los reprocesos se registran en `audit_log` con el actor; las automáticas se registran en `mail_filter_run`.
+2. Una tarea programada, por defecto diaria y configurable por variable de entorno, sincroniza cada cuenta `CONNECTED`, con el bloqueo de HIST-018 por cuenta. Las cuentas `PENDING_AUTH`, `ERROR` y `DISABLED` se omiten.
+3. Solo se solicitan a Gmail los correos posteriores a la marca de agua; un correo ya registrado (mismo id de Gmail) no se lee ni se duplica. Reejecutar es idempotente. La marca de agua solo avanza hasta el último correo guardado con éxito.
+4. La primera sincronización admite una fecha de inicio configurable para limitar el histórico.
+5. La aplicación no elimina, mueve, etiqueta ni marca como leído ningún correo en Gmail.
+6. De todos los correos se guardan los metadatos y la lista de adjuntos, todos en `NOT_DOWNLOADED`, con su `partId`.
+7. Un fallo con un correo no detiene la sincronización de los demás; queda en el log de la aplicación y en el resultado de `mail_sync_state`. Si Gmail rechaza la autenticación, la cuenta pasa a `ERROR` (HIST-019).
+8. `POST /api/v1/mailbox/accounts/{id}/sync` (rol `ADMIN`) lanza una sincronización manual, respetando el bloqueo; si ya hay una en curso, 409 `SYNC_IN_PROGRESS`. Responde 202.
+9. `GET /api/v1/mailbox/accounts/{id}/sync-state` devuelve la última sincronización (fecha, resultado, correos nuevos) y si hay una en curso.
+10. `GET /api/v1/mailbox/accounts/{id}/messages` lista los correos paginados con filtros por remitente, asunto y rango de fechas (`sender`, `subject`, `from`, `to`) y con el indicador de adjuntos; `GET /api/v1/mailbox/messages/{id}` devuelve el correo con sus adjuntos y estados.
+11. Alcance y roles según HIST-015: `READER` consulta, `ADMIN` sincroniza; sin rol o fuera de alcance, 404.
 12. Los logs no incluyen contenido de correos ni de adjuntos.
-13. Las pruebas usan procesadores de ejemplo y cubren éxito, fallo con reintento, paso a `FAILED`, idempotencia, varios filtros sobre el mismo correo, periodicidad distinta por filtro, descarga previa de adjuntos y reproceso manual.
-14. El contrato OpenAPI se genera desde el código e incluye estos endpoints.
+13. Las pruebas simulan Gmail y cubren primera carga, incremental, idempotencia, fallos parciales, cuenta en `ERROR`, sincronización manual en curso, alcance y roles.
+14. El contrato OpenAPI se genera desde el código; los códigos nuevos se añaden a `docs/api/error-codes.md`.
 15. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
 16. Ningún secreto en código ni en configuración.

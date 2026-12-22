@@ -1,31 +1,33 @@
-# HIST-019: Filtros de correo y catálogo de procesadores
+# HIST-019: Conexión de una cuenta de Gmail mediante OAuth2
 
-Prioridad: Alta. Dependencias: HIST-016, HIST-018.
+Prioridad: Alta. Dependencias: HIST-011, HIST-015, HIST-016, HIST-017, HIST-018.
 
 ## Descripción
-Permitir que un administrador del módulo `mail-filters` defina filtros con nombre, que seleccionan correos por remitente, asunto y otros criterios, y los asocie a un procesador. El procesador es una interfaz genérica del dominio; sus implementaciones concretas (por ejemplo factura de luz o factura de agua) se registran en un catálogo de código. Cada filtro tiene un solo procesador, y varios filtros pueden compartir procesador.
+Permitir que un administrador del módulo `mailbox` registre una cuenta de Gmail para un grupo y la conecte mediante OAuth2 con el scope de solo lectura (`gmail.readonly`), sin manejar contraseñas. La cuenta pertenece a un único grupo y solo ese grupo la usa (cuentas, filtros y datos derivados son del grupo propietario; qué ve cada subgrupo se define en futuras historias de reparto). El token de refresco se guarda cifrado. La aplicación de Google se usa en producción para uso personal, sin verificar.
 
 ## Alcance
-Incluido: tabla `mail_filter`, interfaz `MailProcessor` y catálogo de implementaciones, CRUD de filtros, vista previa de coincidencias, periodicidad por filtro, pruebas con procesadores de ejemplo.
-Excluido: ejecución y reintentos (HIST-020), procesadores reales de facturas, frontend.
+Incluido: tabla `mail_account`, flujo OAuth2 con Google, cifrado del token, CRUD y estado de la cuenta, redirección de retorno al frontend, puerto de dominio de acceso a Gmail, pruebas.
+Excluido: lectura de correos (HIST-020), filtros (HIST-021), frontend (HIST-030).
 
 ## Modelo de datos
-- `mail_filter`: id, nombre (único, independiente de los criterios), descripción, account_id (FK a `mail_account`; el grupo es siempre el de la cuenta), criterios, código de procesador, periodicidad, activo, fecha de creación. Pueden existir filtros con nombres distintos y criterios idénticos.
-- Criterios: remitente (igual o contiene), asunto (igual, contiene o expresión regular), con adjunto (sí o no), nombre o tipo MIME del adjunto y fecha desde. Se combinan con AND.
+- `mail_account`: id, nombre, email (único, **nulo hasta conectar**), group_id (FK a `app_group`), estado (`PENDING_AUTH`, `CONNECTED`, `ERROR`, `DISABLED`), refresh token cifrado, fecha de conexión, fecha y mensaje del último error, fecha de creación, `version`.
 
 ## Criterios de aceptación
 1. `mvn verify` en `backend/` compila y pasa todas las pruebas.
-2. Existe en el dominio la interfaz `MailProcessor` con un código estable (`getCode()`) y un método `process(...)` que recibe los datos del correo (metadatos y adjuntos descargados) y devuelve un resultado de éxito o fallo con motivo.
-3. Las implementaciones se registran como beans y forman un catálogo; no puede haber dos con el mismo código y el arranque falla indicándolo. Las implementaciones concretas de facturas se definen en historias posteriores.
-4. Endpoints bajo `/api/v1/mail-filters`: crear, listar, consultar, modificar, activar o desactivar y eliminar; `GET /api/v1/mail-filters/processors` lista el catálogo disponible.
-5. El nombre es obligatorio y único; los errores de validación devuelven 400 y los duplicados 409 por el `@RestControllerAdvice`. Un filtro exige al menos un criterio, un procesador existente en el catálogo y una periodicidad válida con un mínimo configurable.
-6. Un filtro pertenece a una cuenta y hereda su grupo: el grupo del filtro debe ser el mismo que el de la cuenta; en otro caso, 409. Cuenta, filtros y los datos que generen (facturas) pertenecen así al grupo propietario y representan el conjunto de sus subgrupos. Los usuarios de los subgrupos no acceden a ellos por el motor de HIST-014; qué ve cada subgrupo se define en las historias de reparto.
-7. Un filtro admite criterios idénticos a los de otro filtro con distinto nombre; son independientes entre sí.
-8. `GET /api/v1/mail-filters/{id}/matches` devuelve, paginados, los correos ya registrados que coinciden con los criterios, para comprobar el filtro antes de activarlo.
-9. Modificar los criterios no borra el estado de procesado ya registrado (HIST-020). Eliminar un filtro con histórico de procesado lo desactiva y conserva el histórico, o lo rechaza con 409 si así se decide al implementar.
-10. Alcance y roles según el motor de HIST-014: `ADMIN` gestiona los filtros de su subárbol, `READER` los consulta, sin rol o `NO_ACCESS` 404, sin sesión 401, y un filtro fuera de alcance 404.
-11. Las altas, modificaciones y bajas de filtros se registran en `audit_log`.
-12. Las pruebas cubren criterios combinados, filtros duplicados con distinto nombre, procesador inexistente, filtro en un grupo distinto al de su cuenta, usuario de un subgrupo sin acceso, alcance, roles y coincidencias.
-13. El contrato OpenAPI se genera desde el código e incluye estos endpoints.
-14. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
-15. Ningún secreto en código ni en configuración.
+2. Endpoints bajo `/api/v1/mailbox/accounts`: crear (nombre y grupo), listar (paginado), consultar, modificar nombre y estado (con `version`) y eliminar.
+3. `POST /{id}/authorize` devuelve la URL de consentimiento de Google, solicitando acceso sin conexión (`access_type=offline`) y `prompt=consent` para obtener siempre el refresh token. Guarda un `state` ligado a la sesión y a la cuenta.
+4. El endpoint de retorno valida el `state` contra la sesión, intercambia el código, guarda el token cifrado, obtiene el email con `users.getProfile` y pasa la cuenta a `CONNECTED`. Responde siempre con una redirección a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<código>&account=<id>`, con `CONNECTED`, `DENIED` (el usuario no concede el permiso) o `ERROR`. Un `state` inválido o ajeno termina en `ERROR` sin modificar ninguna cuenta.
+5. Solo se solicita el scope `gmail.readonly`; la aplicación no puede modificar ni eliminar correos del servidor.
+6. El refresh token se cifra con AES-GCM antes de persistirse; la clave se define solo por variable de entorno. El token nunca se devuelve por la API ni aparece en logs, errores ni `audit_log`.
+7. El email es único entre cuentas. Conectar con una cuenta de Gmail ya registrada en otra cuenta devuelve (por redirección `result=ERROR`, y por API en las consultas) el código `MAIL_ACCOUNT_EMAIL_DUPLICATED`; la cuenta afectada no cambia.
+8. Reconectar una cuenta ya conectada o en `ERROR` es válido y sustituye el token, pero el email obtenido debe coincidir con el ya registrado; en otro caso `MAIL_ACCOUNT_EMAIL_MISMATCH` y no se modifica nada.
+9. Estados: una cuenta `PENDING_AUTH` o `DISABLED` no sincroniza ni se usa; `ERROR` conserva su token y puede reconectarse; `DISABLED` solo se alcanza por modificación manual y de ella se vuelve a `CONNECTED` o `PENDING_AUTH` según tenga token.
+10. Eliminar una cuenta solo es posible si no tiene correos sincronizados ni filtros (409 `MAIL_ACCOUNT_HAS_DATA`); en ese caso hay que deshabilitarla. Al eliminar una cuenta vacía se revoca el token en Google si lo tiene, sin que un fallo de la revocación impida el borrado.
+11. Alcance y roles según el motor de HIST-015: la cuenta pertenece a un grupo del subárbol del administrador; `READER` consulta y `ADMIN` modifica; fuera de alcance o sin rol, 404.
+12. Existe un puerto de dominio `MailboxGateway` (listar mensajes con metadatos y partes, obtener mensaje, descargar un adjunto por identificador de parte) con implementación Gmail en infraestructura, sin dependencias del dominio hacia el SDK de Google.
+13. Si Google revoca el token (`invalid_grant`) o rechaza la autenticación, la cuenta pasa a `ERROR` con motivo y fecha, y queda en el log de la aplicación. Se documenta que una aplicación de Google en modo «Testing» hace caducar los tokens a los 7 días y que se espera el modo «En producción» sin verificar.
+14. Altas, cambios, conexiones, reconexiones, errores y borrados se registran en `audit_log` con códigos propios (`MAIL_ACCOUNT_CREATED`, `MAIL_ACCOUNT_UPDATED`, `MAIL_ACCOUNT_CONNECTED`, `MAIL_ACCOUNT_ERROR`, `MAIL_ACCOUNT_DELETED`) añadidos al catálogo, sin datos sensibles.
+15. Las pruebas simulan Google y cubren flujo correcto, denegación, `state` inválido, cuenta duplicada, email distinto al reconectar, token revocado, cifrado, borrado con y sin datos, alcance y roles.
+16. El contrato OpenAPI se genera desde el código e incluye estos endpoints; los códigos nuevos se añaden a `docs/api/error-codes.md`.
+17. JaCoCo genera informe CSV en `mvn verify`; cobertura >= 80% del código nuevo.
+18. `client-id`, `client-secret` y la clave de cifrado solo por variables de entorno; ningún secreto en código ni en configuración.

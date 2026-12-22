@@ -1,24 +1,24 @@
-# HIST-026: Pantallas de registro de accesos y auditoría
+# HIST-026: Pantalla de módulos
 
-Prioridad: Media. Dependencias: HIST-021, HIST-022, HIST-015.
+Prioridad: Media. Dependencias: HIST-012, HIST-024, HIST-025.
 
 ## Descripción
-Pantalla de mantenimiento para consultar el registro de accesos y el registro de auditoría de cambios administrativos, con filtros y paginación.
+Pantalla de mantenimiento para consultar el catálogo de módulos y editar su nombre, descripción y estado activo. El código es inmutable; los módulos no se crean ni se borran.
 
 ## Alcance
-Incluido: consulta paginada y filtrada de `access_log` y `audit_log`, detalle de cambios, pruebas.
-Excluido: exportación, alertas y gráficos.
+Incluido: listado, detalle y edición, pruebas.
+Excluido: alta y baja de módulos, asignación de roles (HIST-028).
 
 ## Criterios de aceptación
 1. `npm run verify` en `frontend/` pasa sin errores.
-2. La ruta `/mantenimiento/registros` aparece en el menú para quienes tienen rol en `access-logs`, protegida por guarda, con dos pestañas: "Accesos" y "Auditoría".
-3. "Accesos" usa `GET /api/v1/access-logs` y muestra fecha y hora, email, tipo de evento, IP y user agent, ordenado por fecha descendente. Cada tipo de evento se muestra con una etiqueta traducida.
-4. "Auditoría" usa `GET /api/v1/audit-logs` y muestra fecha y hora, actor, acción, entidad afectada y su id.
-5. Un detalle de cada entrada de auditoría presenta los valores anterior y nuevo (JSON) de forma legible, resaltando los campos que cambian; no se muestra nada que no devuelva el backend.
-6. Filtros por usuario (según el parámetro del contrato OpenAPI), tipo de evento o de acción y rango de fechas. Los filtros se reflejan en la URL, de modo que la vista se puede recargar o compartir.
-7. Paginación en servidor, con tamaño de página configurable. En móvil las filas se presentan como tarjetas y los filtros se pliegan en un panel.
-8. Las fechas se muestran en la zona horaria y el formato del idioma activo.
-9. Ambas pestañas son de solo lectura; no hay acciones de modificar ni borrar.
-10. Los estados de carga, vacío y error usan los componentes compartidos; un 404 lleva a la pantalla uniforme.
-11. Pruebas unitarias de componentes y servicio; pruebas de Playwright en escritorio y móvil con la API simulada: filtros, paginación, detalle de auditoría y acceso sin rol, con comprobación de accesibilidad.
+2. `/mantenimiento/modulos` aparece en el menú para quienes tienen rol en `modules`, con guarda de ruta.
+3. El listado usa `GET /api/v1/modules` y muestra código, nombre, descripción y estado; tarjetas en pantallas estrechas.
+4. `READER` ve el detalle en solo lectura; `ADMIN` ve el formulario de edición.
+5. El formulario edita nombre, descripción y estado activo, enviando la `version`; el código se muestra bloqueado. Errores de campo del 400 junto al campo.
+6. Los módulos del sistema (`users`, `groups`, `modules`, `access-logs`) muestran el interruptor de estado deshabilitado con su explicación; un 409 `SYSTEM_MODULE_PROTECTED` se traduce igualmente.
+7. Antes de desactivar un módulo de negocio se pide confirmación indicando que quedará oculto para todos los usuarios.
+8. Tras guardar, el listado y el menú se actualizan sin recargar (el desactivado desaparece del menú). Un `OPTIMISTIC_LOCK_CONFLICT` ofrece recargar los datos sin perder lo escrito.
+9. No existen botones de crear ni borrar.
+10. Estados de carga, vacío y error con los componentes compartidos; un 404 lleva a la pantalla uniforme.
+11. Pruebas unitarias; pruebas de Playwright en escritorio y móvil con la API simulada para `READER` y `ADMIN`, con accesibilidad.
 12. Cobertura >= 80% del código nuevo. Todos los textos por i18n. Ningún secreto en código ni en configuración.
