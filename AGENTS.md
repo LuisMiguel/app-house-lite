@@ -34,7 +34,7 @@ Todo lo demás es autónomo: ramas, commits locales, ejecutar pruebas, construir
 
 ## Carga bajo demanda
 
-No cargues todo. Lee `FRAMEWORK.md` una vez y, según el alcance: `standards/{spring,angular,testing,git}.md`. Formatos en `docs/templates/`.
+No cargues todo. Lee `FRAMEWORK.md` una vez y, según el alcance: `docs/framework/standards/{spring,angular,testing,git}.md`. Formatos en `docs/templates/`.
 
 ## Estructura asumida
 

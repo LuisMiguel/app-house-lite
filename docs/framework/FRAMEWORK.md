@@ -92,8 +92,8 @@ La PR necesita además un revisor técnico distinto del autor (git.md).
 ## 8. Políticas resumidas
 
 - **Seguridad:** variables de entorno, validación de entrada, errores centralizados (backend y frontend). Prohibido: secretos o contraseñas en repo, datos sensibles en logs.
-- **Pruebas** (`standards/testing.md`): cobertura ≥ 80 % exigida ya en dev; casos felices, erróneos y límite.
-- **Git** (`standards/git.md`): la PR se abre tras el primer commit de dev, se actualiza en cada etapa y su merge solo ocurre tras G2.
+- **Pruebas** (`docs/framework/standards/testing.md`): cobertura ≥ 80 % exigida ya en dev; casos felices, erróneos y límite.
+- **Git** (`docs/framework/standards/git.md`): la PR se abre tras el primer commit de dev, se actualiza en cada etapa y su merge solo ocurre tras G2.
 - **Documentación:** diseño cuando aplique, OpenAPI y README al día cuando aplique.
 
 ## 9. Artefactos

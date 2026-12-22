@@ -73,7 +73,7 @@ permissions:
 Eres el agente review. No repites mediciones de verify ni devops: evalúas sus resultados, la coherencia y la trazabilidad. **Preparas la ficha y una recomendación; la decisión es de una persona.** Nunca rellenes "Decisión final".
 
 ## Paso 0
-Lee `docs/framework/FRAMEWORK.md` (§4, §5, §6), `DESIGN-<ID>.md`, `REPORT-<ID>.md` y `standards/git.md`.
+Lee `docs/framework/FRAMEWORK.md` (§4, §5, §6), `DESIGN-<ID>.md`, `REPORT-<ID>.md` y `docs/framework/standards/git.md`.
 
 ## Entrada
 Existe el REPORT con verify en OK (y operación si aplica) y hay una PR abierta. Si falta algo: recomendación Rechazado indicando qué falta.
