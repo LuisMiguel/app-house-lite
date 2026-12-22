@@ -101,9 +101,11 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
         mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(jsonPath("$.message").value("No autenticado"))
                 .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
                 .andExpect(jsonPath("$.path").value("/api/v1/auth/me"))
                 .andExpect(content().string(not(containsString("gmail.com"))));
     }
@@ -126,8 +128,10 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.email").value("auth-it-approved@gmail.com"))
                 .andExpect(jsonPath("$.firstName").value("Ada"))
                 .andExpect(jsonPath("$.lastName").value("Lovelace"))
+                .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.group.id").value(rootGroupId))
-                .andExpect(jsonPath("$.group.name").value("Root"));
+                .andExpect(jsonPath("$.group.name").value("Root"))
+                .andExpect(jsonPath("$.group.version").value(0));
     }
 
     @Test
@@ -139,7 +143,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
         assertThat(login.response().getStatus()).isEqualTo(403);
         assertThat(login.response().getContentType()).contains(MediaType.APPLICATION_JSON_VALUE);
         String body = login.response().getContentAsString();
-        assertThat(body).contains("\"code\":\"ACCESS_DENIED\"");
+        assertThat(body).contains("\"code\":\"FORBIDDEN\"");
         assertThat(body).contains("\"message\":\"Acceso denegado\"");
         assertThat(body).doesNotContain(email);
         assertThat(body).doesNotContain("USER_PENDING");
@@ -154,6 +158,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
         assertThat(persisted.groupId()).isNull();
         assertThat(persisted.createdAt()).isNotNull();
         assertThat(persisted.approvedAt()).isNull();
+        assertThat(persisted.version()).isZero();
     }
 
     @Test
@@ -163,7 +168,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
         LoginResult login = simulateLogin(claims(email, false, "Alan", "Turing"));
 
         assertThat(login.response().getStatus()).isEqualTo(403);
-        assertThat(login.response().getContentAsString()).contains("ACCESS_DENIED");
+        assertThat(login.response().getContentAsString()).contains("FORBIDDEN");
         assertThat(login.response().getContentAsString()).doesNotContain("EMAIL_NOT_VERIFIED");
         assertThat(userRepository.findByEmail(email)).isEmpty();
     }
@@ -183,9 +188,11 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
 
         mockMvc.perform(get("/api/v1/auth/me").session(login.session()))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("Acceso denegado"))
                 .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
                 .andExpect(jsonPath("$.path").value("/api/v1/auth/me"))
                 .andExpect(content().string(not(containsString("DISABLED"))));
     }
@@ -219,7 +226,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
 
         mockMvc.perform(post("/api/v1/auth/logout").session(session))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("Acceso denegado"))
                 .andExpect(jsonPath("$.details").isEmpty());
 
@@ -283,7 +290,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                         .cookie(csrfCookie)
                         .header("X-XSRF-TOKEN", csrfCookie.getValue() + "-invalido"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("Acceso denegado"))
                 .andExpect(jsonPath("$.details").isEmpty());
 
@@ -304,7 +311,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
 
         mockMvc.perform(post("/api/v1/auth/logout").session(session).cookie(csrfCookie))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
                 .andExpect(jsonPath("$.message").value("Acceso denegado"))
                 .andExpect(jsonPath("$.details").isEmpty());
 
@@ -354,7 +361,20 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['204']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['403']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.security[0].sessionCookie").exists());
+                .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.security[0].sessionCookie").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.status.type").value("integer"))
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.code").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.message").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.details").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.fieldErrors").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.timestamp").exists())
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.path").exists())
+                .andExpect(jsonPath("$.components.schemas.FieldErrorDetail.properties.field").exists())
+                .andExpect(jsonPath("$.components.schemas.FieldErrorDetail.properties.code").exists())
+                .andExpect(jsonPath("$.components.schemas.FieldErrorDetail.properties.message").exists())
+                .andExpect(jsonPath("$.components.schemas.MeResponse.properties.version").exists())
+                .andExpect(jsonPath("$.components.schemas.GroupResponse.properties.version").exists());
     }
 
     private Cookie fetchCsrfCookie() throws Exception {

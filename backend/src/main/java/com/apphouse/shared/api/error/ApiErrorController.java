@@ -19,12 +19,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ApiErrorController implements ErrorController {
 
-    private static final String INTERNAL_ERROR = "INTERNAL_ERROR";
-    private static final String MALFORMED_REQUEST = "MALFORMED_REQUEST";
-    private static final String NOT_FOUND = "NOT_FOUND";
-    private static final String METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
-    private static final String UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE";
-
     /**
      * Atiende el despacho de error del contenedor ({@code DispatcherType.ERROR}) y devuelve el
      * {@link ErrorResponse} común. Se enumeran los siete verbos que ya se atendían de forma implícita
@@ -46,10 +40,16 @@ public class ApiErrorController implements ErrorController {
             })
     public ResponseEntity<ErrorResponse> handleError(HttpServletRequest request) {
         HttpStatus status = resolveStatus(request);
-        String code = resolveCode(status);
-        String message = resolveMessage(code);
+        ErrorCode errorCode = resolveErrorCode(status);
         String path = resolvePath(request);
-        ErrorResponse body = new ErrorResponse(code, message, List.of(), Instant.now(), path);
+        ErrorResponse body = new ErrorResponse(
+                status.value(),
+                errorCode.name(),
+                errorCode.message(),
+                List.of(),
+                List.of(),
+                Instant.now(),
+                path);
         return ResponseEntity.status(status).body(body);
     }
 
@@ -64,23 +64,16 @@ public class ApiErrorController implements ErrorController {
         return HttpStatus.INTERNAL_SERVER_ERROR;
     }
 
-    private String resolveCode(HttpStatus status) {
+    private ErrorCode resolveErrorCode(HttpStatus status) {
         return switch (status) {
-            case BAD_REQUEST -> MALFORMED_REQUEST;
-            case NOT_FOUND -> NOT_FOUND;
-            case METHOD_NOT_ALLOWED -> METHOD_NOT_ALLOWED;
-            case UNSUPPORTED_MEDIA_TYPE -> UNSUPPORTED_MEDIA_TYPE;
-            default -> INTERNAL_ERROR;
-        };
-    }
-
-    private String resolveMessage(String code) {
-        return switch (code) {
-            case MALFORMED_REQUEST -> "Peticion mal formada";
-            case NOT_FOUND -> "Recurso no encontrado";
-            case METHOD_NOT_ALLOWED -> "Metodo no permitido";
-            case UNSUPPORTED_MEDIA_TYPE -> "Tipo de contenido no soportado";
-            default -> "Error interno";
+            case BAD_REQUEST -> ErrorCode.MALFORMED_REQUEST;
+            case UNAUTHORIZED -> ErrorCode.UNAUTHENTICATED;
+            case FORBIDDEN -> ErrorCode.FORBIDDEN;
+            case NOT_FOUND -> ErrorCode.RESOURCE_NOT_FOUND;
+            case METHOD_NOT_ALLOWED -> ErrorCode.METHOD_NOT_ALLOWED;
+            case CONFLICT -> ErrorCode.OPTIMISTIC_LOCK_CONFLICT;
+            case UNSUPPORTED_MEDIA_TYPE -> ErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            default -> ErrorCode.INTERNAL_ERROR;
         };
     }
 

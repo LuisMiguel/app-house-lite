@@ -50,10 +50,12 @@ class PingApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void unknownRouteReturns404NotFound() throws Exception {
+    void unknownRouteReturns404ResourceNotFound() throws Exception {
         mockMvc.perform(get("/api/v1/inexistente").with(user("tester")))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.fieldErrors").isEmpty());
     }
 
     @Test
