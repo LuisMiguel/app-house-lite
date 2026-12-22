@@ -80,8 +80,10 @@ public class AuthController {
     @Operation(
             summary = "Cerrar sesión",
             description = "Invalida la sesión HTTP, limpia el contexto de seguridad y borra la "
-                    + "cookie JSESSIONID. Requiere sesión autenticada y token CSRF válido "
-                    + "(cabecera X-XSRF-TOKEN o cookie XSRF-TOKEN).",
+                    + "cookie JSESSIONID. Requiere sesión autenticada y token CSRF válido: "
+                    + "cabecera X-XSRF-TOKEN con el valor plano de la cookie XSRF-TOKEN. "
+                    + "Responde 204 con sesión y CSRF válido, 401 sin sesión y 403 sin CSRF "
+                    + "o con CSRF inválido.",
             tags = "auth",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(responseCode = "204", description = "Sesión cerrada")

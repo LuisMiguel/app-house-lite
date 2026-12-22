@@ -19,6 +19,8 @@ import com.apphouse.support.PostgresTestSupport;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.out.UserRepository;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -40,8 +42,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.test.web.support.WebTestUtils;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
 @AutoConfigureMockMvc
@@ -66,10 +71,18 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private ServletContext servletContext;
+
     private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void setUp() {
+        // `with(csrf())` sustituye el repositorio CSRF del CsrfFilter compartido por uno de sesión;
+        // se restaura el repositorio cookie real del backend para el resto de peticiones.
+        WebTestUtils.setCsrfTokenRepository(
+                new MockHttpServletRequest(servletContext, "GET", "/api/v1/ping"),
+                CookieCsrfTokenRepository.withHttpOnlyFalse());
         jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.update(
                 "DELETE FROM user_module_role WHERE user_id IN "
@@ -217,6 +230,91 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void logoutWithRealCsrfCookieAndPlainHeaderWithoutSessionReturns401Uniform() throws Exception {
+        Cookie csrfCookie = fetchCsrfCookie();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfCookie.getValue()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.message").value("No autenticado"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.path").value("/api/v1/auth/logout"))
+                .andExpect(content().string(not(containsString(csrfCookie.getValue()))));
+    }
+
+    @Test
+    void logoutWithRealCsrfCookieAndPlainHeaderInvalidatesApprovedSession() throws Exception {
+        String email = "auth-it-logout-real@gmail.com";
+        Long rootGroupId = groupRepository.findRoot().orElseThrow().id();
+        saveUser(email, UserStatus.APPROVED, rootGroupId);
+        LoginResult login = simulateLogin(claims(email, true, "Ada", "Lovelace"));
+        MockHttpSession session = login.session();
+        assertThat(session).isNotNull();
+        Cookie csrfCookie = fetchCsrfCookie(session);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .session(session)
+                        .cookie(csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfCookie.getValue()))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("JSESSIONID", 0));
+
+        assertThat(session.isInvalid()).isTrue();
+        mockMvc.perform(get("/api/v1/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.message").value("No autenticado"));
+    }
+
+    @Test
+    void logoutWithRealCsrfCookieButWrongHeaderValueReturns403AndKeepsSession() throws Exception {
+        String email = "auth-it-csrf-wrong@gmail.com";
+        Long rootGroupId = groupRepository.findRoot().orElseThrow().id();
+        saveUser(email, UserStatus.APPROVED, rootGroupId);
+        LoginResult login = simulateLogin(claims(email, true, "Ada", "Lovelace"));
+        MockHttpSession session = login.session();
+        Cookie csrfCookie = fetchCsrfCookie(session);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .session(session)
+                        .cookie(csrfCookie)
+                        .header("X-XSRF-TOKEN", csrfCookie.getValue() + "-invalido"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(jsonPath("$.details").isEmpty());
+
+        assertThat(session.isInvalid()).isFalse();
+        mockMvc.perform(get("/api/v1/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
+    void logoutWithRealCsrfCookieButNoHeaderReturns403AndKeepsSession() throws Exception {
+        String email = "auth-it-csrf-noheader@gmail.com";
+        Long rootGroupId = groupRepository.findRoot().orElseThrow().id();
+        saveUser(email, UserStatus.APPROVED, rootGroupId);
+        LoginResult login = simulateLogin(claims(email, true, "Ada", "Lovelace"));
+        MockHttpSession session = login.session();
+        Cookie csrfCookie = fetchCsrfCookie(session);
+
+        mockMvc.perform(post("/api/v1/auth/logout").session(session).cookie(csrfCookie))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(jsonPath("$.details").isEmpty());
+
+        assertThat(session.isInvalid()).isFalse();
+        mockMvc.perform(get("/api/v1/auth/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
+
+    @Test
     void oauthAuthorizationEndpointRedirectsToGoogleWithoutOutboundCall() throws Exception {
         mockMvc.perform(get("/oauth2/authorization/google"))
                 .andExpect(status().isFound())
@@ -257,6 +355,25 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['403']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.security[0].sessionCookie").exists());
+    }
+
+    private Cookie fetchCsrfCookie() throws Exception {
+        return fetchCsrfCookie(null);
+    }
+
+    private Cookie fetchCsrfCookie(MockHttpSession session) throws Exception {
+        var request = get("/api/v1/ping");
+        if (session != null) {
+            request.session(session);
+        }
+        MvcResult result = mockMvc.perform(request)
+                .andExpect(status().isOk())
+                .andExpect(cookie().exists("XSRF-TOKEN"))
+                .andReturn();
+        Cookie cookie = result.getResponse().getCookie("XSRF-TOKEN");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.getValue()).isNotBlank();
+        return cookie;
     }
 
     private User saveUser(String email, UserStatus status, Long groupId) {

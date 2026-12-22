@@ -202,6 +202,9 @@ Sesión, cookies y CSRF:
 - CSRF activo con `CookieCsrfTokenRepository` (`XSRF-TOKEN` en cookie, `X-XSRF-TOKEN` en
   cabecera) para el futuro cliente y `POST /api/v1/auth/logout`. El logout por defecto de Spring
   Security está deshabilitado; el cierre se expone en `AuthController`.
+- Uso del CSRF por el cliente: obtiene la cookie `XSRF-TOKEN` de una petición previa (por ejemplo
+  `GET /api/v1/ping`) y envía la cabecera `X-XSRF-TOKEN` con el **valor plano** de esa cookie (sin
+  ofuscación XOR) en las peticiones que lo requieran; la cookie sola no basta.
 - Endpoints públicos: `/oauth2/authorization/**`, `/login/oauth2/code/**`, `/api/v1/ping`,
   `/actuator/health/**`, `/error`, `/v3/api-docs/**` y `/swagger-ui/**`. El resto, incluidos
   `/api/v1/auth/me`, `/api/v1/auth/logout` y las APIs de negocio, requiere sesión autenticada.
@@ -209,9 +212,11 @@ Sesión, cookies y CSRF:
   revalida en cada llamada que el usuario exista y siga `APPROVED` y resuelve su grupo si existe
   (`group: null` si no tiene grupo o el grupo ya no existe). Sin sesión devuelve `401`; si el
   usuario dejó de estar aprobado, `403` uniforme.
-- `POST /api/v1/auth/logout` requiere sesión y token CSRF válido: invalida la sesión, limpia el
-  `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin CSRF válido responde `403`
-  y conserva la sesión.
+- `POST /api/v1/auth/logout`: con sesión autenticada y CSRF válido (cookie `XSRF-TOKEN` +
+  cabecera `X-XSRF-TOKEN` con el valor plano de la cookie) invalida la sesión, limpia el
+  `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin sesión responde `401`
+  `UNAUTHENTICATED`; sin CSRF o con CSRF inválido responde `403` `ACCESS_DENIED` y conserva la
+  sesión.
 - Eventos de acceso: puerto `AccessEventPublisher` (`SUCCESS`/`DENIED`, motivo interno, fecha).
   El adaptador actual es `NoOpAccessEventPublisher`; la persistencia de logs pertenece a HIST-008.
 
@@ -288,9 +293,10 @@ contacta con `accounts.google.com` ni `oauth2.googleapis.com`): claims OIDC cont
 `DefaultOidcUser`/`OidcIdToken` y atributos, invocación del handler de éxito, sesiones `MockMvc` y
 configuración de test con `client-id`/`client-secret` ficticios. Cubren los siete casos de login
 (usuario nuevo, `PENDING`, `REJECTED`, `DISABLED`, `APPROVED`, email no verificado y dominio no
-permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401/403 uniforme, logout 204 con
-invalidación efectiva y 403 sin CSRF, callback OAuth2 de error, arranque del flujo de autorización
-`302` hacia Google y el contrato OpenAPI en perfil `local`.
+permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401/403 uniforme, logout con cookie
+`XSRF-TOKEN` y cabecera `X-XSRF-TOKEN` reales (204 con sesión, 401 `UNAUTHENTICATED` sin sesión,
+403 `ACCESS_DENIED` sin CSRF o con CSRF inválido), callback OAuth2 de error, arranque del flujo de
+autorización `302` hacia Google y el contrato OpenAPI en perfil `local`.
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -368,6 +374,7 @@ se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-22 | Fix (HIST-010, DEP-001): `POST /api/v1/auth/logout` acepta el token CSRF plano en la cabecera `X-XSRF-TOKEN` (`CsrfTokenRequestAttributeHandler` con atributo de petición desactivado sobre `CookieCsrfTokenRepository`), de modo que cookie `XSRF-TOKEN` + cabecera con su valor devuelven `204` con sesión y `401 UNAUTHENTICATED` sin ella, en lugar de `403`; sin CSRF o con CSRF inválido sigue respondiendo `403 ACCESS_DENIED`; pruebas de integración con cookie y cabecera reales; README actualizado |
 | 2026-12-21 | Development Backend (HIST-010): login con Google OAuth2/OIDC y sesión HTTP en servidor (ADR-006) con `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` y `spring-boot-starter-security-test`; módulo hexagonal `auth` (alta automática `PENDING`, validación de email verificado/dominio/perfil, solo `APPROVED` accede, eventos por puerto con adaptador no-op); `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` con CSRF; errores 401 `UNAUTHENTICATED` y 403 `ACCESS_DENIED` uniformes; esquema OpenAPI `sessionCookie` y endpoints OAuth2 documentados; variables `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`; pruebas unitarias, MockMvc, integración, OpenAPI, ArchUnit sin llamadas a Google; README y `.env.example` actualizados |
 | 2026-12-20 | Development Backend (HIST-009): `spring-boot-starter-flyway` para autoconfigurar Flyway en Spring Boot 4; modelo de datos de acceso (`app_group`, `app_module`, `app_user`, `user_module_role`) con migraciones V1/V2 y semilla; dominios `groups`, `modules` y `users` con puertos en dominio y adaptadores JPA; administrador inicial idempotente por `APP_INITIAL_ADMIN_EMAIL`; pruebas unitarias, de integración con PostgreSQL efímero (Testcontainers) y ArchUnit; README actualizado |
 | 2026-12-17 | Development Backend (HIST-007): Maven Wrapper 3.3.2 `only-script` con Maven 3.9.16 (`mvnw`, `mvnw.cmd`, `.mvn/wrapper/maven-wrapper.properties`); comandos con `./mvnw` y `.\mvnw.cmd` en Windows |

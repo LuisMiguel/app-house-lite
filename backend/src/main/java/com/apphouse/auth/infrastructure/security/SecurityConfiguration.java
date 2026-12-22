@@ -12,6 +12,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
@@ -84,6 +85,10 @@ public class SecurityConfiguration {
             AccessDeniedHandler authAccessDeniedHandler,
             SecurityContextRepository securityContextRepository)
             throws Exception {
+        CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
+        // Token CSRF plano en cookie XSRF-TOKEN y cabecera X-XSRF-TOKEN (sin ofuscación XOR),
+        // cargado en cada petición para que el cliente pueda leerlo de la cookie.
+        csrfRequestHandler.setCsrfRequestAttributeName(null);
         http
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(PUBLIC_PATHS).permitAll()
@@ -93,7 +98,8 @@ public class SecurityConfiguration {
                         .successHandler(successHandler)
                         .failureHandler(failureHandler))
                 .csrf(csrf -> csrf
-                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse()))
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(csrfRequestHandler))
                 .logout(logout -> logout.disable())
                 .securityContext(context -> context
                         .securityContextRepository(securityContextRepository))
