@@ -145,10 +145,7 @@ Rellena Metadatos, Gates (✅/❌/n.a. con fuente y commit), Hallazgos y Detalle
 ## Uso de la shell (evita avisos de permisos)
 - Lee ficheros con `read`, `grep` y `glob`, no con `cat`, `sed`, `awk` ni `head`.
 - Escribe temporales en `/tmp/<ID>/` (permitido). Un solo comando por llamada cuando sea posible.
-<<<<<<< HEAD
 - Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). No muestres la salida completa. Con la herramienta `grep` sobre ese log busca `Tests run:.*Fail|ERROR|BUILD|WARN.*deprecat` y, si hay fallo, lee solo las líneas alrededor del primer `ERROR`.
-=======
->>>>>>> 893ea06b62abcade59105e8c8268e1b088c716fa
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
