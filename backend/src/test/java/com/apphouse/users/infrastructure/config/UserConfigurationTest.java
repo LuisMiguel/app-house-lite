@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.application.service.InitialAdminService;
+import com.apphouse.users.application.service.UserVisibleModulesService;
+import com.apphouse.users.domain.port.in.UserModulesUseCase;
 import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
 import com.apphouse.users.domain.port.out.UserRepository;
 import com.apphouse.users.infrastructure.persistence.UserMapper;
@@ -28,6 +30,7 @@ class UserConfigurationTest {
         UserModuleRoleRepository roleRepository = configuration.userModuleRoleRepository(
                 mock(UserModuleRoleSpringDataRepository.class), roleMapper);
 
+        ModuleRepository moduleRepository = mock(ModuleRepository.class);
         assertThat(userMapper).isNotNull();
         assertThat(userRepository).isInstanceOf(UserPersistenceAdapter.class);
         assertThat(roleMapper).isNotNull();
@@ -36,7 +39,10 @@ class UserConfigurationTest {
                         userRepository,
                         roleRepository,
                         mock(GroupRepository.class),
-                        mock(ModuleRepository.class)))
+                        moduleRepository))
                 .isInstanceOf(InitialAdminService.class);
+        UserModulesUseCase userModulesUseCase = configuration.userModulesUseCase(
+                userRepository, roleRepository, moduleRepository);
+        assertThat(userModulesUseCase).isInstanceOf(UserVisibleModulesService.class);
     }
 }

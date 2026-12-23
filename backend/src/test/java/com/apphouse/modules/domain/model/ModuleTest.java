@@ -45,4 +45,30 @@ class ModuleTest {
         assertThat(legacy.version()).isZero();
         assertThat(versioned.version()).isEqualTo(3);
     }
+
+    @Test
+    void withDetailsKeepsIdAndCodeAndUpdatesMutableFields() {
+        Module original = new Module(7L, "reports", "Reports", "Old description", true, 2);
+
+        Module updated = original.withDetails("Sales reports", "New description", false, 4);
+
+        assertThat(updated.id()).isEqualTo(7L);
+        assertThat(updated.code()).isEqualTo("reports");
+        assertThat(updated.name()).isEqualTo("Sales reports");
+        assertThat(updated.description()).isEqualTo("New description");
+        assertThat(updated.active()).isFalse();
+        assertThat(updated.version()).isEqualTo(4);
+    }
+
+    @Test
+    void withDetailsValidatesName() {
+        Module original = new Module(7L, "reports", "Reports", null, true, 2);
+
+        assertThatThrownBy(() -> original.withDetails(" ", null, true, 2))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("name");
+        assertThatThrownBy(() -> original.withDetails(null, null, true, 2))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("name");
+    }
 }

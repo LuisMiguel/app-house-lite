@@ -230,6 +230,19 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void apiExceptionReturnsItsErrorCodeWithoutDetails() throws Exception {
+        mockMvc.perform(get("/fixture/api-exception-system-protected"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("SYSTEM_MODULE_PROTECTED"))
+                .andExpect(jsonPath("$.message").value(
+                        "Los módulos del sistema no se pueden desactivar"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
+                .andExpect(jsonPath("$.path").value("/fixture/api-exception-system-protected"));
+    }
+
+    @Test
     void jakartaOptimisticLockExceptionReturns409Conflict() throws Exception {
         mockMvc.perform(get("/fixture/optimistic-lock-jakarta"))
                 .andExpect(status().isConflict())
@@ -315,6 +328,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/fixture/optimistic-lock-jakarta")
         public void optimisticLockJakarta() {
             throw new OptimisticLockException("sensitive-version-detail");
+        }
+
+        @GetMapping("/fixture/api-exception-system-protected")
+        public void apiExceptionSystemProtected() {
+            throw new ApiException(ErrorCode.SYSTEM_MODULE_PROTECTED);
         }
 
         @GetMapping("/fixture/error")
