@@ -26,7 +26,8 @@ class UserMapperTest {
                 5L,
                 CREATED_AT,
                 APPROVED_AT,
-                LAST_ACCESS_AT);
+                LAST_ACCESS_AT,
+                3);
 
         User user = mapper.toDomain(entity);
 
@@ -39,6 +40,7 @@ class UserMapperTest {
         assertThat(user.createdAt()).isEqualTo(CREATED_AT);
         assertThat(user.approvedAt()).isEqualTo(APPROVED_AT);
         assertThat(user.lastAccessAt()).isEqualTo(LAST_ACCESS_AT);
+        assertThat(user.version()).isEqualTo(3);
     }
 
     @Test
@@ -52,7 +54,8 @@ class UserMapperTest {
                 null,
                 CREATED_AT,
                 null,
-                null);
+                null,
+                4);
 
         UserJpaEntity entity = mapper.toEntity(user);
 
@@ -65,5 +68,6 @@ class UserMapperTest {
         assertThat(entity.getCreatedAt()).isEqualTo(CREATED_AT);
         assertThat(entity.getApprovedAt()).isNull();
         assertThat(entity.getLastAccessAt()).isNull();
+        assertThat(entity.getVersion()).isEqualTo(4);
     }
 }

@@ -13,7 +13,8 @@ public class ModuleMapper {
                 entity.getCode(),
                 entity.getName(),
                 entity.getDescription(),
-                entity.isActive());
+                entity.isActive(),
+                entity.getVersion());
     }
 
     public ModuleJpaEntity toEntity(Module module) {
@@ -22,6 +23,7 @@ public class ModuleMapper {
                 module.code(),
                 module.name(),
                 module.description(),
-                module.active());
+                module.active(),
+                module.version());
     }
 }

@@ -69,23 +69,26 @@ class GroupPersistenceAdapterTest {
     @Test
     void saveMapsEntityAndResult() {
         Group group = new Group(null, "Child", "desc", 1L, CREATED_AT);
-        given(repository.save(any(GroupJpaEntity.class))).willAnswer(invocation -> {
+        given(repository.saveAndFlush(any(GroupJpaEntity.class))).willAnswer(invocation -> {
             GroupJpaEntity entity = invocation.getArgument(0);
             return new GroupJpaEntity(
                     5L,
                     entity.getName(),
                     entity.getDescription(),
                     entity.getParentId(),
-                    entity.getCreatedAt());
+                    entity.getCreatedAt(),
+                    1);
         });
 
         Group saved = adapter.save(group);
 
         ArgumentCaptor<GroupJpaEntity> captor = ArgumentCaptor.forClass(GroupJpaEntity.class);
-        verify(repository).save(captor.capture());
+        verify(repository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getId()).isNull();
         assertThat(captor.getValue().getName()).isEqualTo("Child");
+        assertThat(captor.getValue().getVersion()).isZero();
         assertThat(saved.id()).isEqualTo(5L);
         assertThat(saved.parentId()).isEqualTo(1L);
+        assertThat(saved.version()).isEqualTo(1);
     }
 }

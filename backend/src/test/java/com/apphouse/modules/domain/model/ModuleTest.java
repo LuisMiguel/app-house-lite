@@ -36,4 +36,13 @@ class ModuleTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("name");
     }
+
+    @Test
+    void versionDefaultsToZeroAndExplicitVersionIsKept() {
+        Module legacy = new Module(1L, "users", "Users", null, true);
+        Module versioned = new Module(1L, "users", "Users", null, true, 3);
+
+        assertThat(legacy.version()).isZero();
+        assertThat(versioned.version()).isEqualTo(3);
+    }
 }

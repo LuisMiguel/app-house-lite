@@ -17,7 +17,8 @@ public class UserMapper {
                 entity.getGroupId(),
                 entity.getCreatedAt(),
                 entity.getApprovedAt(),
-                entity.getLastAccessAt());
+                entity.getLastAccessAt(),
+                entity.getVersion());
     }
 
     public UserJpaEntity toEntity(User user) {
@@ -30,6 +31,7 @@ public class UserMapper {
                 user.groupId(),
                 user.createdAt(),
                 user.approvedAt(),
-                user.lastAccessAt());
+                user.lastAccessAt(),
+                user.version());
     }
 }

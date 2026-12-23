@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 
 @SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
 class UserPersistenceIntegrationTest extends PostgresTestSupport {
@@ -52,6 +53,7 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(saved.id()).isNotNull();
         assertThat(saved.email()).isEqualTo("user.one@example.com");
         assertThat(saved.groupId()).isNull();
+        assertThat(saved.version()).isZero();
         assertThat(userRepository.findByEmail("USER.ONE@EXAMPLE.COM"))
                 .map(User::id)
                 .contains(saved.id());
@@ -59,6 +61,32 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                 .map(User::status)
                 .contains(UserStatus.PENDING);
         assertThat(userRepository.existsByEmail("  user.one@example.com ")).isTrue();
+    }
+
+    @Test
+    void optimisticLockConflictDetectedOnStaleVersion() {
+        Instant now = Instant.now();
+        User saved = userRepository.save(new User(
+                null, "optimistic.user@example.com", "Opt", "User",
+                UserStatus.PENDING, null, now, null, null));
+        assertThat(saved.version()).isZero();
+
+        User updated = userRepository.save(new User(
+                saved.id(), saved.email(), saved.firstName(), saved.lastName(),
+                UserStatus.APPROVED, saved.groupId(), saved.createdAt(), now, null,
+                saved.version()));
+        assertThat(updated.version()).isEqualTo(1);
+
+        User stale = new User(
+                saved.id(), saved.email(), saved.firstName(), saved.lastName(),
+                UserStatus.REJECTED, saved.groupId(), saved.createdAt(), now, null,
+                saved.version());
+        assertThatThrownBy(() -> userRepository.save(stale))
+                .isInstanceOf(OptimisticLockingFailureException.class);
+
+        User reloaded = userRepository.findById(saved.id()).orElseThrow();
+        assertThat(reloaded.status()).isEqualTo(UserStatus.APPROVED);
+        assertThat(reloaded.version()).isEqualTo(1);
     }
 
     @Test

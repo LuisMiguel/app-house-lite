@@ -93,4 +93,16 @@ class GroupTest {
 
         assertThat(moved.parentId()).isEqualTo(9L);
     }
+
+    @Test
+    void versionDefaultsToZeroAndChangeParentKeepsVersion() {
+        Group legacy = new Group(2L, "Child", null, 1L, CREATED_AT);
+        Group versioned = new Group(2L, "Child", null, 1L, CREATED_AT, 5);
+
+        Group moved = versioned.changeParent(3L, Set.of(2L));
+
+        assertThat(legacy.version()).isZero();
+        assertThat(versioned.version()).isEqualTo(5);
+        assertThat(moved.version()).isEqualTo(5);
+    }
 }

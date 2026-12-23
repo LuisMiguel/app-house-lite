@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
@@ -31,16 +32,31 @@ public class GroupJpaEntity {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private int version;
+
     protected GroupJpaEntity() {
         // Requerido por JPA
     }
 
     public GroupJpaEntity(Long id, String name, String description, Long parentId, Instant createdAt) {
+        this(id, name, description, parentId, createdAt, 0);
+    }
+
+    public GroupJpaEntity(
+            Long id,
+            String name,
+            String description,
+            Long parentId,
+            Instant createdAt,
+            int version) {
         this.id = id;
         this.name = name;
         this.description = description;
         this.parentId = parentId;
         this.createdAt = createdAt;
+        this.version = version;
     }
 
     public Long getId() {
@@ -61,5 +77,9 @@ public class GroupJpaEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getVersion() {
+        return version;
     }
 }

@@ -14,7 +14,7 @@ class GroupMapperTest {
 
     @Test
     void mapsEntityToDomain() {
-        GroupJpaEntity entity = new GroupJpaEntity(1L, "Root", "desc", null, CREATED_AT);
+        GroupJpaEntity entity = new GroupJpaEntity(1L, "Root", "desc", null, CREATED_AT, 2);
 
         Group group = mapper.toDomain(entity);
 
@@ -23,11 +23,12 @@ class GroupMapperTest {
         assertThat(group.description()).isEqualTo("desc");
         assertThat(group.parentId()).isNull();
         assertThat(group.createdAt()).isEqualTo(CREATED_AT);
+        assertThat(group.version()).isEqualTo(2);
     }
 
     @Test
     void mapsDomainToEntity() {
-        Group group = new Group(2L, "Child", "desc", 1L, CREATED_AT);
+        Group group = new Group(2L, "Child", "desc", 1L, CREATED_AT, 5);
 
         GroupJpaEntity entity = mapper.toEntity(group);
 
@@ -36,5 +37,6 @@ class GroupMapperTest {
         assertThat(entity.getDescription()).isEqualTo("desc");
         assertThat(entity.getParentId()).isEqualTo(1L);
         assertThat(entity.getCreatedAt()).isEqualTo(CREATED_AT);
+        assertThat(entity.getVersion()).isEqualTo(5);
     }
 }

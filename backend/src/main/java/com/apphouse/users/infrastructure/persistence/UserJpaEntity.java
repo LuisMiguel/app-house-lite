@@ -9,6 +9,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 
 /**
@@ -47,6 +48,10 @@ public class UserJpaEntity {
     @Column(name = "last_access_at")
     private Instant lastAccessAt;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private int version;
+
     protected UserJpaEntity() {
         // Requerido por JPA
     }
@@ -61,6 +66,21 @@ public class UserJpaEntity {
             Instant createdAt,
             Instant approvedAt,
             Instant lastAccessAt) {
+        this(id, email, firstName, lastName, status, groupId, createdAt, approvedAt,
+                lastAccessAt, 0);
+    }
+
+    public UserJpaEntity(
+            Long id,
+            String email,
+            String firstName,
+            String lastName,
+            UserStatus status,
+            Long groupId,
+            Instant createdAt,
+            Instant approvedAt,
+            Instant lastAccessAt,
+            int version) {
         this.id = id;
         this.email = email;
         this.firstName = firstName;
@@ -70,6 +90,7 @@ public class UserJpaEntity {
         this.createdAt = createdAt;
         this.approvedAt = approvedAt;
         this.lastAccessAt = lastAccessAt;
+        this.version = version;
     }
 
     public Long getId() {
@@ -106,5 +127,9 @@ public class UserJpaEntity {
 
     public Instant getLastAccessAt() {
         return lastAccessAt;
+    }
+
+    public int getVersion() {
+        return version;
     }
 }

@@ -42,6 +42,6 @@ public class GroupPersistenceAdapter implements GroupRepository {
 
     @Override
     public Group save(Group group) {
-        return mapper.toDomain(repository.save(mapper.toEntity(group)));
+        return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(group)));
     }
 }

@@ -1,0 +1,62 @@
+# Catálogo de códigos de error de la API
+
+Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
+
+```json
+{
+  "status": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Error de validación",
+  "details": [{ "field": "name", "message": "must not be blank" }],
+  "fieldErrors": [{ "field": "name", "code": "REQUIRED", "message": "must not be blank" }],
+  "timestamp": "2026-12-22T10:00:00Z",
+  "path": "/api/v1/example"
+}
+```
+
+- `code` es un código estable en mayúsculas con guion bajo; el frontend debe traducir por `code`, nunca por `message`.
+- `message` es informativo y está en español; su texto puede cambiar sin aviso.
+- `details` y `fieldErrors` son siempre listas (vacías si no aplican).
+- Los errores 5xx usan siempre `INTERNAL_ERROR` y no exponen detalles internos ni trazas.
+
+## Códigos de error (`ErrorCode`)
+
+| Código | HTTP | Significado |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | La petición no supera la validación de entrada; `fieldErrors` detalla cada campo. |
+| `MALFORMED_REQUEST` | 400 | La petición está mal formada (JSON ilegible o error de contenedor no de validación). |
+| `UNAUTHENTICATED` | 401 | Falta sesión autenticada o el proveedor de identidad no autenticó la petición. |
+| `FORBIDDEN` | 403 | El usuario autenticado no tiene permiso, la cuenta no está aprobada o el token CSRF no es válido. |
+| `RESOURCE_NOT_FOUND` | 404 | El recurso o la ruta solicitados no existen. |
+| `METHOD_NOT_ALLOWED` | 405 | El verbo HTTP no está permitido en la ruta solicitada. |
+| `OPTIMISTIC_LOCK_CONFLICT` | 409 | La entidad fue modificada por otra operación desde la versión enviada; hay que recargar y reintentar. |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
+| `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
+
+## Códigos de error de campo (`FieldErrorCode`)
+
+Se usan en `fieldErrors[].code` dentro de las respuestas `400 VALIDATION_ERROR`.
+
+| Código | HTTP | Significado |
+|---|---|---|
+| `REQUIRED` | 400 | El campo es obligatorio y falta o está vacío (`NotNull`, `NotBlank`, `NotEmpty`). |
+| `SIZE` | 400 | El tamaño o valor del campo está fuera de los límites permitidos (`Size`, `Min`, `Max`, `Length`). |
+| `PATTERN` | 400 | El formato del campo no cumple el patrón esperado (`Pattern`, `Email`). |
+| `INVALID_VALUE` | 400 | Otro valor inválido para el campo (tipo incorrecto, `typeMismatch` u otras restricciones). |
+
+## Convención de `version` y bloqueo optimista
+
+Las entidades administrables (`app_user`, `app_group` y `app_module`) tienen una columna `version`
+entera obligatoria que empieza en `0`. La infraestructura JPA la gestiona con `@Version` y el dominio
+la maneja como un valor simple, sin dependencias hacia JPA.
+
+- **Endpoints que modifican datos de una entidad:** exigen `version` en el cuerpo de la petición con
+  el valor leído previamente. Si falta, responden `400 VALIDATION_ERROR` con `fieldErrors` y
+  `code = REQUIRED` para el campo `version`. Devuelven la entidad con la nueva versión.
+- **Conflicto de versión:** si la versión enviada no coincide con la actual (dos modificaciones
+  concurrentes sobre la misma versión), la API responde `409 OPTIMISTIC_LOCK_CONFLICT`.
+- **Acciones de cambio de estado** (aprobar, rechazar, deshabilitar, etc.): no exigen `version`
+  porque se validan por el estado actual de la entidad.
+
+La versión actual se expone ya en `GET /api/v1/auth/me` en los campos `version` del usuario y
+`group.version` del grupo asignado.

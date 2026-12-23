@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * Entidad JPA del módulo. Solo existe en infraestructura; el dominio usa {@code Module}.
@@ -30,16 +31,31 @@ public class ModuleJpaEntity {
     @Column(name = "active", nullable = false)
     private boolean active;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private int version;
+
     protected ModuleJpaEntity() {
         // Requerido por JPA
     }
 
     public ModuleJpaEntity(Long id, String code, String name, String description, boolean active) {
+        this(id, code, name, description, active, 0);
+    }
+
+    public ModuleJpaEntity(
+            Long id,
+            String code,
+            String name,
+            String description,
+            boolean active,
+            int version) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.description = description;
         this.active = active;
+        this.version = version;
     }
 
     public Long getId() {
@@ -60,5 +76,9 @@ public class ModuleJpaEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public int getVersion() {
+        return version;
     }
 }

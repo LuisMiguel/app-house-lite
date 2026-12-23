@@ -12,7 +12,7 @@ class ModuleMapperTest {
     @Test
     void mapsEntityToDomain() {
         ModuleJpaEntity entity =
-                new ModuleJpaEntity(1L, "users", "Users", "Users module", true);
+                new ModuleJpaEntity(1L, "users", "Users", "Users module", true, 3);
 
         Module module = mapper.toDomain(entity);
 
@@ -21,11 +21,12 @@ class ModuleMapperTest {
         assertThat(module.name()).isEqualTo("Users");
         assertThat(module.description()).isEqualTo("Users module");
         assertThat(module.active()).isTrue();
+        assertThat(module.version()).isEqualTo(3);
     }
 
     @Test
     void mapsDomainToEntity() {
-        Module module = new Module(2L, "groups", "Groups", "Groups module", false);
+        Module module = new Module(2L, "groups", "Groups", "Groups module", false, 6);
 
         ModuleJpaEntity entity = mapper.toEntity(module);
 
@@ -34,5 +35,6 @@ class ModuleMapperTest {
         assertThat(entity.getName()).isEqualTo("Groups");
         assertThat(entity.getDescription()).isEqualTo("Groups module");
         assertThat(entity.isActive()).isFalse();
+        assertThat(entity.getVersion()).isEqualTo(6);
     }
 }

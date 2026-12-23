@@ -14,10 +14,10 @@ class AuthResponseMapperTest {
     @Test
     void mapsCurrentUserWithGroup() {
         MeResponse response = mapper.toResponse(
-                new CurrentUser("ada@gmail.com", "Ada", "Lovelace", 3L, "Root"));
+                new CurrentUser("ada@gmail.com", "Ada", "Lovelace", 3L, "Root", 2, 5));
 
         assertThat(response).isEqualTo(new MeResponse(
-                "ada@gmail.com", "Ada", "Lovelace", new GroupResponse(3L, "Root")));
+                "ada@gmail.com", "Ada", "Lovelace", new GroupResponse(3L, "Root", 5), 2));
     }
 
     @Test
