@@ -1,10 +1,14 @@
 # REPORT-012
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 <!-- Informe completo: operación (devops), verificación (verify) y revisión (review); G2 pendiente de la persona. -->
 =======
 <!-- Informe en curso: secciones de operación en devops; verify y review pendientes. -->
 >>>>>>> 3bdd7e1 (docs: add operation report for HIST-012 (HIST-012))
+=======
+<!-- Informe en curso: secciones de operación (devops) y verificación (verify); review pendiente. -->
+>>>>>>> bd2e0a2 (docs: record verify results for HIST-012 (HIST-012))
 
 ## Ficha de decisión (G2)
 
@@ -31,14 +35,21 @@ Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `
 
 ## Metadatos
 
+<<<<<<< HEAD
 Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-012.md` (G1 aprobado 2026-12-23) · ADR: `docs/adr/ADR-014.md` · Rama: `feature/HIST-012-module-catalog` · Commit de código medido: `73e1be025974472195e7754076f0b248aadc42c0` · PR: pendiente · Iteraciones: devops 1
 >>>>>>> 3bdd7e1 (docs: add operation report for HIST-012 (HIST-012))
+=======
+Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-012.md` (G1 aprobado 2026-12-23) · ADR: `docs/adr/ADR-014.md` · Rama: `feature/HIST-012-module-catalog` · Commit de código medido: `73e1be0` (HEAD verificado: `3bdd7e17f5b366cc5e755f37ec5c2fd54d6f3560`) · PR: pendiente · Iteraciones: devops 1 · verify 1
+>>>>>>> bd2e0a2 (docs: record verify results for HIST-012 (HIST-012))
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> bd2e0a2 (docs: record verify results for HIST-012 (HIST-012))
 | 1 | Compila | ✅ | `./mvnw -B -ntp -l /tmp/HIST-012/mvn-verify.log verify` en `backend/` (`DOCKER_HOST=tcp://dind:2375`): `BUILD SUCCESS`, exit 0 (`mvn-verify.log:785`); JaCoCo `check` OK (`:783`) | `3bdd7e1` |
 | 2 | Pruebas (ejecutadas / fallidas) | ✅ | 263 ejecutadas / 0 fallidas / 0 errores / 0 omitidas (`Tests run: 263, Failures: 0, Errors: 0, Skipped: 0`, `mvn-verify.log:767`), incluidas integraciones Testcontainers `ModulesApiIntegrationTest` (19), `MeModulesApiIntegrationTest` (8), arranque, arquitectura y resto de la suite | `3bdd7e1` |
 | 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | `python3 scripts/jacoco-coverage.py --base fb94f48` sobre CSV generado por verify (`backend/target/site/jacoco/jacoco.csv`, 2026-12-23 11:10:50): **99,4 %** (310/312 líneas, nivel clase), umbral 80 % → CUMPLE; global informativa 98,4 % (937/952); dos interfaces sin datos JaCoCo. Sonar: `new_coverage` 96,0 %, `new_line_coverage` 97,8 %, `new_branch_coverage` 88,4 % | `3bdd7e1` |
@@ -47,6 +58,7 @@ Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `
 | 6 | Secretos | ✅ | `grep` de patrones de secreto (claves/contraseñas/tokens/API keys) en el diff (`backend/src`, `backend/README.md`, `docs/api`, configuración y despliegue): 0 secretos reales; solo referencias a variables y fixture ficticio preexistente `backend/src/test/resources/application.properties:4` (sin cambios desde HIST-010). Sonar `security_hotspots` 0; devops verificó imagen/historial/compose sin secretos (Operación) | `3bdd7e1` |
 | 7 | Vulnerabilidades críticas | ✅ | `./mvnw dependency:list -DoutputFile=/tmp/HIST-012/deps.txt` y `python3 scripts/osv-check.py /tmp/HIST-012/deps.txt`: 170 coordenadas Maven únicas → **0 vulnerabilidades**; control `log4j-core:2.14.1` → 8 avisos (consulta válida). `backend/pom.xml` sin cambios (`fb94f48..HEAD` vacío). Desactualizadas sin vulnerabilidad: informativo no medido (sin cambios de dependencias) | `3bdd7e1` |
 | 8 | Seguridad de código | ✅ | Validación `@Valid` y restricciones en `UpdateModuleRequest.java:11-16` (400 con `fieldErrors`); errores centralizados con `@RestControllerAdvice` (`GlobalExceptionHandler.java:31-115`, handler `ApiException:105-109`, traducción en `ModuleController.java:81-83,121-125,187-193`); autorización por sesión (principal `Authentication`), usuario `APPROVED` y rol en `modules` (`ModuleCatalogService.java:71-113`) y solo activos en `/me/modules` (`UserVisibleModulesService.java:41-67`); 401/403/409 uniformes sin filtrar estado ni datos; sin datos sensibles en logs/endpoints; 0 issues nuevos de Sonar en el diff | `3bdd7e1` |
+<<<<<<< HEAD
 | 9 | Regresión (Bugfix) | n.a. | Loop Feature | — |
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
 | 11 | Documentación | ✅ | `backend/README.md` actualizado (arquitectura, catálogo y visibilidad `:186-223`, error `:307`, pruebas `:408-421`, APIs `:436-439`, OpenAPI `:449-451`, historial `:509`); `docs/api/error-codes.md:33` con `SYSTEM_MODULE_PROTECTED`; `docs/adr/ADR-014.md` y `DESIGN-012` coherentes; contrato OpenAPI en código y probado | `3bdd7e1` |
@@ -61,9 +73,11 @@ Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `
 | 6 | Secretos | Pendiente (verify) | En operación: 0 secretos en imagen, historial, Compose y `.env.example` (ver Operación) | `73e1be0` |
 | 7 | Vulnerabilidades críticas | Pendiente (verify) | En operación: OSV runtime 0 avisos con control válido (ver Operación) | `73e1be0` |
 | 8 | Seguridad de código | Pendiente (verify) | | |
+=======
+>>>>>>> bd2e0a2 (docs: record verify results for HIST-012 (HIST-012))
 | 9 | Regresión (Bugfix) | n.a. | Loop Feature | — |
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
-| 11 | Documentación | Pendiente (verify) | | |
+| 11 | Documentación | ✅ | `backend/README.md` actualizado (arquitectura, catálogo y visibilidad `:186-223`, error `:307`, pruebas `:408-421`, APIs `:436-439`, OpenAPI `:449-451`, historial `:509`); `docs/api/error-codes.md:33` con `SYSTEM_MODULE_PROTECTED`; `docs/adr/ADR-014.md` y `DESIGN-012` coherentes; contrato OpenAPI en código y probado | `3bdd7e1` |
 | 12 | Operación | ✅ | `docker manifest inspect`, `docker build` (con caché y `--no-cache`), `docker compose config/up -d --wait/restart/run/down`, `psql`, `curl`, OSV `querybatch`; detalle en Operación | `73e1be0` |
 | 13 | Trazabilidad | Pendiente (review) | | |
 >>>>>>> 3bdd7e1 (docs: add operation report for HIST-012 (HIST-012))
@@ -122,7 +136,9 @@ Cadena completa con referencias:
 Trazabilidad (gate 13): completa en origen, diseño, ADR, código, tests y REPORT; **eslabón PR pendiente de la persona**.
 =======
 
-Sin hallazgos `DEP-` abiertos en la etapa devops. Sin Críticos ni Altos detectados en operación. Hallazgos `VAL-`/`SEC-`/`REV-` pendientes de verify y review.
+Sin hallazgos nuevos `VAL-`/`SEC-`/`DEP-` en verify ni en devops; sin Críticos ni Altos.
+
+Heredados fuera del diff de HIST-012 (no introducidos por este cambio; abiertos desde REPORT-010/011): `SEC-001` Baja (`java:S3330`, `SecurityConfiguration.java:101`, cookie CSRF sin `HttpOnly` de forma intencionada para clientes, única causa del QG Sonar ERROR) y `VAL-001` Media (`java:S8786`, `User.java:26`, código de HIST-009). `REV-` pendiente de review.
 
 ## Riesgos abiertos y excepciones
 
