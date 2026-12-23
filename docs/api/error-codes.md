@@ -30,6 +30,7 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `RESOURCE_NOT_FOUND` | 404 | El recurso o la ruta solicitados no existen. |
 | `METHOD_NOT_ALLOWED` | 405 | El verbo HTTP no está permitido en la ruta solicitada. |
 | `OPTIMISTIC_LOCK_CONFLICT` | 409 | La entidad fue modificada por otra operación desde la versión enviada; hay que recargar y reintentar. |
+| `SYSTEM_MODULE_PROTECTED` | 409 | No se puede desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`). |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
 

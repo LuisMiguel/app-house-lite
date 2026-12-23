@@ -102,6 +102,12 @@ public class GlobalExceptionHandler {
         return build(ErrorCode.OPTIMISTIC_LOCK_CONFLICT, List.of(), List.of(), request);
     }
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ErrorResponse> handleApiException(
+            ApiException ex, HttpServletRequest request) {
+        return build(ex.errorCode(), List.of(), List.of(), request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception processing {}", request.getRequestURI(), ex);
