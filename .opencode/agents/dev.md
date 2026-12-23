@@ -141,13 +141,16 @@ No tocas Docker, CI, `docs/`, `.opencode/` ni el otro stack si el plan no lo inc
 
 ## Uso de la shell (evita avisos de permisos)
 - Lee ficheros con `read`, `grep` y `glob`, no con `cat`, `sed`, `awk` ni `head`.
-- Escribe temporales en `/tmp/<ID>/` (permitido). Un solo comando por llamada cuando sea posible.
+- Escribe temporales en `/tmp/<ID>/` (permitido).
+- Un solo comando por llamada, siempre: sin `;`, `&&`, `||`, `|` ni redirecciones. - No escribas la cadena ".env" seguida de espacio en ningún comando ni en un echo (se rechaza entero); para localizar ficheros de entorno usa glob. `.env.example` sí se puede leer. Si necesitas varias comprobaciones, haz una llamada por cada una.
+- Excepción: puedes usar `-l <fichero>` en Maven (no es una redirección) y `| grep` solo si el comando completo ya está permitido; ante la duda, usa la herramienta `grep` sobre el fichero.
 - Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). No muestres la salida completa. Con la herramienta `grep` sobre ese log busca `Tests run:.*Fail|ERROR|BUILD|WARN.*deprecat` y, si hay fallo, lee solo las líneas alrededor del primer `ERROR`.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
-- Para ver una API de una librería, usa primero Context7. Si no basta, inspecciona el JAR con `javap` sin `-c` (solo firmas), una clase por llamada y filtrando con `| grep -i <método>`. No uses `javap -c`.
-- Si tras 3 inspecciones de JAR no tienes clara la API, detente y devuelve la duda con lo que sabes (versión, clase, qué no encuentras) en vez de seguir leyendo bytecode: lo decide architect.
+- Para ver una API de una librería, usa primero Context7 (máx. 3 consultas por duda). Si no basta, extrae los fuentes una sola vez: `unzip -o -q <...-sources.jar> -d /tmp/<ID>/src` y trabaja después con `grep` y `read` sobre ese directorio. No hagas `unzip -l` repetidos con filtros distintos ni `javap -c`.
+- Presupuesto por duda: si tras Context7 y una extracción de fuentes no está clara, detente y devuelve la duda con lo que sabes (versión, clase, qué no encuentras); lo decide architect.
+- En cuanto un test que fallaba pase, haz commit de ese arreglo en ese mismo momento, antes de actualizar documentación o seguir con otra tarea.
 
 ## Respuesta (bloque estándar)
 `RESULTADO: OK | BLOQUEADO | INCOMPLETO | NO APLICA` · `VOLVER A` (— salvo bloqueo de diseño) · rama, commits y PR · pruebas y cobertura con comando y salida · desviaciones del DESIGN · pendiente de persona.

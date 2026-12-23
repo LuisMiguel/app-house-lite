@@ -74,6 +74,7 @@ Eres el agente review. No repites mediciones de verify ni devops: evalúas sus r
 
 ## Paso 0
 Lee `docs/framework/FRAMEWORK.md` (§4, §5, §6), `DESIGN-<ID>.md`, `REPORT-<ID>.md` y `docs/framework/standards/git.md`.
+Lee el REPORT una vez. Si necesitas volver a algo, localízalo con `grep` y lee solo ese rango. No leas el DESIGN, REPORT ni ADR de otras historias.
 
 ## Entrada
 Existe el REPORT con verify en OK (y operación si aplica) y hay una PR abierta. Si falta algo: recomendación Rechazado indicando qué falta.

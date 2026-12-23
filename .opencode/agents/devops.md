@@ -186,7 +186,8 @@ Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los ha
 
 ## Uso de la shell (evita avisos de permisos)
 - Lee ficheros con `read`, `grep` y `glob`, no con `cat`, `sed`, `awk` ni `head`.
-- Escribe temporales en `/tmp/<ID>/` (permitido). Un solo comando por llamada cuando sea posible.
+- Escribe temporales en `/tmp/<ID>/` (permitido).
+- Un solo comando por llamada, siempre: sin `;`, `&&`, `||`, `|` ni redirecciones. No escribas la cadena ".env" seguida de espacio en ningún comando ni en un echo; para localizar ficheros de entorno usa glob. Si necesitas varias comprobaciones, haz una llamada por cada una.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.

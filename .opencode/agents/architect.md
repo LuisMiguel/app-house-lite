@@ -71,7 +71,7 @@ Lee `docs/framework/FRAMEWORK.md` (una vez) y, según el alcance, `docs/framewor
 
 ## Fase 2 · Orquestación (solo tras G1)
 **Modo manual:** si la herramienta `subagent` no aparece entre tus herramientas (compruébalo al empezar y avísalo en la ficha G1), no intentes ejecutar etapas ni escribir código: tras G1 indica a la persona el siguiente comando (`/dev <ID>`, `/devops <ID>`, `/verify <ID>`, `/review <ID>`, y `/resume <ID>` para G2), según la tabla de etapas.
-Si tienes `subagent`, invócala (parámetros `agent` y una `description` breve, obligatoria) en este orden, y pasa a cada subagente: origen, Loop, rama y, si hay retorno, la lista de hallazgos a resolver.
+Si tienes `subagent`, invócala (parámetros `agent` y una `description` breve, obligatoria) en este orden, y pasa a cada subagente: origen, Loop, rama y, si hay retorno, la lista de hallazgos a resolver. Cada llamada es una invocación nueva: no pases `sessionID` ni intentes "continuar en la misma sesión", porque no hace falta y el ID puede fallar. Lee la rama con `git branch --show-current` antes de lanzar y úsala tal cual, sin escribirla de memoria.
 `dev` → (`devops` si aplica) → `verify` → `review`. `devops` va antes de `verify` para que este revise también los ficheros de despliegue (secretos).
 Si el DESIGN o un ADR fija otro orden, respétalo.
 
@@ -79,7 +79,7 @@ Cada subagente responde con el bloque estándar:
 `RESULTADO: OK | BLOQUEADO | INCOMPLETO | NO APLICA` · `VOLVER A: dev | devops | architect | —` · hallazgos · ficheros/commit · pendiente de persona.
 
 - **BLOQUEADO:** vuelve a la etapa indicada con los hallazgos y reejecuta solo lo afectado (FRAMEWORK §7). Cuenta iteraciones por etapa; al pasar de 3, detente y resume bloqueos.
-- **INCOMPLETO** (el subagente agotó sus steps): relánzalo una vez, en la misma rama, con tres cosas: lo hecho (commits), lo pendiente que dejó anotado, y "no releas ni rehagas lo ya commiteado". Si vuelve a salir INCOMPLETO, detente y avisa a la persona.
+- **INCOMPLETO** (el subagente agotó sus steps): relánzalo una vez, como invocacion nueva, en la misma rama de git, con tres cosas: lo hecho (commits), lo pendiente que dejó anotado, y "no releas ni rehagas lo ya commiteado". Si vuelve a salir INCOMPLETO, detente y avisa a la persona.
 - **Pendiente de persona** (excepción a un estándar, alcance excedido, decisión de diseño): detente, di exactamente qué falta y que continúe con `/resume <ID>`.
 - Si dev devuelve desviaciones del DESIGN, anótalas en el REPORT; si cambian una decisión aprobada, reabre G1.
 - Antes de G2: commit único, en dos llamadas separadas: `git add docs/design docs/adr docs/reports` y después `git commit -m "docs: update REPORT-<ID>"`.
