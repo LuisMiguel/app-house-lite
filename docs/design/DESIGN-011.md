@@ -8,13 +8,13 @@
 | **Por qué lo decides tú** | El agente no aprueba su propio diseño. Tras tu respuesta construye hasta G2 sin parar. |
 | **Qué cambia** | `shared/api/error` y el contrato OpenAPI; migración Flyway `V3`; dominios, entidades JPA, mappers y adaptadores de `users`, `groups` y `modules`; DTOs de `/api/v1/auth/me`; `docs/api/error-codes.md` y README. La resolución de los conflictos de `backend/pom.xml` y `backend/README.md` ya fue aportada en G1. |
 | **Riesgos que aceptas** | RSK-001 (Media): los códigos existentes `NOT_FOUND` y `ACCESS_DENIED` pasan a `RESOURCE_NOT_FOUND` y `FORBIDDEN`; cambio exigido por el criterio 4 y cubierto con tests y catálogo. RSK-002 (Media): añadir `version` a los modelos de dominio cambia sus constructores; se mantienen constructores sobrecargados sin `version` (valor 0) para no romper usos existentes. RSK-003 (Baja): exponer `version` en `/api/v1/auth/me` añade campos aditivos al JSON. |
-| **Te señalo** | ADR-007 (contrato de errores y bloqueo optimista). Sin cambios de versiones de dependencias ni de imágenes. Los marcadores de conflicto de `pom.xml`/`README.md` ya están resueltos en el árbol de trabajo. |
+| **Te señalo** | ADR-013 (contrato de errores y bloqueo optimista). Sin cambios de versiones de dependencias ni de imágenes. Los marcadores de conflicto de `pom.xml`/`README.md` ya están resueltos en el árbol de trabajo. |
 | **Responde** | `aprobado` · `aprobado con cambios: …` · `rechazado: …` |
 | **Resultado** | La persona que responde · 2026-12-22 · Aprobado con cambios: se corrige `backend/pom.xml` y `backend/README.md` ya no tiene marcadores de conflicto. |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-011.md` · Loop: Feature · Modo: Completo · PR: pendiente (se abrirá tras el primer commit de dev) · ADR: ADR-007 · Fecha: 2026-12-22
+Origen: `docs/backlog/HIST-011.md` · Loop: Feature · Modo: Completo · PR: pendiente (se abrirá tras el primer commit de dev) · ADR: ADR-013 · Fecha: 2026-12-22
 
 DoR: cumple. Hay origen registrado, alcance incluido/excluido, criterios de aceptación verificables y dependencias HIST-001/HIST-009 ya implementadas en `master`. No hay decisión pendiente de la persona.
 
@@ -123,4 +123,4 @@ Orden estándar: dev → devops → verify → review. No hay desviación del or
 
 ## Trazabilidad
 
-Origen `docs/backlog/HIST-011.md` → decisiones en `docs/adr/ADR-007.md` y este DESIGN → implementación y tests en `backend/` + `docs/api/error-codes.md` + README → REPORT-011.
+Origen `docs/backlog/HIST-011.md` → decisiones en `docs/adr/ADR-013.md` y este DESIGN → implementación y tests en `backend/` + `docs/api/error-codes.md` + README → REPORT-011.
