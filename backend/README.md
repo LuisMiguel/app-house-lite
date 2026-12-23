@@ -420,7 +420,7 @@ levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp:
 
 
 Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-011.md`,
-`docs/design/DESIGN-011.md`, `docs/adr/ADR-007.md` y `docs/api/error-codes.md`. Los artefactos de
+`docs/design/DESIGN-011.md`, `docs/adr/ADR-013.md` y `docs/api/error-codes.md`. Los artefactos de
 Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 ## Historial

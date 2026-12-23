@@ -8,13 +8,13 @@
 | **Por qué lo decides tú** | El agente no aprueba su propio diseño. Tras tu respuesta se ejecuta hasta G2 sin más paradas. |
 | **Qué cambia** | `backend/pom.xml` (starters de seguridad OAuth2 de Boot 4), nuevo módulo hexagonal `auth` (dominio, aplicación, API y seguridad), `GlobalExceptionHandler` (401/403 uniformes), `OpenApiConfiguration` (esquema y endpoints de autenticación), `application.yml`, `.env.example`, `backend/README.md` y `docker-compose.yml` (variables de Google, lo ajusta `devops`). Sin migraciones ni cambios en tablas: se reutiliza `app_user`. |
 | **Riesgos que aceptas** | RSK-001 sesiones en memoria no compartidas entre réplicas (Media) · RSK-002 CSRF en logout/cliente futuro (Media) · RSK-003 claims de Google incompletos o cambiantes deniegan el acceso (Media) · RSK-004 fuga de sesión en login denegado si no se invalida (Media) · RSK-005 tests existentes afectados por seguridad/credenciales de prueba (Media) · RSK-006 alta `PENDING` revertida si la transacción hace rollback (Alta, mitigado en diseño) · RSK-007 dependencias transitivas con vulnerabilidad (Media) · RSK-008 `client-id`/`client-secret` obligatorios rompen arranque sin entorno (Media) · RSK-009 grupo nulo en `/me` si un `APPROVED` no tiene grupo (Baja) · RSK-010 redirección de éxito sin frontend (Baja) · RSK-011 Testcontainers/`dind` en pruebas de integración (Baja). |
-| **Te señalo** | **ADR-006** (sesión HTTP en servidor frente a JWT; se adopta sesión). Starters de Boot 4 verificados con Context7: `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` (el antiguo `spring-boot-starter-oauth2-client` está deprecado) y `spring-boot-starter-security-test`; versiones gestionadas por el BOM de Boot 4.2.1, sin versiones nuevas fijadas. OSV: consulta de control `log4j-core` 2.14.1 devuelve avisos; `spring-boot-starter-parent` 4.2.1 sin avisos. `devops` aplica (Feature siempre). Sin desviación del orden estándar: `dev → devops → verify → review → G2`. |
+| **Te señalo** | **ADR-012** (sesión HTTP en servidor frente a JWT; se adopta sesión). Starters de Boot 4 verificados con Context7: `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` (el antiguo `spring-boot-starter-oauth2-client` está deprecado) y `spring-boot-starter-security-test`; versiones gestionadas por el BOM de Boot 4.2.1, sin versiones nuevas fijadas. OSV: consulta de control `log4j-core` 2.14.1 devuelve avisos; `spring-boot-starter-parent` 4.2.1 sin avisos. `devops` aplica (Feature siempre). Sin desviación del orden estándar: `dev → devops → verify → review → G2`. |
 | **Responde** | `aprobado` · `aprobado con cambios: …` · `rechazado: …` |
 | **Resultado** | **Aprobado** · Responsable: la persona que responde a G1 (rol: persona responsable de la aprobación) · 2026-12-21 |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-010.md` · Loop: Feature (`/feature HIST-010`) · Modo: Completo · Rama: `feature/HIST-010-google-oauth-login` · PR: se abrirá tras el primer commit de `dev` · ADR: `docs/adr/ADR-006.md` · Fecha: 2026-12-21
+Origen: `docs/backlog/HIST-010.md` · Loop: Feature (`/feature HIST-010`) · Modo: Completo · Rama: `feature/HIST-010-google-oauth-login` · PR: se abrirá tras el primer commit de `dev` · ADR: `docs/adr/ADR-012.md` · Fecha: 2026-12-21
 
 ## Alcance
 
@@ -34,7 +34,7 @@ Estado actual relevante (solo lectura):
 - No hay endpoints de negocio ni seguridad; `/api/v1/ping`, `/actuator/health/**`, `/error` y el contrato OpenAPI (perfil `local`) funcionan sin filtros.
 - `docker-compose.yml` publica el backend con healthcheck `/actuator/health/readiness`; `.env.example` documenta variables sin secretos.
 
-Orden estándar válido sin desviaciones: `dev → devops (Feature y cambios de dependencias/configuración/despliegue/variables de entorno) → verify → review → G2`. Decisión arquitectónica relevante del mecanismo de sesión en **ADR-006**.
+Orden estándar válido sin desviaciones: `dev → devops (Feature y cambios de dependencias/configuración/despliegue/variables de entorno) → verify → review → G2`. Decisión arquitectónica relevante del mecanismo de sesión en **ADR-012**.
 
 ## Solución (Completo)
 
@@ -67,7 +67,7 @@ Orden estándar válido sin desviaciones: `dev → devops (Feature y cambios de 
    - `GoogleIdentityMapper`: extrae de los claims OIDC `email`, `email_verified` (booleano o texto `"true"`), `given_name`, `family_name`, `sub`; no confía en otros atributos.
    - `OAuth2LoginSuccessHandler`: construye `GoogleIdentity`, invoca `GoogleAuthenticationUseCase`; si aprueba guarda el `SecurityContext` en la sesión (principal con email como nombre) y redirige 302 a `app.auth.success-redirect-uri` (por defecto `/`); si rechaza limpia el `SecurityContext`, invalida cualquier sesión creada y resuelve `AccessDeniedException` mediante el `HandlerExceptionResolver` para que responda el `@RestControllerAdvice` con 403 uniforme. No deja sesión válida tras un rechazo.
    - `OAuth2LoginFailureHandler` (errores del proveedor/estado OAuth2) resuelve `AuthenticationException` por el mismo camino (401 uniforme). Ninguna respuesta de error expone trazas, email ni motivo interno.
-   - Cookie de sesión: `server.servlet.session.cookie.http-only=true`, `same-site=lax`, `secure` por propiedad `APP_SESSION_COOKIE_SECURE` (por defecto `false` solo para HTTP local; documentado para producción). Sesión en memoria del contenedor (ADR-006).
+   - Cookie de sesión: `server.servlet.session.cookie.http-only=true`, `same-site=lax`, `secure` por propiedad `APP_SESSION_COOKIE_SECURE` (por defecto `false` solo para HTTP local; documentado para producción). Sesión en memoria del contenedor (ADR-012).
 
 4. **API y errores (`auth/api` y `shared/api/error`).**
    - `AuthController`:
@@ -113,13 +113,13 @@ Loop Feature ⇒ Modo Completo.
 - Modelo de datos: No (sin tablas, columnas ni migraciones nuevas).
 - Seguridad: Sí (nuevo mecanismo de autenticación, sesión, CSRF, secretos por entorno).
 - Más de un módulo: Sí (`auth`, `users`, `groups`, `shared`).
-- Merece ADR: Sí → `ADR-006` (sesión HTTP en servidor frente a JWT).
+- Merece ADR: Sí → `ADR-012` (sesión HTTP en servidor frente a JWT).
 
 ## Riesgos
 
 | ID | Riesgo | Severidad | Mitigación |
 |---|---|---|---|
-| RSK-001 | Sesiones en memoria no se comparten entre réplicas y se pierden al reiniciar. | Media | Despliegue actual de una instancia (ADR-006); documentado en README; si se escala, sustituir por almacén compartido (Redis) en otra Historia. |
+| RSK-001 | Sesiones en memoria no se comparten entre réplicas y se pierden al reiniciar. | Media | Despliegue actual de una instancia (ADR-012); documentado en README; si se escala, sustituir por almacén compartido (Redis) en otra Historia. |
 | RSK-002 | CSRF en `POST /api/v1/auth/logout` y en el futuro frontend. | Media | `CookieCsrfTokenRepository` (`XSRF-TOKEN`/`X-XSRF-TOKEN`), pruebas con y sin token CSRF, documentado para el cliente. |
 | RSK-003 | Google devuelve claims incompletos o con formato distinto (`given_name`, `family_name`, `email_verified`). | Media | Mapper tolera booleano y texto `"true"`; si faltan nombres o verificación, deniega con 403 uniforme; pruebas de casos límite; motivo solo en el evento interno. |
 | RSK-004 | Un login denegado conserva una sesión válida. | Media | El handler de éxito, ante rechazo, limpia `SecurityContext`, invalida la sesión y responde 403; prueba de que `/me` posterior da 401. |
@@ -146,4 +146,4 @@ Loop Feature ⇒ Modo Completo.
 
 Etapas: `dev` ✔ · `devops`: Sí (Feature, dependencias/configuración/despliegue/variables de entorno) · `verify` ✔ · `review` ✔.
 
-Qué debe medir `devops` (daemon `dind`): build reproducible de la imagen backend y tamaño resultante; versiones/digests de las imágenes usadas sin cambios (backend, Maven/JRE del Dockerfile y `postgres:17.6-alpine@sha256:…`); arranque `healthy` con `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` ficticios, `APP_DB_*` y `APP_AUTH_ALLOWED_EMAIL_DOMAINS`; respuestas observadas: `GET /api/v1/ping` 200, `GET /actuator/health/readiness` 200, `GET /api/v1/auth/me` sin sesión 401 con `ErrorResponse` uniforme, `GET /oauth2/authorization/google` 302 hacia Google sin llamada salida, `POST /api/v1/auth/logout` con/sin CSRF; cookie de sesión con `HttpOnly` y `SameSite=Lax` (sin `Secure` en HTTP local); ejecución como usuario no root (10001), `read_only`, `cap_drop`; ausencia de secretos en imagen/historial/compose/`.env.example`; recuperación tras reinicio del backend (vuelve a `healthy`; las sesiones en memoria se pierden, coherente con ADR-006).
+Qué debe medir `devops` (daemon `dind`): build reproducible de la imagen backend y tamaño resultante; versiones/digests de las imágenes usadas sin cambios (backend, Maven/JRE del Dockerfile y `postgres:17.6-alpine@sha256:…`); arranque `healthy` con `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` ficticios, `APP_DB_*` y `APP_AUTH_ALLOWED_EMAIL_DOMAINS`; respuestas observadas: `GET /api/v1/ping` 200, `GET /actuator/health/readiness` 200, `GET /api/v1/auth/me` sin sesión 401 con `ErrorResponse` uniforme, `GET /oauth2/authorization/google` 302 hacia Google sin llamada salida, `POST /api/v1/auth/logout` con/sin CSRF; cookie de sesión con `HttpOnly` y `SameSite=Lax` (sin `Secure` en HTTP local); ejecución como usuario no root (10001), `read_only`, `cap_drop`; ausencia de secretos en imagen/historial/compose/`.env.example`; recuperación tras reinicio del backend (vuelve a `healthy`; las sesiones en memoria se pierden, coherente con ADR-012).
