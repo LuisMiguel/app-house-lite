@@ -31,12 +31,22 @@ src/main/java/com/apphouse/
 │   └── infrastructure/config/PingConfiguration.java  wiring de beans
 ├── groups/
 │   ├── domain/
-│   │   ├── model/                          Group, GroupNotFoundException,
-│   │   │                                   InvalidGroupHierarchyException
+│   │   ├── model/                          Group, comandos CreateGroupCommand,
+│   │   │                                   UpdateGroupCommand, MoveGroupCommand,
+│   │   │                                   GroupUserSummary, GroupUserPage y excepciones
+│   │   │                                   de dominio (nombre duplicado, ciclo, raíz
+│   │   │                                   protegida, hijos, usuarios, alcance y acceso)
 │   │   └── port/
-│   │       ├── in/GroupHierarchyUseCase.java
+│   │       ├── in/                         GroupHierarchyUseCase, GroupManagementUseCase
 │   │       └── out/GroupRepository.java    puerto de persistencia
-│   ├── application/service/GroupHierarchyService.java  moveGroup / findSubtree
+│   ├── application/service/                GroupHierarchyService (moveGroup / findSubtree),
+│   │                                       GroupManagementService y GroupAccessResolver
+│   │                                       (autorización provisional ADR-015)
+│   ├── api/
+│   │   ├── GroupController.java            CRUD, árbol, mover y usuarios de /api/v1/groups
+│   │   ├── dto/                            CreateGroupRequest, UpdateGroupRequest,
+│   │   │                                   MoveGroupRequest y respuestas de grupo/usuario
+│   │   └── mapper/GroupResponseMapper.java lista, árbol anidado y página de usuarios
 │   └── infrastructure/
 │       ├── config/GroupConfiguration.java
 │       └── persistence/                    entidad JPA, mapper, adaptador y Spring Data
@@ -305,6 +315,12 @@ en ese documento.
 | Verbo HTTP no permitido | `405` | `METHOD_NOT_ALLOWED` |
 | Conflicto de versión (bloqueo optimista) | `409` | `OPTIMISTIC_LOCK_CONFLICT` |
 | Intento de desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`) | `409` | `SYSTEM_MODULE_PROTECTED` |
+| Nombre de grupo duplicado entre hermanos | `409` | `GROUP_NAME_DUPLICATED` |
+| Movimiento de grupo que crearía un ciclo | `409` | `GROUP_CYCLE` |
+| Destino de movimiento fuera del subárbol visible | `409` | `GROUP_MOVE_OUT_OF_SCOPE` |
+| Eliminar un grupo con grupos hijos | `409` | `GROUP_HAS_CHILDREN` |
+| Eliminar un grupo con usuarios asignados | `409` | `GROUP_HAS_USERS` |
+| Mover o eliminar el grupo raíz | `409` | `GROUP_ROOT_PROTECTED` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -374,9 +390,9 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `DeclaredModuleTest`, `ModuleTest`, `ModuleCatalogServiceTest`, `UserVisibleModulesServiceTest`, `ModuleResponseMapperTest`, `MeModuleResponseMapperTest`, `ModuleCatalogVerifierTest`, `ModuleConfigurationTest`, `UserConfigurationTest` | Unitarias (JUnit 5 + Mockito) de dominio, servicios, mappers, configuración y verificador de arranque |
 | `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401, 403 y 409, incluido `ApiException`) | MockMvc standalone (manejo de errores) |
 | `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` (incluye `SYSTEM_MODULE_PROTECTED`) |
-| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
-| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `modules.application`, `modules.api` y `users.api`) |
+| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api` y `users.api`) |
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
 (`PostgresTestSupport`), con la imagen fijada por etiqueta y digest
@@ -419,6 +435,14 @@ en `/api/v1/modules` y las cuatro operaciones en `/v3/api-docs`. `ModuleCatalogV
 `ModuleCatalogStartupFailureTest` cubren la verificación al arrancar. Los datos de prueba se
 limpian tras cada test y no se modifican los cuatro módulos semilla.
 
+HIST-013 añade pruebas unitarias de dominio (`withDetails`, `changeParent` con versión y
+`GroupCycleException`), servicio/con autorización provisional (árbol de tres niveles, alta,
+lectura, modificación, borrado, movimiento, ciclos, alcance, roles `ADMIN`/`READER`/`NO_ACCESS`,
+usuario no aprobado, sin grupo y paginación), adaptadores JPA (`saveAndFlush`, traducción de
+unicidad y paginación ordenada por id), mapper de respuestas y configuración. `GroupsApiIntegrationTest`
+cubre los ocho endpoints `/api/v1/groups` con MockMvc, sesión y CSRF: 201/200/204, validaciones
+400, 401/403/404/409, ocultación 404 de grupos ajenos, árbol anidado, paginación, conflicto de
+versión, limpieza de datos de prueba y contrato OpenAPI.
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -437,6 +461,14 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `404 RESOURCE_NOT_FOUND` si no existe; `401`/`403`/`404` |
 | `PUT /api/v1/modules/{code}` | `200` con el módulo actualizado y la nueva `version`; cuerpo con `name`, `description`, `active` y `version`; `code` inmutable; requiere rol `ADMIN` sobre `modules`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 SYSTEM_MODULE_PROTECTED`/`409 OPTIMISTIC_LOCK_CONFLICT`. No hay `POST` ni `DELETE` (`405 METHOD_NOT_ALLOWED`) |
 | `GET /api/v1/me/modules` | `200` con los módulos activos del usuario autenticado `APPROVED` con rol `READER`/`ADMIN`, incluido su `role` y ordenados por `code`; los inactivos quedan ocultos; `401`/`403` uniformes |
+| `POST /api/v1/groups` | `201` con el grupo creado (`id`, `name`, `description`, `parentId`, `createdAt`, `version`); cuerpo con `name` (obligatorio, máximo 120), `description` (máximo 500) y `parentId`; requiere rol `ADMIN` sobre `groups`, sesión y CSRF; `400`/`401`/`403`/`404` (padre inexistente o fuera del subárbol)/`409 GROUP_NAME_DUPLICATED` |
+| `GET /api/v1/groups` | `200` con la lista plana del subárbol visible ordenada por `id`; requiere rol `READER` o `ADMIN` sobre `groups`; `401`/`403`/`404` (sin rol, `NO_ACCESS` o sin grupo) |
+| `GET /api/v1/groups/tree` | `200` con el subárbol visible como árbol anidado (`children`); mismo alcance y rol que el listado; `401`/`403`/`404` |
+| `GET /api/v1/groups/{id}` | `200` con el grupo visible; `404 RESOURCE_NOT_FOUND` si no existe o queda fuera del subárbol; mismo rol que el listado; `401`/`403`/`404` |
+| `PUT /api/v1/groups/{id}` | `200` con el grupo modificado y nueva `version`; cuerpo con `name`, `description` y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 GROUP_NAME_DUPLICATED`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `DELETE /api/v1/groups/{id}` | `204` sin cuerpo; elimina un grupo vacío del subárbol visible; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_HAS_CHILDREN`/`409 GROUP_HAS_USERS` |
+| `PUT /api/v1/groups/{id}/parent` | `200` con el grupo movido y nueva `version`; cuerpo con `parentId` y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404` (grupo o destino inexistente)/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_CYCLE`/`409 GROUP_MOVE_OUT_OF_SCOPE`/`409 GROUP_NAME_DUPLICATED`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `GET /api/v1/groups/{id}/users` | `200` con la página de usuarios (`content`, `page`, `size`, `totalElements`, `totalPages`), orden ascendente por `id` y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); requiere rol `READER` o `ADMIN`; `400`/`401`/`403`/`404` |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a la URI de éxito, `401`/`403` uniformes; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
@@ -449,6 +481,9 @@ documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oau
 `/api/v1/auth/logout`. HIST-012 añade al contrato las operaciones `GET /api/v1/modules`,
 `GET /api/v1/modules/{code}`, `PUT /api/v1/modules/{code}` y `GET /api/v1/me/modules` con
 `@SecurityRequirement(name = "sessionCookie")` y respuestas `ErrorResponse` (200/400/401/403/404/409).
+HIST-013 añade al contrato las ocho operaciones de `/api/v1/groups` con
+`@SecurityRequirement(name = "sessionCookie")` y respuestas de error uniformes; `PUT /{id}/parent`
+exige `version` igual que el resto de modificaciones.
 Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para consultarlo, arranca en
 perfil `local`:
 
@@ -506,6 +541,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-24 | Development Backend (HIST-013): API REST de gestión de grupos bajo `/api/v1/groups` (`POST`, `GET`, `GET /tree`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`, `PUT /{id}/parent` y `GET /{id}/users` paginado); dominio ampliado (`withDetails`, `changeParent` con versión, comandos, resumen/página de usuarios y excepciones); `GroupManagementUseCase`/`GroupManagementService` y `GroupAccessResolver` (autorización provisional por rol `READER`/`ADMIN` y subárbol visible, 404 para grupos ajenos o sin rol, 403 para escritura de `READER` o usuario no aprobado); puertos/adaptadores JPA con unicidad de nombre entre hermanos, borrado con verificación y paginación de usuarios; errores nuevos (`GROUP_NAME_DUPLICATED`, `GROUP_CYCLE`, `GROUP_MOVE_OUT_OF_SCOPE`, `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS`, `GROUP_ROOT_PROTECTED`); DTOs/mappers/OpenAPI; `docs/api/error-codes.md`; pruebas unitarias, de integración, OpenAPI y ArchUnit; README actualizado |
 | 2026-12-23 | Development Backend (HIST-012): catálogo de módulos `GET/PUT /api/v1/modules`, `GET /api/v1/modules/{code}` y `GET /api/v1/me/modules`; `DeclaredModule` como fuente única en código (`users`, `groups`, `modules`, `access-logs`), `ModuleCatalogUseCase`/`ModuleCatalogService` y `UserModulesUseCase`/`UserVisibleModulesService`; `ModuleController`, `UserModulesController`, DTOs/mappers y OpenAPI; comprobación provisional de rol sobre `modules` (`READER`/`ADMIN` lectura, `ADMIN` edición); `code` inmutable, bloqueo optimista con `version`, `409 SYSTEM_MODULE_PROTECTED` y `ApiException` en `shared/api/error`; `ModuleCatalogVerifier` de arranque; inactivos visibles en `/api/v1/modules` y ocultos en `/api/v1/me/modules`; sin `POST`/`DELETE` (`405`); `docs/api/error-codes.md`, `docs/design/DESIGN-012.md` y `docs/adr/ADR-014.md`; pruebas unitarias, de integración, arranque y OpenAPI; README actualizado |
 | 2026-12-22 | Development Backend (HIST-011): códigos de error estables con `status`, `code`, `message`, `details` y `fieldErrors` en `GlobalExceptionHandler` y `ApiErrorController` (`ErrorCode`, `FieldErrorCode`, `FieldErrorDetail`); catálogo `docs/api/error-codes.md` verificado por test; migración `V3__add_optimistic_lock_version.sql` con `version INTEGER NOT NULL DEFAULT 0` en `app_user`, `app_group` y `app_module`; `@Version` en JPA, `version` simple en dominio, mapeo en mappers y `saveAndFlush` en adaptadores; conflicto de versión a `409 OPTIMISTIC_LOCK_CONFLICT`; `version` en `/api/v1/auth/me`; OpenAPI con esquema de error y `version`; pruebas unitarias, de integración y de contrato; README actualizado |
 | 2026-12-22 | Fix (HIST-010, DEP-001): `POST /api/v1/auth/logout` acepta el token CSRF plano en la cabecera `X-XSRF-TOKEN` (`CsrfTokenRequestAttributeHandler` con atributo de petición desactivado sobre `CookieCsrfTokenRepository`), de modo que cookie `XSRF-TOKEN` + cabecera con su valor devuelven `204` con sesión y `401 UNAUTHENTICATED` sin ella, en lugar de `403`; sin CSRF o con CSRF inválido sigue respondiendo `403 ACCESS_DENIED`; pruebas de integración con cookie y cabecera reales; README actualizado |
