@@ -76,6 +76,12 @@ class HexagonalArchitectureTest {
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage("java..", "..domain..", "..users.application..");
 
+    private static final ArchRule MODULES_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..modules.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..domain..", "..modules.application..");
+
     private static final ArchRule AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
             classes()
                     .that().resideInAPackage("..auth.application..")
@@ -142,6 +148,19 @@ class HexagonalArchitectureTest {
                     .should().dependOnClassesThat()
                     .resideInAPackage("..auth.infrastructure..");
 
+    private static final ArchRule BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAnyPackage("..modules.api..", "..users.api..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..domain..",
+                            "..application..",
+                            "..api..",
+                            "io.swagger..",
+                            "jakarta..",
+                            "org.springframework..");
+
     private static final ArchRule SHARED_ERROR_IS_TRANSVERSAL =
             noClasses()
                     .that().resideInAPackage("..shared.api.error..")
@@ -168,6 +187,7 @@ class HexagonalArchitectureTest {
         PING_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         GROUPS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         USERS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
+        MODULES_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
     }
 
@@ -183,6 +203,7 @@ class HexagonalArchitectureTest {
         PING_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         BUSINESS_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 
     @Test

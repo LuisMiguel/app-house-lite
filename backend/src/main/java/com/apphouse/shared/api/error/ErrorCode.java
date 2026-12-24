@@ -13,6 +13,7 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND(404, "Recurso no encontrado"),
     METHOD_NOT_ALLOWED(405, "Metodo no permitido"),
     OPTIMISTIC_LOCK_CONFLICT(409, "El recurso fue modificado por otra operación; recarga y vuelve a intentarlo"),
+    SYSTEM_MODULE_PROTECTED(409, "Los módulos del sistema no se pueden desactivar"),
     UNSUPPORTED_MEDIA_TYPE(415, "Tipo de contenido no soportado"),
     INTERNAL_ERROR(500, "Error interno");
 

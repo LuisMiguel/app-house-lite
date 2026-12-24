@@ -27,4 +27,13 @@ public record Module(
     public Module(Long id, String code, String name, String description, boolean active) {
         this(id, code, name, description, active, 0);
     }
+
+    /**
+     * Devuelve un módulo con los campos mutables actualizados y la versión esperada recibida,
+     * conservando {@code id} y {@code code}. Valida el nombre mediante el constructor canónico.
+     */
+    public Module withDetails(
+            String newName, String newDescription, boolean newActive, int newVersion) {
+        return new Module(id, code, newName, newDescription, newActive, newVersion);
+    }
 }

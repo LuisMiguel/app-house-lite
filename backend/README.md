@@ -4,12 +4,14 @@
 
 
 Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acceso), HIST-010
-(login con Google OAuth2/OIDC y sesión HTTP) y HIST-011 (códigos de error estables y bloqueo
-optimista). Expone `GET /api/v1/ping`, centraliza el manejo de errores con códigos estables,
-publica su contrato OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos
-jerárquicos, módulos y roles por módulo, gestiona el administrador inicial y autentica con Google
-restringiendo el acceso a usuarios aprobados. Proyecto Maven con Java 21 y Spring Boot 4.2.x,
-organizado en arquitectura hexagonal por dominios.
+(login con Google OAuth2/OIDC y sesión HTTP), HIST-011 (códigos de error estables y bloqueo
+optimista) y HIST-012 (catálogo de módulos y módulos visibles del usuario). Expone
+`GET /api/v1/ping`, centraliza el manejo de errores con códigos estables, publica su contrato
+OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y
+roles por módulo, gestiona el administrador inicial, autentica con Google restringiendo el acceso
+a usuarios aprobados y permite consultar y editar el catálogo de módulos (con protección de los
+módulos del sistema y verificación de los módulos declarados en código al arrancar). Proyecto
+Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
 
 
 ## Arquitectura
@@ -40,9 +42,22 @@ src/main/java/com/apphouse/
 │       └── persistence/                    entidad JPA, mapper, adaptador y Spring Data
 │                                           (consulta recursiva WITH RECURSIVE)
 ├── modules/
-│   ├── domain/model/Module.java
-│   ├── domain/port/out/ModuleRepository.java
-│   └── infrastructure/                     configuración y adaptador JPA
+│   ├── domain/
+│   │   ├── model/                          Module, DeclaredModule, ModuleUpdateCommand,
+│   │   │                                   ModuleNotFoundException, ModuleAccessDeniedException,
+│   │   │                                   SystemModuleProtectedException
+│   │   └── port/
+│   │       ├── in/ModuleCatalogUseCase.java   catálogo (listar, consultar, modificar)
+│   │       └── out/ModuleRepository.java      puerto de persistencia
+│   ├── application/service/ModuleCatalogService.java  roles provisionales, sistema y versión
+│   ├── api/
+│   │   ├── ModuleController.java           GET/PUT /api/v1/modules y GET /api/v1/modules/{code}
+│   │   ├── dto/                            ModuleResponse, UpdateModuleRequest
+│   │   └── mapper/ModuleResponseMapper.java
+│   └── infrastructure/
+│       ├── bootstrap/ModuleCatalogVerifier.java  verificación de módulos al arrancar
+│       ├── config/ModuleConfiguration.java
+│       └── persistence/                    configuración y adaptador JPA
 ├── auth/
 │   ├── domain/
 │   │   ├── model/                          GoogleIdentity, AccessEvent, AccessEventOutcome,
@@ -65,11 +80,16 @@ src/main/java/com/apphouse/
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User, UserStatus, ModuleRole, UserModuleRole,
-│   │   │                                   InitialAdminException, InvalidEmailException
+│   │   │                                   UserVisibleModule, InitialAdminException,
+│   │   │                                   InvalidEmailException
 │   │   └── port/
-│   │       ├── in/InitialAdminUseCase.java
+│   │       ├── in/                         InitialAdminUseCase, UserModulesUseCase
 │   │       └── out/                        UserRepository, UserModuleRoleRepository
-│   ├── application/service/InitialAdminService.java
+│   ├── application/service/                InitialAdminService, UserVisibleModulesService
+│   ├── api/
+│   │   ├── UserModulesController.java      GET /api/v1/me/modules
+│   │   ├── dto/MeModuleResponse.java
+│   │   └── mapper/MeModuleResponseMapper.java
 │   └── infrastructure/
 │       ├── bootstrap/                      InitialAdminRunner y su configuración
 │       ├── config/UserConfiguration.java
@@ -77,6 +97,7 @@ src/main/java/com/apphouse/
 └── shared/api/
     ├── docs/OpenApiConfiguration.java      metadatos, esquema de sesión y endpoints OAuth2
     └── error/
+        ├── ApiException.java               error de API que porta un ErrorCode
         ├── ErrorResponse.java
         ├── ErrorDetail.java
         ├── ErrorCode.java                  códigos estables con estado HTTP y mensaje
@@ -161,6 +182,39 @@ Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `mo
 La consulta del subárbol de grupos es una CTE recursiva PostgreSQL (`WITH RECURSIVE`) que devuelve
 el propio grupo y todos sus descendientes; la comprobación de ciclos se hace en el dominio
 (`Group.changeParent`) y la orquesta `GroupHierarchyService` (caso de uso `GroupHierarchyUseCase`).
+
+## Catálogo de módulos y módulos visibles
+
+Los módulos se dan de alta **exclusivamente por migraciones Flyway** (los cuatro del sistema en
+`V2`); la API no crea ni borra módulos (`POST` y `DELETE` responden `405 METHOD_NOT_ALLOWED`). El
+`code` es inmutable y solo se editan `name` (`@NotBlank`, máximo 120), `description` (máximo 500,
+opcional) y `active` mediante `PUT` con la `version` leída previamente.
+
+- **Declaración en código**: `DeclaredModule` (`modules.domain.model`) es la única fuente de los
+  módulos conocidos y de su carácter de sistema: `users`, `groups`, `modules` y `access-logs`.
+  `InitialAdminService` y la comprobación de rol usan el enum en lugar de literales.
+- **Verificación al arranque**: `ModuleCatalogVerifier` (`ApplicationRunner` con orden preferente
+  sobre `InitialAdminRunner`) comprueba que todos los valores de `DeclaredModule` existen en
+  `app_module`; si falta alguno el arranque falla con un mensaje que enumera los códigos ausentes
+  (`Missing modules declared in code: [...]`). No modifica datos y es idempotente. Todo módulo
+  futuro referenciado en código debe añadirse a `DeclaredModule` y a una migración.
+- **Roles (comprobación provisional, ADR-014, RSK-003 de DESIGN-012)**:
+  `GET /api/v1/modules` y `GET /api/v1/modules/{code}` requieren usuario `APPROVED` y rol `READER`
+  o `ADMIN` sobre el módulo `modules`; `PUT /api/v1/modules/{code}` exige `ADMIN`. La ausencia de
+  fila o `NO_ACCESS` equivale a acceso denegado (`403 FORBIDDEN` uniforme). La comprobación queda
+  aislada en `ModuleCatalogService` para que HIST-015 la sustituya sin tocar API ni persistencia.
+- **Módulos del sistema**: intentar desactivar (`active: false`) cualquiera de `users`, `groups`,
+  `modules` o `access-logs` responde `409 SYSTEM_MODULE_PROTECTED`. Los módulos de negocio pueden
+  desactivarse y reactivarse.
+- **Visibilidad de inactivos**: `GET /api/v1/modules` y `GET /api/v1/modules/{code}` muestran todos
+  los módulos, incluidos los inactivos, a quien tiene rol en `modules` (para poder reactivarlos);
+  `GET /api/v1/me/modules` devuelve solo los módulos activos con rol `READER`/`ADMIN` del usuario
+  autenticado `APPROVED`, junto con su `role`, ocultando los inactivos aunque tenga rol
+  `READER`/`ADMIN` (ADR-014, RSK-001 de DESIGN-012). Ambos listados se ordenan por `code`.
+- **Bloqueo optimista**: `PUT` exige `version` en el cuerpo (si falta, `400 VALIDATION_ERROR` con
+  `fieldErrors[].code = REQUIRED`), guarda con la versión recibida y devuelve la nueva versión;
+  si está obsoleta responde `409 OPTIMISTIC_LOCK_CONFLICT`. El `PUT` requiere sesión y CSRF
+  (`XSRF-TOKEN` + `X-XSRF-TOKEN`), como el resto de operaciones de escritura.
 
 ## Administrador inicial
 
@@ -250,6 +304,7 @@ en ese documento.
 | Recurso o ruta inexistente | `404` | `RESOURCE_NOT_FOUND` |
 | Verbo HTTP no permitido | `405` | `METHOD_NOT_ALLOWED` |
 | Conflicto de versión (bloqueo optimista) | `409` | `OPTIMISTIC_LOCK_CONFLICT` |
+| Intento de desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`) | `409` | `SYSTEM_MODULE_PROTECTED` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -316,10 +371,12 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 |---|---|
 | Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`, `auth`) | Unitarias (JUnit 5 + Mockito) |
 | `PingControllerTest` | `@WebMvcTest` |
-| `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401, 403 y 409) | MockMvc standalone (manejo de errores) |
-| `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` |
-| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
-| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`) |
+| `DeclaredModuleTest`, `ModuleTest`, `ModuleCatalogServiceTest`, `UserVisibleModulesServiceTest`, `ModuleResponseMapperTest`, `MeModuleResponseMapperTest`, `ModuleCatalogVerifierTest`, `ModuleConfigurationTest`, `UserConfigurationTest` | Unitarias (JUnit 5 + Mockito) de dominio, servicios, mappers, configuración y verificador de arranque |
+| `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401, 403 y 409, incluido `ApiException`) | MockMvc standalone (manejo de errores) |
+| `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` (incluye `SYSTEM_MODULE_PROTECTED`) |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
+| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `modules.application`, `modules.api` y `users.api`) |
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
 (`PostgresTestSupport`), con la imagen fijada por etiqueta y digest
@@ -348,6 +405,20 @@ HIST-011 añade pruebas de todos los errores (400/401/403/404/405/409/415/500) c
 grupos y módulos, catálogo sincronizado con el código y contrato OpenAPI con el esquema de error
 (`ErrorResponse`, `FieldErrorDetail`) y el campo `version` en usuario y grupo.
 
+HIST-012 añade pruebas unitarias de `DeclaredModule`, `Module` (actualización conserva `id` y
+`code` y valida el nombre), `ModuleCatalogService` (roles `READER`/`ADMIN`, `NO_ACCESS`, ausencia
+de rol, usuario inexistente o no `APPROVED`, `PUT` solo con `ADMIN`, 404, bloqueo de desactivación
+de módulos de sistema, desactivación/reactivación de negocio, versión enviada y código intacto) y
+`UserVisibleModulesService` (solo activos con `READER`/`ADMIN`, excluye `NO_ACCESS`, ausencia e
+inactivos con rol, usuario no aprobado o inexistente). `ModulesApiIntegrationTest` y
+`MeModulesApiIntegrationTest` (MockMvc con sesión y CSRF) cubren `GET/PUT /api/v1/modules`,
+`GET /api/v1/modules/{code}`, `POST`/`DELETE` `405`, `code` inmutable, conflicto optimista
+`409 OPTIMISTIC_LOCK_CONFLICT` con dos modificaciones sobre la misma versión, sistema
+`409 SYSTEM_MODULE_PROTECTED`, módulo de negocio inactivo oculto en `/api/v1/me/modules` y visible
+en `/api/v1/modules` y las cuatro operaciones en `/v3/api-docs`. `ModuleCatalogVerifierTest` y
+`ModuleCatalogStartupFailureTest` cubren la verificación al arrancar. Los datos de prueba se
+limpian tras cada test y no se modifican los cuatro módulos semilla.
+
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -362,6 +433,10 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/ping` | `200` con `{"status":"ok"}`; público |
 | `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`), ambos con `version`; `401`/`403` uniformes |
 | `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF; `401`/`403` uniformes |
+| `GET /api/v1/modules` | `200` con la lista de módulos (incluidos inactivos), ordenada por `code`; requiere rol `READER` o `ADMIN` sobre `modules`; `401`/`403` uniformes |
+| `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `404 RESOURCE_NOT_FOUND` si no existe; `401`/`403`/`404` |
+| `PUT /api/v1/modules/{code}` | `200` con el módulo actualizado y la nueva `version`; cuerpo con `name`, `description`, `active` y `version`; `code` inmutable; requiere rol `ADMIN` sobre `modules`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 SYSTEM_MODULE_PROTECTED`/`409 OPTIMISTIC_LOCK_CONFLICT`. No hay `POST` ni `DELETE` (`405 METHOD_NOT_ALLOWED`) |
+| `GET /api/v1/me/modules` | `200` con los módulos activos del usuario autenticado `APPROVED` con rol `READER`/`ADMIN`, incluido su `role` y ordenados por `code`; los inactivos quedan ocultos; `401`/`403` uniformes |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a la URI de éxito, `401`/`403` uniformes; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
@@ -371,8 +446,11 @@ una cobertura `>= 80 %` (gate 3 del framework).
 HIST-010 actualiza el contrato OpenAPI: esquema de seguridad `sessionCookie` (cookie `JSESSIONID`),
 documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oauth2/code/google`
 (302/401/403), y respuestas 200/401/403 de `/api/v1/auth/me` y 204/401/403 de
-`/api/v1/auth/logout`. Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para
-consultarlo, arranca en perfil `local`:
+`/api/v1/auth/logout`. HIST-012 añade al contrato las operaciones `GET /api/v1/modules`,
+`GET /api/v1/modules/{code}`, `PUT /api/v1/modules/{code}` y `GET /api/v1/me/modules` con
+`@SecurityRequirement(name = "sessionCookie")` y respuestas `ErrorResponse` (200/400/401/403/404/409).
+Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para consultarlo, arranca en
+perfil `local`:
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
@@ -419,14 +497,16 @@ levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp:
 ## Contactos
 
 
-Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-011.md`,
-`docs/design/DESIGN-011.md`, `docs/adr/ADR-013.md` y `docs/api/error-codes.md`. Los artefactos de
-Loops anteriores que no están en este repositorio no se enlazan desde aquí.
+Equipo de desarrollo de app-house. Trazabilidad del cambio en `docs/backlog/HIST-012.md`,
+`docs/design/DESIGN-012.md`, `docs/adr/ADR-014.md` y `docs/api/error-codes.md` (HIST-011 en
+`docs/backlog/HIST-011.md`, `docs/design/DESIGN-011.md` y `docs/adr/ADR-013.md`). Los artefactos
+de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 ## Historial
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-23 | Development Backend (HIST-012): catálogo de módulos `GET/PUT /api/v1/modules`, `GET /api/v1/modules/{code}` y `GET /api/v1/me/modules`; `DeclaredModule` como fuente única en código (`users`, `groups`, `modules`, `access-logs`), `ModuleCatalogUseCase`/`ModuleCatalogService` y `UserModulesUseCase`/`UserVisibleModulesService`; `ModuleController`, `UserModulesController`, DTOs/mappers y OpenAPI; comprobación provisional de rol sobre `modules` (`READER`/`ADMIN` lectura, `ADMIN` edición); `code` inmutable, bloqueo optimista con `version`, `409 SYSTEM_MODULE_PROTECTED` y `ApiException` en `shared/api/error`; `ModuleCatalogVerifier` de arranque; inactivos visibles en `/api/v1/modules` y ocultos en `/api/v1/me/modules`; sin `POST`/`DELETE` (`405`); `docs/api/error-codes.md`, `docs/design/DESIGN-012.md` y `docs/adr/ADR-014.md`; pruebas unitarias, de integración, arranque y OpenAPI; README actualizado |
 | 2026-12-22 | Development Backend (HIST-011): códigos de error estables con `status`, `code`, `message`, `details` y `fieldErrors` en `GlobalExceptionHandler` y `ApiErrorController` (`ErrorCode`, `FieldErrorCode`, `FieldErrorDetail`); catálogo `docs/api/error-codes.md` verificado por test; migración `V3__add_optimistic_lock_version.sql` con `version INTEGER NOT NULL DEFAULT 0` en `app_user`, `app_group` y `app_module`; `@Version` en JPA, `version` simple en dominio, mapeo en mappers y `saveAndFlush` en adaptadores; conflicto de versión a `409 OPTIMISTIC_LOCK_CONFLICT`; `version` en `/api/v1/auth/me`; OpenAPI con esquema de error y `version`; pruebas unitarias, de integración y de contrato; README actualizado |
 | 2026-12-22 | Fix (HIST-010, DEP-001): `POST /api/v1/auth/logout` acepta el token CSRF plano en la cabecera `X-XSRF-TOKEN` (`CsrfTokenRequestAttributeHandler` con atributo de petición desactivado sobre `CookieCsrfTokenRepository`), de modo que cookie `XSRF-TOKEN` + cabecera con su valor devuelven `204` con sesión y `401 UNAUTHENTICATED` sin ella, en lugar de `403`; sin CSRF o con CSRF inválido sigue respondiendo `403 ACCESS_DENIED`; pruebas de integración con cookie y cabecera reales; README actualizado |
 | 2026-12-21 | Development Backend (HIST-010): login con Google OAuth2/OIDC y sesión HTTP en servidor (ADR-006) con `spring-boot-starter-security`, `spring-boot-starter-security-oauth2-client` y `spring-boot-starter-security-test`; módulo hexagonal `auth` (alta automática `PENDING`, validación de email verificado/dominio/perfil, solo `APPROVED` accede, eventos por puerto con adaptador no-op); `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` con CSRF; errores 401 `UNAUTHENTICATED` y 403 `ACCESS_DENIED` uniformes; esquema OpenAPI `sessionCookie` y endpoints OAuth2 documentados; variables `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`; pruebas unitarias, MockMvc, integración, OpenAPI, ArchUnit sin llamadas a Google; README y `.env.example` actualizados |

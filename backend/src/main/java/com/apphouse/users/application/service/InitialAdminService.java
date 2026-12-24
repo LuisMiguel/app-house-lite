@@ -2,6 +2,7 @@ package com.apphouse.users.application.service;
 
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.modules.domain.model.DeclaredModule;
 import com.apphouse.modules.domain.model.Module;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.domain.model.InitialAdminException;
@@ -27,7 +28,7 @@ import java.util.List;
  */
 public class InitialAdminService implements InitialAdminUseCase {
 
-    static final String USERS_MODULE_CODE = "users";
+    static final String USERS_MODULE_CODE = DeclaredModule.USERS.code();
     static final String ADMIN_FIRST_NAME = "Administrador";
     static final String ADMIN_LAST_NAME = "Inicial";
 
