@@ -1,6 +1,7 @@
 package com.apphouse.users.infrastructure.persistence;
 
 import com.apphouse.users.domain.model.User;
+import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.util.List;
 import java.util.Locale;
@@ -50,6 +51,35 @@ public class UserPersistenceAdapter implements UserRepository {
     @Override
     public long countByGroupId(Long groupId) {
         return repository.countByGroupId(groupId);
+    }
+
+    @Override
+    public List<User> findVisible(UserQuery query, int page, int size) {
+        return repository.findVisible(
+                        query.status(),
+                        query.groupId(),
+                        query.visibleGroupIds(),
+                        query.includeWithoutGroup(),
+                        PageRequest.of(page, size))
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countVisible(UserQuery query) {
+        return repository.countVisible(
+                query.status(),
+                query.groupId(),
+                query.visibleGroupIds(),
+                query.includeWithoutGroup());
+    }
+
+    @Override
+    public List<User> findApprovedAdminsForModuleInGroup(String moduleCode, Long groupId) {
+        return repository.findApprovedAdminsForModuleInGroup(moduleCode, groupId).stream()
+                .map(mapper::toDomain)
+                .toList();
     }
 
     @Override

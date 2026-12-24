@@ -7,6 +7,7 @@ import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.auth.infrastructure.events.NoOpAccessEventPublisher;
 import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,10 +37,14 @@ public class AuthConfiguration {
     public GoogleAuthenticationUseCase googleAuthenticationUseCase(
             UserRepository userRepository,
             AccessEventPublisher accessEventPublisher,
+            GroupRepository groupRepository,
+            UserNotificationPort userNotificationPort,
             AuthSettings authSettings) {
         return new GoogleAuthenticationService(
                 userRepository,
                 accessEventPublisher,
+                groupRepository,
+                userNotificationPort,
                 authSettings.allowedEmailDomains(),
                 Clock.systemUTC());
     }

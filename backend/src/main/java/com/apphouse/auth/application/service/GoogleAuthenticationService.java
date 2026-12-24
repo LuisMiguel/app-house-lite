@@ -7,9 +7,13 @@ import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
+import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.modules.domain.model.DeclaredModule;
 import com.apphouse.users.domain.model.InvalidEmailException;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
+import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,17 +36,25 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
 
     private final UserRepository userRepository;
     private final AccessEventPublisher accessEventPublisher;
+    private final GroupRepository groupRepository;
+    private final UserNotificationPort userNotificationPort;
     private final Set<String> allowedEmailDomains;
     private final Clock clock;
 
     public GoogleAuthenticationService(
             UserRepository userRepository,
             AccessEventPublisher accessEventPublisher,
+            GroupRepository groupRepository,
+            UserNotificationPort userNotificationPort,
             List<String> allowedEmailDomains,
             Clock clock) {
         this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
         this.accessEventPublisher = Objects.requireNonNull(
                 accessEventPublisher, "accessEventPublisher must not be null");
+        this.groupRepository = Objects.requireNonNull(
+                groupRepository, "groupRepository must not be null");
+        this.userNotificationPort = Objects.requireNonNull(
+                userNotificationPort, "userNotificationPort must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.allowedEmailDomains = allowedEmailDomains.stream()
                 .filter(Objects::nonNull)
@@ -87,7 +99,8 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
                     now,
                     null,
                     null);
-            userRepository.save(pending);
+            User savedPending = userRepository.save(pending);
+            notifyPendingUser(savedPending);
             return deny(normalizedEmail, AccessDenialReason.USER_PENDING, now);
         }
 
@@ -98,6 +111,25 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
             return user;
         }
         return deny(normalizedEmail, reasonFor(user.status()), now);
+    }
+
+    private void notifyPendingUser(User pending) {
+        if (pending == null) {
+            return;
+        }
+        try {
+            Optional<Group> root = groupRepository.findRoot();
+            if (root.isEmpty()) {
+                return;
+            }
+            List<User> admins = userRepository.findApprovedAdminsForModuleInGroup(
+                    DeclaredModule.USERS.code(), root.get().id());
+            if (admins != null && !admins.isEmpty()) {
+                userNotificationPort.sendPendingUserNotice(pending, admins);
+            }
+        } catch (RuntimeException ignored) {
+            // Un fallo al resolver destinatarios o notificar no altera el alta ni la respuesta.
+        }
     }
 
     private User deny(String email, AccessDenialReason reason, Instant now) {
