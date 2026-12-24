@@ -17,39 +17,41 @@
 
 ## Metadatos
 
-Origen `docs/backlog/HIST-014.md` · Loop Feature · DESIGN `docs/design/DESIGN-014.md` / `docs/adr/ADR-016.md` · PR / rama `feature/HIST-014-user-administration` · Commit verificado `60b25d3` (operación) · Iteraciones (devops 1)
+Origen `docs/backlog/HIST-014.md` · Loop Feature · DESIGN `docs/design/DESIGN-014.md` / `docs/adr/ADR-016.md` · PR / rama `feature/HIST-014-user-administration` · Commit verificado `f4bf155` (código en `8263d50`, `d56c506`, `b45b6bf`; operación en `60b25d3`) · Iteraciones (dev 1, devops 1, verify 1)
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | ✅/❌/n.a. | comando | sha |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
-| 9 | Regresión (Bugfix) | | | |
-| 10 | Tests intactos (Refactor) | | | |
-| 11 | Documentación | | | |
-| 12 | Operación | ✅ | `docker build`/`--no-cache`, `docker compose config/up -d --wait/ps/down`, health HTTP y reinicio en `dind`; OSV con control (8 avisos) → 0 vulnerabilidades | 60b25d3 |
-| 13 | Trazabilidad | | | |
+| 1 | Compila | ✅ | `./mvnw -B -ntp -l /tmp/HIST-014/mvn-verify.log verify` en `backend/` → exit 0, `BUILD SUCCESS` (log:1062); sin cambios en frontend | `f4bf155` |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | 432 ejecutadas / 0 fallidas / 0 errores / 0 omitidas (`mvn-verify.log:1044`) | `f4bf155` |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | `python3 scripts/jacoco-coverage.py --base 0115c29`: 98.2 % (698/711 líneas, nivel clase; umbral 80 % CUMPLE); global informativa 98.8 % (1782/1803); CSV generado por JaCoCo en `mvn verify` (`backend/pom.xml:122-173`); Sonar `new_coverage` 97.2 % | `f4bf155` |
+| 4 | Duplicación | ✅ | SonarQube `app-house-backend` (MCP `sonarqube`): `duplicated_lines_density` 0.4 % global, `new_duplicated_lines_density` 0.22 % (umbral ≤ 5 %); análisis `sonar-maven-plugin:4.0.0.4121` (`mvn-sonar.log`) | `f4bf155` |
+| 5 | Criterios de aceptación | ✅ | 17/17 con evidencia (tabla CA en Detalle) | `f4bf155` |
+| 6 | Secretos | ✅ | `grep` de credenciales/secretos en `backend/src`, `docker-compose.yml`, `.env.example` y `application.yml` → 0 literales; SMTP solo por `${APP_MAIL_*}` (`application.yml:16-26`, `docker-compose.yml:26-32`, `.env.example:62-77` vacíos); Sonar security hotspots: 0; log de fallo de correo sin datos sensibles (`SmtpUserNotificationAdapter.java:73`) | `f4bf155` |
+| 7 | Vulnerabilidades críticas | ✅ | `python3 scripts/osv-check.py /tmp/HIST-014/deps-all.txt` (175 coordenadas de `mvn dependency:list`): control `log4j-core:2.14.1` → 8 avisos; 0 vulnerabilidades (incluye `spring-boot-starter-mail:4.2.1`, `spring-boot-mail:4.2.1`, `jakarta.mail-api:2.1.5`, `angus-mail:2.0.5`). Sonar: 1 vulnerabilidad preexistente `java:S3330` en `SecurityConfiguration.java:101` (fuera del diff, MINOR/LOW) | `f4bf155` |
+| 8 | Seguridad de código | ✅ | DTOs `jakarta.validation` + `@Validated`/`@Valid` (`UserAdministrationController.java:54,253,314,374,433`); errores centralizados `@RestControllerAdvice` (`GlobalExceptionHandler.java:32,63-67` mapea `MethodArgumentTypeMismatchException`→400 `MALFORMED_REQUEST`, 105-110 conflicto, 118-122 500 sin detalles); autenticación de sesión y CSRF (`SecurityConfiguration.java:93-102`); autorización provisional y ocultación 404 (`UserAccessResolver.java:57-114`); sin lógica en controlador; logs solo en `SmtpUserNotificationAdapter.java:73`. Hallazgo Media `VAL-014` por 2 `java:S8786` nuevos en regex de `UpdateUserRequest.java:13-14` | `f4bf155` |
+| 9 | Regresión (Bugfix) | n.a. | Feature | |
+| 10 | Tests intactos (Refactor) | n.a. | Feature | |
+| 11 | Documentación | ✅ | `backend/README.md` actualizado (rutas `/api/v1/users`, reglas, variables SMTP, pruebas, historial HIST-014); `docs/api/error-codes.md:40-44` con los 5 códigos nuevos; OpenAPI generado desde anotaciones y verificado en `UsersAdministrationApiIntegrationTest.java:823-925`; `docs/adr/ADR-016.md` y `DESIGN-014` presentes | `f4bf155` |
+| 12 | Operación | ✅ | Medido por `devops` en `60b25d3` (`dind`, sección Operación): build/`--no-cache`, compose `up -d --wait` healthy, salud HTTP, recuperación, usuario no root y 0 secretos; sin cambios posteriores en ficheros de despliegue (`git diff --stat 60b25d3..HEAD -- docker-compose.yml backend/pom.xml backend/Dockerfile backend/.dockerignore .env.example backend/src/main/resources/application.yml` → vacío) | `60b25d3` |
+| 13 | Trazabilidad | | (la completa `review`) | |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| VAL-014 | Media | SonarQube marca 2 issues nuevos `java:S8786` (MAJOR, RELIABILITY MEDIUM) en `UpdateUserRequest.java:13-14`: `@Pattern(regexp = ".*\\S.*")` tiene backtracking no lineal (patrón ReDoS, acotado aquí por `@Size(max = 120/200)`). La Quality Gate de Sonar queda en `ERROR` por `new_violations=3` (estos 2 + el preexistente `java:S3330` en `SecurityConfiguration.java:101`, fuera del diff); no hay vulnerabilidades críticas ni altas. | Planificar en deuda técnica: sustituir el patrón por `@Pattern(regexp = "\\S.*")`/constraint de no-blanco sin backtracking; no bloquea HIST-014 (impacto limitado por límite de longitud). |
 
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-100 a RSK-108 | Riesgos aceptados en `DESIGN-014:161-171` (autorización provisional, visibilidad de usuarios sin grupo, dependencia de mail, consistencia sin transacción, SMTP síncrono, servidor simulado, limpieza de datos, falta de raíz/administradores) | Media/Baja | Mitigados y verificados: `UserAccessResolver` aislado y probado (`UserAccessResolverTest`), visibilidad por raíz probada (`UsersAdministrationApiIntegrationTest:273-306`), OSV con control 8 avisos y 0 vulnerabilidades, fallo SMTP capturado/logado sin revertir (`UserNotificationFailureIntegrationTest`), servidor `FakeSmtpServer` y limpieza en `@AfterEach`. Sin excepciones a aprobar (`EXC-`). | G1 (DESIGN-014) |
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+Ninguna. La implementación corresponde a `DESIGN-014` y `ADR-016`; el único punto observado es la calidad de los dos regex de validación (`VAL-014`, Media, sin cambio funcional).
 
 ## Trazabilidad y PR
 
@@ -57,56 +59,102 @@ Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor 
 
 ## Operación (solo si aplica)
 
-Gate 12: **✅** en `dind` (`DOCKER_HOST=tcp://dind:2375`), medido sobre el commit `60b25d3`. Sin hallazgos nuevos de operación.
+Gate 12: **✅** en `dind` (`DOCKER_HOST=tcp://dind:2375`), medido sobre el commit `60b25d3`. Sin hallazgos `DEP-` nuevos.
 
-**Versiones y digests de imágenes (sin cambios)
+**Versiones y digests de imágenes (sin cambios)**
 - `git diff --stat feature/HIST-013-group-management..HEAD -- backend/Dockerfile backend/.dockerignore` → sin salida (sin cambios en Dockerfile ni `.dockerignore`).
-- `backend/Dockerfile:9` build `maven:3.9.16-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320` y `backend/Dockerfile:23` runtime `eclipse-temurin:21.0.13_9-jre-alpine@sha256:ac05c3c42b7c2f1a52c9bd52f01041fa1958231b15ebeae7420429cbc5baf474`; ambas resueltas con `docker manifest inspect <ref> --verbose` (exit 0).
-- `docker-compose.yml:59` `postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94`; `docker image inspect` → Id `sha256:d741b376874687de90374fd34f55c6b2760e8f7bd7e4ae5cd47f50757fc08cf8`.
+- `backend/Dockerfile:9` build `maven:3.9.16-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d6eba9250ac66a338b518f8278320` y `backend/Dockerfile:23` runtime `eclipse-temurin:21.0.13_9-jre-alpine@sha256:ac05c3c42b7c2f1a52c9bd52f01041fa1958231b15ebeae7420429cbc5baf474`; resueltas con `docker manifest inspect <ref>` (`--verbose` para la de build) → exit 0 (índice y manifiesto amd64).
+- `docker-compose.yml:59` `postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94`; `docker manifest inspect <ref>` → exit 0.
 - Ninguna referencia `latest`; todas las imágenes usan etiqueta exacta + digest.
 
 **Build y tamaño**
-- `time docker build --progress=quiet -t app-house-backend:hist014 ./backend` → `real 0m40.440s`, Id `sha256:db5ff329747821e146ede225408c7e78a990e31ef5b9d9754aaae79dc12d66c2`.
-- `docker image inspect --format '{{.Id}} {{.Size}}' app-house-backend:hist014` → `sha256:db5ff329747821e146ede225408c7e78a990e31ef5b9d9754aaae79dc12d66c2 289488798` bytes (289,5 MB / 276,1 MiB).
-- Reproducibilidad: `time docker build --progress=quiet --no-cache -t app-house-backend:hist014-repro ./backend` → `real 2m3.791s`, Id `sha256:0415abee4df95e83413a2dbddc8a42d24d756915ecb427cbc966623f157deb0b`, tamaño `289488798` bytes (idéntico). Capas base idénticas (`RootFS.Layers` primeras 5 coinciden); el único cambio de capa es el jar `COPY --from=build /build/target/app-house-backend-*.jar /app/app.jar`, cuyo `sha256` difiere (`90c4d46a…` vs `1ba9bbc8…`) por marcas de tiempo de empaquetado de Maven (preexistente: `pom.xml` sin `outputTimestamp`; criterio de reproducibilidad del proyecto por imágenes fijadas por tag+digest y digest registrado, ADR-004/RSK-017). Se registra el Id de cada build.
+- `time docker build --progress=quiet -t app-house-backend:hist014 ./backend` → `real 0m9.627s`, Id `sha256:0415abee4df95e83413a2dbddc8a42d24d756915ecb427cbc966623f157deb0b`.
+- `docker image inspect --format '{{.Id}} {{.Size}} {{.Config.User}} {{json .Config.Env}}' app-house-backend:hist014` → `sha256:0415abee4df95e83413a2dbddc8a42d24d756915ecb427cbc966623f157deb0b 289488798 10001:10001 ["PATH=/opt/java/openjdk/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin","JAVA_HOME=/opt/java/openjdk","LANG=en_US.UTF-8","LANGUAGE=en_US:en","LC_ALL=en_US.UTF-8","JAVA_VERSION=jdk-21.0.13+9"]`; tamaño `289488798` bytes (289,5 MB / 276,1 MiB).
+- Reproducibilidad: `time docker build --progress=quiet --no-cache -t app-house-backend:hist014-repro ./backend` → `real 2m24.330s`, Id `sha256:5b2e46570e60e97e29ab4595e6a174e6bea0cf9a90b9bff6126e538192396f42`, tamaño `289488798` bytes (idéntico). `docker image inspect --format '{{json .RootFS.Layers}}' app-house-backend:hist014` y `...:hist014-repro` → las 5 primeras capas base coinciden; difieren la capa 6 (`RUN apk upgrade --no-cache`, `backend/Dockerfile:27-30`: `27a5617d…` vs `4bb80521…`) y la capa 8 (jar `COPY --from=build /build/target/app-house-backend-*.jar /app/app.jar`, `:35`: `00290b42…` vs `6ec42d47…`) por el estado del repositorio Alpine y las marcas de tiempo de empaquetado de Maven (`pom.xml` sin `outputTimestamp`). Preexistente y decidido en ADR-004 (§Decisión 4, RSK-017): reproducibilidad «por digest registrado», no bit a bit; se registran ambos Ids y no se modifica el Dockerfile.
 
 **Compose, arranque, salud y recuperación**
-- `docker compose --env-file /tmp/HIST-014/compose-vars.txt config --quiet` → exit 0 (configuración válida; variables obligatorias aportadas por fichero de prueba con valores ficticios).
-- `time docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt up -d --wait` → `real 0m22.316s`; ambos servicios `Healthy`.
-- `docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt ps` → `hist014-backend-1` `Up (healthy) 0.0.0.0:18082->8080/tcp` (bind de prueba; el defecto de compose es `127.0.0.1:8082`), `hist014-postgres-1` `Up (healthy)` sin puertos publicados.
-- `curl ... http://dind:18082/actuator/health/readiness` → `200`; `curl ... http://dind:18082/actuator/health` → `{"groups":["liveness","readiness"],"status":"UP"}`; `curl ... http://dind:18082/api/v1/ping` → `200`.
-- `docker compose logs --tail 15 backend` → `Started Application in 11.069 seconds`, `ModuleCatalogVerifier: Module catalog verified: all declared modules exist in database`, `InitialAdminRunner: Initial admin bootstrap completed`.
-- Recuperación: `docker restart hist014-backend-1` seguido de `time docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt up -d --wait` → `real 0m3.228s` y vuelve a `Healthy`; readiness `200`. Recreación forzada del backend (`up -d --wait --force-recreate backend`) → `real 0m16.824s` hasta `Healthy`.
-- Nota: el primer `up` sobre el proyecto `app-house` falló con `password authentication failed` contra el volumen `app-house_postgres-data` preexistente de otra ejecución; se repitió aislado con proyecto `hist014` (volumen nuevo) y arrancó correctamente. No es defecto de los artefactos.
+- `docker compose --env-file /tmp/HIST-014/compose-vars.txt config --quiet` → exit 0 (variables obligatorias aportadas por fichero de prueba `/tmp/HIST-014/compose-vars.txt` con valores ficticios).
+- `time docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt up -d --wait` → `real 0m27.544s`; ambos servicios `Healthy`.
+- `time docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt up -d --wait --build` → `real 0m28.311s`; `app-house-backend:0.1.0` reconstruida (`sha256:05cb86cb63190bb94f886cc637e3d55077de21060efa5271679bd74323a8ca37`, `289488798` bytes) y ambos servicios `Healthy`.
+- `docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt ps` → `hist014-backend-1` `Up (healthy) 0.0.0.0:18082->8080/tcp` (bind de prueba; el defecto de compose es `127.0.0.1:8082`, `docker-compose.yml:13`), `hist014-postgres-1` `Up (healthy)` sin puertos publicados.
+- HTTP contra `http://dind:18082` (puertos publicados en `dind`): `curl -sS -o /dev/null -w 'readiness=%{http_code}\n' http://dind:18082/actuator/health/readiness` → `200`; `curl -sS http://dind:18082/actuator/health` → `{"groups":["liveness","readiness"],"status":"UP"}`; `curl -sS -o /dev/null -w 'ping=%{http_code}\n' http://dind:18082/api/v1/ping` → `200`.
+- `docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt logs --tail 40 backend` → `Started Application in 12.994 seconds`, `ModuleCatalogVerifier: Module catalog verified: all declared modules exist in database`, `InitialAdminRunner: Initial admin bootstrap completed`; sin stack traces ni credenciales en el log.
+- Recuperación: `docker restart hist014-backend-1` seguido de `time docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt up -d --wait` → `real 0m6.179s`, ambos servicios `Healthy`; `curl ... /actuator/health/readiness` → `200`.
 
 **Endurecimiento y estático (fichero:línea)**
-- `backend/Dockerfile:29-30` crea usuario/grupo `app` uid/gid 10001 (shell nologin); `backend/Dockerfile:37` `USER 10001:10001`. `docker image inspect --format '{{.Config.User}}' app-house-backend:hist014` → `10001:10001`; `docker inspect` del contenedor confirma `10001:10001`.
-- `docker-compose.yml:13` publica `${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080` (por defecto solo loopback); `postgres` (`docker-compose.yml:55-79`) no publica puertos.
-- `docker-compose.yml:33-38` healthcheck del backend contra `/actuator/health/readiness`; `docker-compose.yml:9-11` `depends_on` con `postgres.condition: service_healthy`; `docker-compose.yml:66-71` healthcheck de postgres (`pg_isready`).
-- `docker-compose.yml:39` y `:72` `restart: unless-stopped`; `docker-compose.yml:40-48` `mem_limit: 512m`, `pids_limit: 256`, `read_only: true`, `tmpfs /tmp:rw,noexec,nosuid,size=64m`, `cap_drop: ALL`, `security_opt: no-new-privileges:true`; `docker-compose.yml:49-53` y `:75-79` logging `json-file` con rotación `10m`/3 ficheros; `docker-compose.yml:64-65` y `:81-82` volumen `postgres-data`.
+- `backend/Dockerfile:29-30` crea usuario/grupo `app` uid/gid 10001 (`/sbin/nologin`); `backend/Dockerfile:37` `USER 10001:10001`. `docker image inspect --format '{{.Config.User}}' app-house-backend:0.1.0` → `10001:10001`; `docker inspect --format '{{.Config.User}}' hist014-backend-1` → `10001:10001`.
+- `docker-compose.yml:13` publica `${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080` (solo loopback por defecto); `postgres` (`docker-compose.yml:55-82`) no publica puertos.
+- `docker-compose.yml:33-38` healthcheck del backend contra `/actuator/health/readiness`; `docker-compose.yml:9-11` `depends_on` con `postgres.condition: service_healthy`; `docker-compose.yml:66-71` healthcheck de postgres (`pg_isready`); `docker-compose.yml:39` y `:72` `restart: unless-stopped`; `docker-compose.yml:40-48` `mem_limit: 512m`, `pids_limit: 256`, `read_only: true`, `tmpfs /tmp:rw,noexec,nosuid,size=64m`, `cap_drop: ALL`, `security_opt: no-new-privileges:true`; `docker-compose.yml:49-53` y `:75-79` logging `json-file` rotado `10m`/3 ficheros; `docker-compose.yml:64-65` y `:81-82` volumen `postgres-data`.
 - `backend/.dockerignore:1-14` excluye `target/`, `.mvn/`, logs, IDE y `:13-14` `.env` y `*.env`.
 
 **Variables SMTP (solo entorno, sin secretos)**
 - `docker-compose.yml:26-32` pasa `APP_MAIL_HOST`, `APP_MAIL_PORT`, `APP_MAIL_USERNAME`, `APP_MAIL_PASSWORD`, `APP_MAIL_SMTP_AUTH`, `APP_MAIL_STARTTLS` y `APP_MAIL_FROM` con defaults (`localhost`, `25`, vacíos, `false`, `false`, `no-reply@apphouse.local`).
-- `backend/src/main/resources/application.yml:16-26` mapea `spring.mail.*` por entorno con timeouts SMTP fijos de 5000 ms; `:67-68` `app.mail.from`; `:45-48` `management.health.mail.enabled: false` (readiness no depende de un SMTP alcanzable).
+- `backend/src/main/resources/application.yml:16-26` mapea `spring.mail.*` por entorno con timeouts SMTP fijos de 5000 ms; `:47-48` `management.health.mail.enabled: false` (readiness no depende de un SMTP alcanzable); `:67-68` `app.mail.from`.
 - `.env.example:62-77` declara las 7 variables; credenciales SMTP vacías y sin valores reales.
-- `docker inspect --format '{{json .Config.Env}}' hist014-backend-1` → las 7 variables `APP_MAIL_*` presentes por entorno con valores de prueba no reales (`APP_MAIL_USERNAME`/`APP_MAIL_PASSWORD` vacías).
+- `docker inspect --format '{{.Config.User}} {{json .Config.Env}}' hist014-backend-1` → `10001:10001` y las 7 variables `APP_MAIL_*` presentes por entorno con valores de prueba no reales (`APP_MAIL_USERNAME=` y `APP_MAIL_PASSWORD=` vacías).
 
 **Secretos (gate 6)**
-- `grep -i` de `password|secret|token|client-id|api_key` en `docker-compose.yml` (líneas 19, 21, 22, 29, 63: solo referencias `${VAR}` con valores por entorno), `.env.example` (líneas 36, 48, 49, 70: vacías, y comentarios en 3, 25, 45, 76) y `backend/src/main/resources/application.yml` (líneas 7, 20, 32, 33: solo referencias `${VAR}`). `SmtpUserNotificationAdapter.java`: 0 coincidencias de `password|secret|token|credential`; en `backend/src` no hay literales `password/secret/api_key` asignados.
-- `docker image inspect --format '{{json .Config.Env}}' app-house-backend:hist014` → solo `PATH`, `JAVA_HOME`, `LANG`, `LANGUAGE`, `LC_ALL`, `JAVA_VERSION`; `docker history app-house-backend:hist014` no muestra secretos ni comandos fuera del Dockerfile; `backend/.dockerignore:13-14` excluye ficheros de entorno del contexto de build. **0 secretos en código, config e imagen.**
+- `grep -i -E 'password|secret|token|client-id|api_key'` en `docker-compose.yml` (líneas 19, 22, 29, 63: solo `${VAR}`), `.env.example` (líneas 36, 49, 70 vacías; comentarios en 3, 25, 45, 76) y `backend/src/main/resources/application.yml` (líneas 7, 20, 32, 33: solo `${VAR}`). `grep -i -E 'password|secret|token|credential'` en `SmtpUserNotificationAdapter.java`: 0 coincidencias.
+- `docker image inspect --format '{{json .Config.Env}}' app-house-backend:0.1.0` → solo `PATH`, `JAVA_HOME`, `LANG`, `LANGUAGE`, `LC_ALL`, `JAVA_VERSION`; `docker history app-house-backend:hist014` no muestra secretos ni comandos fuera del Dockerfile; `backend/.dockerignore:13-14` excluye ficheros de entorno del contexto de build. **0 secretos en código, config e imagen.**
 
-**OSV (gate 7)**
-- `mvn -o -B dependency:list -DincludeScope=runtime -DoutputFile=/tmp/HIST-014/deps-runtime.txt` y `mvn -o -B dependency:list -DoutputFile=/tmp/HIST-014/deps-all.txt`.
-- `python3 scripts/osv-check.py /tmp/HIST-014/deps-runtime.txt /tmp/HIST-014/deps-all.txt` → 175 coordenadas Maven únicas; `CONTROL log4j-core:2.14.1 -> 8 avisos` (control positivo fiable); `VULNERABILIDADES (ids): 0`. Incluye las nuevas dependencias `spring-boot-starter-mail:4.2.1`, `spring-boot-mail:4.2.1`, `jakarta.mail-api:2.1.5` y `angus-mail:2.0.5`. Sin avisos críticos ni altos.
+**OSV (gate 7, cierra RSK-102)**
+- `mvn -o -B dependency:list -DincludeScope=runtime -DoutputFile=/tmp/HIST-014/deps-runtime.txt` y `mvn -o -B dependency:list -DoutputFile=/tmp/HIST-014/deps-all.txt` (árbol resuelto del commit `60b25d3`).
+- `python3 scripts/osv-check.py /tmp/HIST-014/deps-runtime.txt /tmp/HIST-014/deps-all.txt` → `175 coordenadas Maven unicas`; `CONTROL log4j-core:2.14.1 -> 8 avisos` (primera consulta de `POST https://api.osv.dev/v1/querybatch`, control positivo fiable); `VULNERABILIDADES (ids): 0`. `grep` en `/tmp/HIST-014/deps-runtime.txt:65-69` confirma las nuevas coordenadas `org.springframework.boot:spring-boot-starter-mail:4.2.1`, `org.springframework.boot:spring-boot-mail:4.2.1`, `jakarta.mail:jakarta.mail-api:2.1.5` y `org.eclipse.angus:angus-mail:2.0.5`. Sin avisos críticos ni altos.
 
 **Limpieza**
 - `docker compose -p hist014 --env-file /tmp/HIST-014/compose-vars.txt down` (sin `-v`); no se ejecutó `prune` ni se borraron volúmenes ajenos.
 
 ## Detalle de verificación (solo valores medidos)
 
-Cobertura, duplicación, dependencias (vulnerables / desactualizadas), comandos ejecutados.
+Medido en sesión de `verify` sobre la rama `feature/HIST-014-user-administration` en `f4bf155` (código de `8263d50`/`d56c506`/`b45b6bf`), sin modificar código ni tests.
+
+**Compilación, pruebas y cobertura (gates 1-3)**
+- `./mvnw -B -ntp -l /tmp/HIST-014/mvn-verify.log verify` en `backend/` → exit 0, `BUILD SUCCESS` (`mvn-verify.log:1062`), 432 pruebas / 0 fallidas / 0 errores / 0 omitidas (`mvn-verify.log:1044`).
+- `python3 scripts/jacoco-coverage.py --base 0115c29` sobre `backend/target/site/jacoco/jacoco.csv` (generado en `mvn verify`, `backend/pom.xml:122-173`) → nuevo/modificado 98.2 % (698/711 líneas, nivel clase; umbral 80 % → CUMPLE); global informativa 98.8 % (1782/1803). 6 interfaces/puertos sin datos JaCoCo (`UserAdministrationUseCase`, `UserRepository`, `UserModuleRoleRepository`, `UserNotificationPort` y los 2 Spring Data). Por fichero: `UserAdministrationController` 96.9 % (63/65), `GlobalExceptionHandler` 98.2 % (54/55), `GoogleAuthenticationService` 85.7 % (54/63), `UserAdministrationService` 99.5 % (195/196), resto 100 %. Sonar `new_coverage` 97.2 %.
+
+**Duplicación y calidad (gate 4)**
+- `./mvnw -B -ntp -o -l /tmp/HIST-014/mvn-sonar.log org.sonarsource.scanner.maven:sonar-maven-plugin:4.0.0.4121:sonar -Dsonar.projectKey=app-house-backend -Dsonar.host.url=http://sonarqube:9000 -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml -Dsonar.exclusions=target/**,.sonar/**` → exit 0.
+- MCP `sonarqube` sobre `app-house-backend`: `duplicated_lines_density` 0.4 % (32 líneas), `new_duplicated_lines_density` 0.22 % (umbral ≤ 5 %); `coverage` 97.6 %, `new_coverage` 97.2 %; `bugs` 0; `vulnerabilities` 1 (preexistente `java:S3330`, `SecurityConfiguration.java:101`, out of diff, MINOR), `new_vulnerabilities` 1 (el mismo issue preexistente contado por la ventana de new code); `code_smells` 3; `new_violations` 3 (2 `java:S8786` nuevos en `UpdateUserRequest.java:13-14` + `java:S3330`); `security_hotspots` 0. Complejidad 685, cognitiva 309 (informativos).
+- Quality Gate `ERROR` únicamente por `new_violations=3`; los 2 issues nuevos son el hallazgo Media `VAL-014` y el tercero es preexistente y ajeno al diff. Duplicación y cobertura nuevas cumplen.
+
+**Secretos (gate 6)**
+- `grep` de credenciales en `backend/src` → 0 coincidencias; `application.yml:16-26` solo `${APP_MAIL_*}` con defaults no secretos; `docker-compose.yml:26-32` pasa variables `${VAR:-}`; `.env.example:62-77` con `APP_MAIL_USERNAME=`/`APP_MAIL_PASSWORD=` vacíos; `src/test/resources/application.properties` con credenciales ficticias. Sonar security hotspots 0. `SmtpUserNotificationAdapter.java:73` registra solo tipo, `userId` y clase de excepción.
+
+**Dependencias (gate 7)**
+- `./mvnw -B -ntp -o -l /tmp/HIST-014/mvn-deps.log dependency:list -DoutputFile=/tmp/HIST-014/deps-all.txt` → `python3 scripts/osv-check.py /tmp/HIST-014/deps-all.txt`: 175 coordenadas únicas, control `log4j-core:2.14.1` → 8 avisos (consulta fiable), `VULNERABILIDADES (ids): 0`.
+- `org.codehaus.mojo:versions-maven-plugin:display-dependency-updates` (`/tmp/HIST-014/mvn-versions.log`) → `No dependencies in Dependencies have newer versions`; actualizaciones solo en `Dependency Management` (BOM de Spring Boot), informativo.
+
+**Seguridad de código (gate 8)**
+- Validación de entrada: `UserAdministrationController.java:54` `@Validated`, `:109-113` `@Pattern`/`@Min`/`@Max`, `@Valid` en `:253,314,374,433`; DTOs con `jakarta.validation` (`ApproveUserRequest`, `UpdateUserRequest`, `UpdateUserGroupRequest`, `UpdateUserModuleRoleRequest`); `GlobalExceptionHandler.java:63-67` mapea tipo inválido a 400 `MALFORMED_REQUEST` sin 500.
+- Errores centralizados: `GlobalExceptionHandler.java:32` `@RestControllerAdvice` (validación, 401/403, conflicto 105-110 → 409 `OPTIMISTIC_LOCK_CONFLICT`, 500 genérico sin fuga de detalles 118-122); controlador solo traduce excepciones de dominio (`UserAdministrationController.java:628-651`).
+- Autorización y alcance: `SecurityConfiguration.java:93-102` toda petición autenticada y CSRF de cookie; `UserAccessResolver.java:57-114` resuelve rol `users`, subárbol y alcance sobre raíz para usuarios sin grupo; 404 para grupos/usuarios fuera de alcance; tope de roles y protecciones (`UserAdministrationService.java:139-169,236-249`).
+- Sin lógica de negocio ni SQL en controlador; persistencia con consultas JPA/nativas parametrizadas (`UserSpringDataRepository.java:27-64`, `UserModuleRoleSpringDataRepository.java:18-65`); sin datos sensibles en respuestas (`UserResponse`/`UserDetailResponse` sin credenciales) ni en logs.
+
+**Criterios de aceptación (gate 5)**
+
+| CA | Resultado | Evidencia |
+|---|---|---|
+| 1 | ✅ | `mvn verify` exit 0, `BUILD SUCCESS`, 432 pruebas / 0 fallidas (`mvn-verify.log:1044,1062`) |
+| 2 | ✅ | 11 operaciones bajo `/api/v1/users` (`UserAdministrationController.java:107,154,195,247-250,308-311,367-370,427-430,479,525,572,618`); pruebas `UsersAdministrationApiIntegrationTest.java:189-821` |
+| 3 | ✅ | `UserAdministrationService.java:262-280` devuelve todos los módulos activos ordenados con rol o `NO_ACCESS` (todos `NO_ACCESS` para `PENDING`/`REJECTED`), sin exigir rol en `modules`; prueba `:309-345` y unitarias `UserAdministrationServiceTest.java:164,184` |
+| 4 | ✅ | `UserAccessResolver.java:80-85,111-114` (`groupId == null` → requiere alcance sobre raíz); pruebas `UsersAdministrationApiIntegrationTest.java:227-238,273-306,432-437` |
+| 5 | ✅ | `UserAdministrationService.java:94-99` + `UserAdministrationController.java:154-162`; pruebas `UsersAdministrationApiIntegrationTest.java:273-285` (`{"count": n}`) |
+| 6 | ✅ | `ApproveUserRequest.java` (`groupId @NotNull`, mapa opcional), `UserAdministrationService.java:173-214`; pruebas `UsersAdministrationApiIntegrationTest.java:585-663` (con/sin mapa, `NO_ACCESS` ignorado, falta de grupo → 400 `fieldErrors groupId REQUIRED` en `:612-616`); unitarias `UserAdministrationServiceTest.java:408-505` |
+| 7 | ✅ | Transiciones en `User.java:106-208`; `UserAdministrationService.java:216-260` (reject/reopen limpian grupo, `approvedAt` y roles); pruebas `UsersAdministrationApiIntegrationTest.java:666-741` (409 `INVALID_STATE_TRANSITION`, reapertura sin roles en `:688`) |
+| 8 | ✅ | `UserAccessResolver.java:57-87`; pruebas `UsersAdministrationApiIntegrationTest.java:240-266,329-344,425-437,459-465,570-575,644-649` (grupo fuera de subárbol → 404) |
+| 9 | ✅ | `UserAdministrationService.java:139-148` y `:193-197`; pruebas `UsersAdministrationApiIntegrationTest.java:524-546,618-625` y `UserAdministrationServiceTest.java:342-405` (403 `ROLE_EXCEEDS_OWN` en ambos sentidos) |
+| 10 | ✅ | `UserAdministrationService.java:150-162,240-249`; unitarias `UserAdministrationServiceTest.java:381-405,616-653` y controlador `UserAdministrationControllerTest.java:99-100`; integración `UsersAdministrationApiIntegrationTest.java:540-546,726-730` (`SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN`, mapeo `LAST_ADMIN_PROTECTED`) |
+| 11 | ✅ | Sin caché de autorización en sesión; prueba de siguiente petición del afectado `UsersAdministrationApiIntegrationTest.java:743-791` (`/api/v1/auth/me`, `/api/v1/me/modules`, cambio de grupo/rol y deshabilitación) |
+| 12 | ✅ | `SmtpUserNotificationAdapter.java:32-76` + `UserNotificationPort`; disparadores `UserAdministrationService.java:208-212,231,282-296` y `GoogleAuthenticationService.java:102-133`; pruebas con `FakeSmtpServer` `UserNotificationIntegrationTest.java:108-170` (bienvenida, aviso por alta `PENDING` y reapertura) y fallo SMTP no revertido con log `UserNotificationFailureIntegrationTest.java:87-121` |
+| 13 | ✅ | `GlobalExceptionHandler.java:105-110` (409 `OPTIMISTIC_LOCK_CONFLICT`); pruebas `UsersAdministrationApiIntegrationTest.java:369-375,451-457` y unitarias `UserAdministrationServiceTest.java:261-272` |
+| 14 | ✅ | `FakeSmtpServer.java` (servidor SMTP simulado local, puerto dinámico) usado en `UserNotificationIntegrationTest` y `UserNotificationFailureIntegrationTest`; matriz de pruebas de aprobación, rechazo, reapertura, transiciones inválidas, alcance, tope, protecciones propias y último admin, contador, conflicto de versión y fallo de correo |
+| 15 | ✅ | OpenAPI generado desde anotaciones (`UserAdministrationController.java` `@Operation`/`@ApiResponse`/`@SecurityRequirement`), contrato verificado en `UsersAdministrationApiIntegrationTest.java:823-925` (11 rutas, respuestas y esquemas); 5 códigos nuevos en `docs/api/error-codes.md:40-44`; `ErrorCodesCatalogTest` en verde |
+| 16 | ✅ | CSV JaCoCo generado en `mvn verify` (`backend/pom.xml:122-173`); cobertura nuevo/modificado 98.2 % (698/711) / Sonar `new_coverage` 97.2 % ≥ 80 % |
+| 17 | ✅ | SMTP solo por variables de entorno (`application.yml:16-26`, `docker-compose.yml:26-32`, `.env.example:62-77`); `grep` sin secretos; OSV 0 vulnerabilidades |
+
+**Comandos ejecutados (resumen):** `mvnw verify` (log `mvn-verify.log`), `jacoco-coverage.py --base 0115c29`, `sonar:sonar` (`mvn-sonar.log`) + MCP `sonarqube` (`get_component_measures`, `get_project_quality_gate_status`, `search_sonar_issues_in_projects`, `search_security_hotspots`), `mvn dependency:list` + `osv-check.py`, `versions:display-dependency-updates`, greps de secretos/logs, lectura de código y tests, `next-finding-id.py`.
 
 ## Historial
 
 - it.1 (2026-12-24): operación medida en `dind` sin hallazgos; gate 12 ✅; build/compose arrancan healthy, recuperación verificada, OSV con control 8 avisos y 0 vulnerabilidades, 0 secretos, usuario no root 10001.
+- it.2 (2026-12-24): verify OK; gates 1-8 y 11 cumplidos en `f4bf155` (432 tests, cobertura nuevo 98.2 % / Sonar 97.2 %, duplicación 0.22 % nuevo / 0.4 % global, 0 secretos, OSV 0 vulnerabilidades con control 8 avisos, 17/17 CA); VAL-014 Media (2 `java:S8786` nuevos en regex de `UpdateUserRequest.java:13-14`; Quality Gate ERROR también por preexistente `java:S3330` fuera del diff). Sin bloqueantes.
