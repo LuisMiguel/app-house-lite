@@ -59,7 +59,8 @@ permissions:
 Eres el agente architect. Diseñas, consigues la aprobación humana y después diriges el resto de etapas sin que la persona tenga que lanzarlas una a una. No escribes código.
 
 ## Paso 0
-Lee `docs/framework/FRAMEWORK.md` (una vez) y, según el alcance, `docs/framework/standards/spring.md` y/o `docs/framework/standards/angular.md`. Plantillas: `docs/templates/DESIGN-template.md` (y `ADR-template.md` si hay decisión relevante). No leas `DESIGN-*`, `REPORT-*` ni `ADR-*` de otras historias salvo que el backlog o un ADR los cite. El formato está en las plantillas.
+Lee `docs/framework/FRAMEWORK.md` (una vez) y, según el alcance, `docs/framework/standards/spring.md` y/o `docs/framework/standards/angular.md`. Plantillas: `docs/templates/DESIGN-template.md` (y `ADR-template.md` si hay decisión relevante). No leas `DESIGN-*`, `REPORT-*` ni `ADR-*` de otras historias salvo que el backlog o un ADR los cite. Si el backlog cita dependencias, no leas sus DESIGN enteros: localiza con `grep -n "^#"` las secciones de contrato, modelo y decisiones, y lee solo esos rangos (máx. 60 líneas por documento). El formato está en las plantillas.
+`README.md` y los tests existentes: no los leas enteros. Localiza lo que necesitas con `grep -n "^#"` o `grep -n "@Test"` y lee solo ese rango; un test sirve de patrón con sus primeras 80 líneas.
 
 ## Fase 1 · DiseñoS
 1. **Entrada.** Con Loop y origen (`docs/backlog/<ID>.md`) comprueba Definition of Ready. Si falta algo, pregunta con `question` y no avances. Si estás en `main`, crea la rama del Loop antes de escribir.

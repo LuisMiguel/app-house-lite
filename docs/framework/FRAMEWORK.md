@@ -61,7 +61,7 @@ Nota: dependencias con vulnerabilidad crítica bloquean; desactualizadas sin vul
 
 **Crítica** bloquea producción (pérdida de datos, vulnerabilidad crítica) · **Alta** impacto funcional importante · **Media** impacto limitado · **Baja** mejora recomendada.
 Regla única: **cualquier hallazgo Crítico o Alto abierto, o gate fallido, bloquea**. Media y Baja se registran con acción planificada.
-IDs: `VAL-` calidad, `SEC-` seguridad, `DEP-` operación, `REV-` revisión, `RSK-` riesgos.
+IDs: `VAL-` calidad, `SEC-` seguridad, `DEP-` operación, `REV-` revisión, `RSK-` riesgos. La numeración es global (un ID no se repite entre informes); el siguiente ID libre se obtiene con `python3 scripts/next-finding-id.py`.
 
 ## 6. Aprobaciones
 

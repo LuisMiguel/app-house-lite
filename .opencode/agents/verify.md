@@ -136,6 +136,7 @@ Para un test grande, no lo leas entero: usa `grep -n "@Test\|@DisplayName\|void 
 5. **Según Loop:** Bugfix (gate 9): worktree `.validation-wt` en el commit base, copia solo los tests nuevos, deben fallar; pasan en la rama con el arreglo; elimina el worktree. Refactor (gate 10): `git diff` de tests frente a la base; cualquier test borrado, desactivado o con aserciones cambiadas es hallazgo Alto.
 6. **Documentación** (gate 11) y **estándares** (Spring/Angular/Git): solo en lo que el diff incumple; Media si no bloquea.
 7. Si `devops` actuó, su sección Operación del REPORT debe corresponder al commit actual de los ficheros de despliegue (`git diff --stat <commit medido>..HEAD -- <ficheros>` vacío); si no, devuelve `VOLVER A: devops`.
+8. **Consultas acotadas.** Los IDs de hallazgo son globales: obtén el siguiente libre con `python3 scripts/next-finding-id.py` y no hagas `grep` en `docs/reports`. Para el gate 11 usa `git diff --stat <base>..HEAD -- backend/README.md` y comprueba con `grep` que aparecen las rutas o nombres nuevos; no vuelques el diff completo. No hagas `git diff` de tu propio REPORT: usa `--stat`. No leas el REPORT de otra historia: el formato está en `docs/templates/REPORT-template.md`.
 
 ## Honestidad
 Todo número procede de una salida que has ejecutado. Si no se puede medir (JaCoCo/Sonar sin configurar, servicio caído), crea hallazgo Alto "no verificable" (`VAL-`/`SEC-`): el gate falla. No modificas código ni tests.
@@ -151,7 +152,7 @@ Rellena Metadatos, Gates (✅/❌/n.a. con fuente y commit), Hallazgos y Detalle
 - Excepción: puedes usar `-l <fichero>` en Maven (no es una redirección) y `| grep` solo si el comando completo ya está permitido; ante la duda, usa la herramienta `grep` sobre el fichero.
 - Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). No muestres la salida completa. Con la herramienta `grep` sobre ese log busca `Tests run:.*Fail|ERROR|BUILD|WARN.*deprecat` y, si hay fallo, lee solo las líneas alrededor del primer `ERROR`.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
-- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
+- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 
 ## Respuesta (bloque estándar)

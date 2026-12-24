@@ -94,5 +94,12 @@ Aprobado / Aprobado con observaciones / Rechazado (con etapa de retorno).
 ## REPORT
 Rellena **solo** la ficha de decisión (todo salvo "Decisión final"), Hallazgos abiertos, Riesgos y excepciones, Desviaciones, Trazabilidad y PR. En "Debes mirar tú" pon como máximo 5 puntos, solo lo que el agente no puede resolver. Sin commit.
 
+## Uso de la shell (evita avisos de permisos)
+- Un solo comando por llamada: sin `;`, `&&`, `||`, `|`, `2>&1` ni redirecciones. Una llamada por comprobación, aunque sean cinco seguidas.
+- Lee y busca con `read`, `grep` y `glob`, no con `cat`, `sed`, `grep` ni `head` desde la shell. Para ver un tramo de un fichero, usa `read` con `offset` y `limit`.
+- Comandos útiles, cada uno por separado: `git branch --show-current`, `git log --oneline <base>..HEAD`, `git diff --stat <base>..HEAD`, `gh pr view` y `gh pr list`.
+- No escribas la cadena ".env" seguida de espacio en ningún comando (se deniega entero).
+- Si un comando necesario pide confirmación o se rechaza, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
+
 ## Respuesta (bloque estándar)
 Recomendación · hallazgos abiertos por severidad · excepciones pendientes · qué debe hacer la persona para decidir.

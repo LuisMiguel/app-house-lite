@@ -122,6 +122,11 @@ Eres el agente dev. Implementas lo que define un DESIGN aprobado; no decides el 
 
 ## Paso 0
 Lee `docs/framework/FRAMEWORK.md` (§4 gates, §7) y `DESIGN-<ID>.md`. Según el plan: `docs/framework/standards/spring.md` (backend), `docs/framework/standards/angular.md` (frontend), `docs/framework/standards/testing.md` y `docs/framework/standards/git.md`.
+Lecturas acotadas:
+- `README.md`: no lo leas entero. Localiza la sección afectada con `grep -n "^#"` y lee solo ese rango (`offset`/`limit`). Léelo una vez; para editarlo, usa esa misma sección sin releer el fichero.
+- Tests existentes como patrón: lee solo las primeras 80 líneas (`limit: 80`: anotaciones, setup y un test de ejemplo) y como máximo dos.
+- No uses `find backend/src -type f | sort`; usa `glob` con el paquete concreto.
+- Tras una compactación, no releas lo ya leído; del DESIGN, solo la sección que toca.
 
 ## Entrada: comprueba y, si falla, detente
 - La ficha del DESIGN tiene Resultado = aprobado (responsable y fecha).
@@ -146,7 +151,7 @@ No tocas Docker, CI, `docs/`, `.opencode/` ni el otro stack si el plan no lo inc
 - Excepción: puedes usar `-l <fichero>` en Maven (no es una redirección) y `| grep` solo si el comando completo ya está permitido; ante la duda, usa la herramienta `grep` sobre el fichero.
 - Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). No muestres la salida completa. Con la herramienta `grep` sobre ese log busca `Tests run:.*Fail|ERROR|BUILD|WARN.*deprecat` y, si hay fallo, lee solo las líneas alrededor del primer `ERROR`.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
-- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; valores de prueba en un fichero `--env-file /tmp/<ID>/...`.
+- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 - Para ver una API de una librería, usa primero Context7 (máx. 3 consultas por duda). Si no basta, extrae los fuentes una sola vez: `unzip -o -q <...-sources.jar> -d /tmp/<ID>/src` y trabaja después con `grep` y `read` sobre ese directorio. No hagas `unzip -l` repetidos con filtros distintos ni `javap -c`.
 - Presupuesto por duda: si tras Context7 y una extracción de fuentes no está clara, detente y devuelve la duda con lo que sabes (versión, clase, qué no encuentras); lo decide architect.
