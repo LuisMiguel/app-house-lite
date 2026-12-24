@@ -14,6 +14,12 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(405, "Metodo no permitido"),
     OPTIMISTIC_LOCK_CONFLICT(409, "El recurso fue modificado por otra operación; recarga y vuelve a intentarlo"),
     SYSTEM_MODULE_PROTECTED(409, "Los módulos del sistema no se pueden desactivar"),
+    GROUP_NAME_DUPLICATED(409, "Ya existe un grupo con ese nombre entre sus hermanos"),
+    GROUP_CYCLE(409, "El movimiento crearía un ciclo en la jerarquía de grupos"),
+    GROUP_MOVE_OUT_OF_SCOPE(409, "El destino del movimiento está fuera del subárbol del usuario"),
+    GROUP_HAS_CHILDREN(409, "El grupo tiene grupos hijos y no se puede eliminar"),
+    GROUP_HAS_USERS(409, "El grupo tiene usuarios asignados y no se puede eliminar"),
+    GROUP_ROOT_PROTECTED(409, "El grupo raíz no se puede mover ni eliminar"),
     UNSUPPORTED_MEDIA_TYPE(415, "Tipo de contenido no soportado"),
     INTERNAL_ERROR(500, "Error interno");
 
