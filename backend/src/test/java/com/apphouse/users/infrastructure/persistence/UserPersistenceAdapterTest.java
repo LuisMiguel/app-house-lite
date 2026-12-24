@@ -7,13 +7,15 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.apphouse.users.domain.model.User;
+import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.model.UserStatus;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 
 class UserPersistenceAdapterTest {
 
@@ -65,12 +67,12 @@ class UserPersistenceAdapterTest {
 
     @Test
     void findByGroupIdRequestsPageSortedByIdAndMapsResults() {
-        given(repository.findByGroupIdOrderByIdAsc(any(Long.class), any(Pageable.class)))
+        given(repository.findByGroupIdOrderByIdAsc(any(Long.class), any(PageRequest.class)))
                 .willReturn(List.of(entity("user@example.com")));
 
         List<User> users = adapter.findByGroupId(4L, 1, 2);
 
-        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        ArgumentCaptor<PageRequest> pageableCaptor = ArgumentCaptor.forClass(PageRequest.class);
         verify(repository).findByGroupIdOrderByIdAsc(
                 org.mockito.ArgumentMatchers.eq(4L), pageableCaptor.capture());
         assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
@@ -83,6 +85,40 @@ class UserPersistenceAdapterTest {
         given(repository.countByGroupId(4L)).willReturn(3L);
 
         assertThat(adapter.countByGroupId(4L)).isEqualTo(3L);
+    }
+
+    @Test
+    void findVisiblePassesQueryAndPaginationAndMapsResults() {
+        UserQuery query = new UserQuery(
+                UserStatus.APPROVED, Set.of(4L, 5L), true, 5L);
+        given(repository.findVisible(
+                        UserStatus.APPROVED, 5L, Set.of(4L, 5L), true, PageRequest.of(1, 2)))
+                .willReturn(List.of(entity("user@example.com")));
+
+        List<User> users = adapter.findVisible(query, 1, 2);
+
+        assertThat(users).extracting(User::email).containsExactly("user@example.com");
+        verify(repository).findVisible(
+                UserStatus.APPROVED, 5L, Set.of(4L, 5L), true, PageRequest.of(1, 2));
+    }
+
+    @Test
+    void countVisiblePassesQueryAndReturnsCount() {
+        UserQuery query = new UserQuery(UserStatus.PENDING, Set.of(4L), false, null);
+        given(repository.countVisible(UserStatus.PENDING, null, Set.of(4L), false))
+                .willReturn(7L);
+
+        assertThat(adapter.countVisible(query)).isEqualTo(7L);
+    }
+
+    @Test
+    void findApprovedAdminsForModuleInGroupMapsResults() {
+        given(repository.findApprovedAdminsForModuleInGroup("users", 9L))
+                .willReturn(List.of(entity("admin@example.com")));
+
+        List<User> admins = adapter.findApprovedAdminsForModuleInGroup("users", 9L);
+
+        assertThat(admins).extracting(User::email).containsExactly("admin@example.com");
     }
 
     @Test

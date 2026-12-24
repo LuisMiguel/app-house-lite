@@ -23,6 +23,13 @@ services:
       APP_AUTH_ALLOWED_EMAIL_DOMAINS: "${APP_AUTH_ALLOWED_EMAIL_DOMAINS:-gmail.com,googlemail.com}"
       APP_AUTH_SUCCESS_REDIRECT_URI: "${APP_AUTH_SUCCESS_REDIRECT_URI:-/}"
       APP_SESSION_COOKIE_SECURE: "${APP_SESSION_COOKIE_SECURE:-false}"
+      APP_MAIL_HOST: "${APP_MAIL_HOST:-localhost}"
+      APP_MAIL_PORT: "${APP_MAIL_PORT:-25}"
+      APP_MAIL_USERNAME: "${APP_MAIL_USERNAME:-}"
+      APP_MAIL_PASSWORD: "${APP_MAIL_PASSWORD:-}"
+      APP_MAIL_SMTP_AUTH: "${APP_MAIL_SMTP_AUTH:-false}"
+      APP_MAIL_STARTTLS: "${APP_MAIL_STARTTLS:-false}"
+      APP_MAIL_FROM: "${APP_MAIL_FROM:-no-reply@apphouse.local}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
       interval: 10s

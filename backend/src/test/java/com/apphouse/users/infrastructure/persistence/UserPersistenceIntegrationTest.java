@@ -11,11 +11,13 @@ import com.apphouse.support.PostgresTestSupport;
 import com.apphouse.users.domain.model.ModuleRole;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserModuleRole;
+import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -47,9 +49,21 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
     void cleanQueryTestData() {
         JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
         jdbcTemplate.update("DELETE FROM user_module_role WHERE user_id IN "
-                + "(SELECT id FROM app_user WHERE email LIKE 'it-user-query-%')");
-        jdbcTemplate.update("DELETE FROM app_user WHERE email LIKE 'it-user-query-%'");
+                + "(SELECT id FROM app_user WHERE email LIKE 'it-user-%' "
+                + "OR email IN ('user.one@example.com', 'optimistic.user@example.com', "
+                + "'approved.user@example.com', 'duplicate.user@example.com', "
+                + "'role.user@example.com', 'bad.group@example.com'))");
+        jdbcTemplate.update("DELETE FROM app_user WHERE email LIKE 'it-user-%' "
+                + "OR email IN ('user.one@example.com', 'optimistic.user@example.com', "
+                + "'approved.user@example.com', 'duplicate.user@example.com', "
+                + "'role.user@example.com', 'bad.group@example.com')");
         jdbcTemplate.update("DELETE FROM app_group WHERE name = 'it-user-query-group'");
+        int deleted;
+        do {
+            deleted = jdbcTemplate.update("DELETE FROM app_group WHERE name LIKE 'it-user-admin-%' "
+                    + "AND NOT EXISTS (SELECT 1 FROM app_group child "
+                    + "WHERE child.parent_id = app_group.id)");
+        } while (deleted > 0);
     }
 
     @Test
@@ -156,6 +170,128 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                 .extracting(User::id)
                 .containsExactly(third.id());
         assertThat(userRepository.findByGroupId(group.id(), 5, 2)).isEmpty();
+    }
+
+    @Test
+    void findVisibleFiltersByStatusGroupVisibilityAndPagination() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group g1 = groupRepository.save(new Group(
+                null, "it-user-admin-g1", "g1", root.id(), Instant.now()));
+        Group g2 = groupRepository.save(new Group(
+                null, "it-user-admin-g2", "g2", root.id(), Instant.now()));
+        Instant now = Instant.now();
+        User g1Approved = userRepository.save(new User(
+                null, "it-user-admin-1@example.com", "One", "User",
+                UserStatus.APPROVED, g1.id(), now, now, null));
+        User g1Disabled = userRepository.save(new User(
+                null, "it-user-admin-2@example.com", "Two", "User",
+                UserStatus.DISABLED, g1.id(), now, now, null));
+        User g2Approved = userRepository.save(new User(
+                null, "it-user-admin-3@example.com", "Three", "User",
+                UserStatus.APPROVED, g2.id(), now, now, null));
+        User noGroupPending = userRepository.save(new User(
+                null, "it-user-admin-4@example.com", "Four", "User",
+                UserStatus.PENDING, null, now, null, null));
+        User noGroupRejected = userRepository.save(new User(
+                null, "it-user-admin-5@example.com", "Five", "User",
+                UserStatus.REJECTED, null, now, null, null));
+
+        UserQuery visibleG1 = new UserQuery(null, Set.of(g1.id()), false, null);
+        assertThat(userRepository.findVisible(visibleG1, 0, 10))
+                .extracting(User::id)
+                .containsExactly(g1Approved.id(), g1Disabled.id());
+        assertThat(userRepository.countVisible(visibleG1)).isEqualTo(2L);
+
+        UserQuery approvedG1 = new UserQuery(
+                UserStatus.APPROVED, Set.of(g1.id()), false, null);
+        assertThat(userRepository.findVisible(approvedG1, 0, 10))
+                .extracting(User::id)
+                .containsExactly(g1Approved.id());
+        assertThat(userRepository.countVisible(approvedG1)).isEqualTo(1L);
+
+        UserQuery exactGroupIncludingNoGroup = new UserQuery(
+                null, Set.of(g1.id()), true, g1.id());
+        assertThat(userRepository.findVisible(exactGroupIncludingNoGroup, 0, 10))
+                .extracting(User::id)
+                .containsExactly(g1Approved.id(), g1Disabled.id());
+        assertThat(userRepository.countVisible(exactGroupIncludingNoGroup)).isEqualTo(2L);
+
+        UserQuery withNoGroup = new UserQuery(null, Set.of(g1.id()), true, null);
+        assertThat(userRepository.findVisible(withNoGroup, 0, 10))
+                .extracting(User::id)
+                .containsExactly(g1Approved.id(), g1Disabled.id(),
+                        noGroupPending.id(), noGroupRejected.id());
+        assertThat(userRepository.countVisible(withNoGroup)).isEqualTo(4L);
+        assertThat(userRepository.findVisible(withNoGroup, 1, 2))
+                .extracting(User::id)
+                .containsExactly(noGroupPending.id(), noGroupRejected.id());
+
+        UserQuery pendingWithNoGroup = new UserQuery(
+                UserStatus.PENDING, Set.of(g1.id()), true, null);
+        assertThat(userRepository.findVisible(pendingWithNoGroup, 0, 10))
+                .extracting(User::id)
+                .containsExactly(noGroupPending.id());
+        assertThat(userRepository.countVisible(pendingWithNoGroup)).isEqualTo(1L);
+
+        UserQuery g2Only = new UserQuery(null, Set.of(g2.id()), false, null);
+        assertThat(userRepository.findVisible(g2Only, 0, 10))
+                .extracting(User::id)
+                .containsExactly(g2Approved.id());
+    }
+
+    @Test
+    void findApprovedAdminsForModuleInGroupFiltersStatusRoleModuleAndGroup() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group g1 = groupRepository.save(new Group(
+                null, "it-user-admin-admins-1", "g1", root.id(), Instant.now()));
+        Group g2 = groupRepository.save(new Group(
+                null, "it-user-admin-admins-2", "g2", root.id(), Instant.now()));
+        Module usersModule = moduleRepository.findByCode("users").orElseThrow();
+        Module groupsModule = moduleRepository.findByCode("groups").orElseThrow();
+        Instant now = Instant.now();
+        User admin1 = userRepository.save(new User(
+                null, "it-user-admin-a1@example.com", "Admin", "One",
+                UserStatus.APPROVED, g1.id(), now, now, null));
+        User admin2 = userRepository.save(new User(
+                null, "it-user-admin-a2@example.com", "Admin", "Two",
+                UserStatus.APPROVED, g1.id(), now, now, null));
+        User reader = userRepository.save(new User(
+                null, "it-user-admin-r@example.com", "Reader", "One",
+                UserStatus.APPROVED, g1.id(), now, now, null));
+        User pendingAdmin = userRepository.save(new User(
+                null, "it-user-admin-p@example.com", "Pending", "Admin",
+                UserStatus.PENDING, g1.id(), now, null, null));
+        User otherGroupAdmin = userRepository.save(new User(
+                null, "it-user-admin-og@example.com", "Other", "Admin",
+                UserStatus.APPROVED, g2.id(), now, now, null));
+        User groupsAdmin = userRepository.save(new User(
+                null, "it-user-admin-ga@example.com", "Groups", "Admin",
+                UserStatus.APPROVED, g1.id(), now, now, null));
+
+        userModuleRoleRepository.save(
+                new UserModuleRole(admin1.id(), usersModule.id(), ModuleRole.ADMIN));
+        userModuleRoleRepository.save(
+                new UserModuleRole(admin2.id(), usersModule.id(), ModuleRole.ADMIN));
+        userModuleRoleRepository.save(
+                new UserModuleRole(reader.id(), usersModule.id(), ModuleRole.READER));
+        userModuleRoleRepository.save(
+                new UserModuleRole(pendingAdmin.id(), usersModule.id(), ModuleRole.ADMIN));
+        userModuleRoleRepository.save(
+                new UserModuleRole(otherGroupAdmin.id(), usersModule.id(), ModuleRole.ADMIN));
+        userModuleRoleRepository.save(
+                new UserModuleRole(groupsAdmin.id(), groupsModule.id(), ModuleRole.ADMIN));
+
+        assertThat(userRepository.findApprovedAdminsForModuleInGroup("users", g1.id()))
+                .extracting(User::id)
+                .containsExactly(admin1.id(), admin2.id());
+        assertThat(userRepository.findApprovedAdminsForModuleInGroup("users", g2.id()))
+                .extracting(User::id)
+                .containsExactly(otherGroupAdmin.id());
+        assertThat(userRepository.findApprovedAdminsForModuleInGroup("groups", g1.id()))
+                .extracting(User::id)
+                .containsExactly(groupsAdmin.id());
+        assertThat(userRepository.findApprovedAdminsForModuleInGroup("users", 999999L))
+                .isEmpty();
     }
 
     @Test
