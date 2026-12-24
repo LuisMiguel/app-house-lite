@@ -89,20 +89,29 @@ src/main/java/com/apphouse/
 │                                           AuthEntryPoint, AuthAccessDeniedHandler
 ├── users/
 │   ├── domain/
-│   │   ├── model/                          User, UserStatus, ModuleRole, UserModuleRole,
-│   │   │                                   UserVisibleModule, InitialAdminException,
-│   │   │                                   InvalidEmailException
+│   │   ├── model/                          User (transiciones de estado, withDetails,
+│   │   │                                   changeGroup), UserStatus, ModuleRole,
+│   │   │                                   UserModuleRole, UserVisibleModule, UserQuery,
+│   │   │                                   UserPage, UserDetail, UserModuleEntry,
+│   │   │                                   UpdateUserCommand y excepciones de dominio
 │   │   └── port/
-│   │       ├── in/                         InitialAdminUseCase, UserModulesUseCase
-│   │       └── out/                        UserRepository, UserModuleRoleRepository
-│   ├── application/service/                InitialAdminService, UserVisibleModulesService
+│   │       ├── in/                         InitialAdminUseCase, UserModulesUseCase,
+│   │       │                               UserAdministrationUseCase
+│   │       └── out/                        UserRepository, UserModuleRoleRepository,
+│   │                                       UserNotificationPort
+│   ├── application/service/                InitialAdminService, UserVisibleModulesService,
+│   │                                       UserAdministrationService y UserAccessResolver
+│   │                                       (autorización provisional ADR-016)
 │   ├── api/
 │   │   ├── UserModulesController.java      GET /api/v1/me/modules
-│   │   ├── dto/MeModuleResponse.java
-│   │   └── mapper/MeModuleResponseMapper.java
+│   │   ├── UserAdministrationController.java  administración de usuarios (/api/v1/users)
+│   │   ├── dto/                            MeModuleResponse y DTOs de usuarios
+│   │   └── mapper/                         MeModuleResponseMapper y
+│   │                                       UserAdministrationResponseMapper
 │   └── infrastructure/
 │       ├── bootstrap/                      InitialAdminRunner y su configuración
 │       ├── config/UserConfiguration.java
+│       ├── notification/                   SmtpUserNotificationAdapter (correo SMTP)
 │       └── persistence/                    entidades JPA, mappers y adaptadores
 └── shared/api/
     ├── docs/OpenApiConfiguration.java      metadatos, esquema de sesión y endpoints OAuth2
@@ -156,12 +165,20 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_AUTH_SUCCESS_REDIRECT_URI` → `app.auth.success-redirect-uri` | `/` | URI de redirección tras un login correcto |
 | `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `false` | `true` en producción con HTTPS; `false` solo para HTTP local |
 | `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` |
+| `APP_MAIL_HOST` → `spring.mail.host` | `localhost` | host SMTP para los correos de usuarios |
+| `APP_MAIL_PORT` → `spring.mail.port` | `25` | puerto SMTP |
+| `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | vacíos | credenciales SMTP opcionales; solo por entorno |
+| `APP_MAIL_SMTP_AUTH` → `spring.mail.properties.mail.smtp.auth` | `false` | autenticación SMTP |
+| `APP_MAIL_STARTTLS` → `spring.mail.properties.mail.smtp.starttls.enable` | `false` | STARTTLS SMTP |
+| `APP_MAIL_FROM` → `app.mail.from` | `no-reply@apphouse.local` | remitente de los correos de la aplicación |
+| timeouts SMTP (`connectiontimeout`/`timeout`/`writetimeout`) | `5000` ms | fijos en `application.yml` |
 
-Las credenciales de la base de datos, las de Google y el email del administrador inicial se leen
-**solo** de variables de entorno: no hay secretos en el código ni en la configuración versionada.
-`.env` está ignorado por Git; `.env.example` documenta los nombres de las variables sin valores
-reales. Las pruebas usan credenciales ficticias de client Google en
-`src/test/resources/application.properties` y no contactan con Google.
+Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
+administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
+la configuración versionada. `.env` está ignorado por Git; `.env.example` documenta los nombres de
+las variables sin valores reales. Las pruebas usan credenciales ficticias de client Google en
+`src/test/resources/application.properties`, no contactan con Google y apuntan el SMTP a un puerto
+no alcanzable salvo en las pruebas de correo, que usan un servidor SMTP simulado local.
 
 `docker-compose.yml` exige `APP_DB_USERNAME` y `APP_DB_PASSWORD` (falla si faltan) y construye
 `APP_DB_URL` contra el servicio `postgres`.
@@ -321,6 +338,11 @@ en ese documento.
 | Eliminar un grupo con grupos hijos | `409` | `GROUP_HAS_CHILDREN` |
 | Eliminar un grupo con usuarios asignados | `409` | `GROUP_HAS_USERS` |
 | Mover o eliminar el grupo raíz | `409` | `GROUP_ROOT_PROTECTED` |
+| Transición de estado de usuario no permitida | `409` | `INVALID_STATE_TRANSITION` |
+| Rol solicitado o actual del usuario superior al rol propio en el módulo | `403` | `ROLE_EXCEEDS_OWN` |
+| Auto-deshabilitación de un administrador | `409` | `SELF_DISABLE_FORBIDDEN` |
+| Reducción del propio rol en el módulo `users` | `409` | `SELF_ROLE_REDUCTION_FORBIDDEN` |
+| Operación que dejaría `users` sin administradores aprobados | `409` | `LAST_ADMIN_PROTECTED` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -390,7 +412,9 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `DeclaredModuleTest`, `ModuleTest`, `ModuleCatalogServiceTest`, `UserVisibleModulesServiceTest`, `ModuleResponseMapperTest`, `MeModuleResponseMapperTest`, `ModuleCatalogVerifierTest`, `ModuleConfigurationTest`, `UserConfigurationTest` | Unitarias (JUnit 5 + Mockito) de dominio, servicios, mappers, configuración y verificador de arranque |
 | `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401, 403 y 409, incluido `ApiException`) | MockMvc standalone (manejo de errores) |
 | `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` (incluye `SYSTEM_MODULE_PROTECTED`) |
-| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `UserModuleRolePersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `UserNotificationIntegrationTest`, `UserNotificationFailureIntegrationTest` | Integración con servidor SMTP simulado `FakeSmtpServer` (éxito y fallo de envío) |
+| `UserAccessResolverTest`, `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de autorización, caso de uso, controlador, dominio, mapper y adaptador SMTP |
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
 | `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api` y `users.api`) |
 
@@ -444,6 +468,20 @@ cubre los ocho endpoints `/api/v1/groups` con MockMvc, sesión y CSRF: 201/200/2
 400, 401/403/404/409, ocultación 404 de grupos ajenos, árbol anidado, paginación, conflicto de
 versión, limpieza de datos de prueba y contrato OpenAPI.
 
+HIST-014 añade pruebas unitarias de dominio (`User` con todas las transiciones, `withDetails`,
+`changeGroup` y versión), `UserAccessResolver` (rol `users`, subárbol, usuarios sin grupo visibles
+solo con alcance sobre la raíz), `UserAdministrationService` (listado/filtros, detalle con módulos,
+contador, modificación, grupo, rol, aprobar/rechazar/reabrir/deshabilitar/rehabilitar, tope de
+roles, protecciones propia y del último administrador y fallo de correo no revertido), adaptador
+SMTP, mapper y controlador. `UsersAdministrationApiIntegrationTest` cubre con MockMvc, sesión y CSRF
+los 11 endpoints de `/api/v1/users`, validaciones 400, códigos 401/403/404/409, filtros y
+paginación, alcance de grupo, tope de roles, protecciones, conflicto de versión, efecto en la
+siguiente petición del usuario afectado y contrato `/v3/api-docs`. `UserNotificationIntegrationTest`
+y `UserNotificationFailureIntegrationTest` usan `FakeSmtpServer` (puerto dinámico) para verificar
+correo de bienvenida, aviso a administradores del grupo raíz al registrarse o reabrir y que un fallo
+SMTP no revierte la operación y queda en el log sin datos sensibles. Los datos de prueba se limpian
+tras cada test preservando raíz, módulos semilla y administrador inicial.
+
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
 sin lógica). Además, el código nuevo/modificado de HIST-009 se mide por separado y debe mantener
@@ -469,6 +507,17 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `DELETE /api/v1/groups/{id}` | `204` sin cuerpo; elimina un grupo vacío del subárbol visible; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_HAS_CHILDREN`/`409 GROUP_HAS_USERS` |
 | `PUT /api/v1/groups/{id}/parent` | `200` con el grupo movido y nueva `version`; cuerpo con `parentId` y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404` (grupo o destino inexistente)/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_CYCLE`/`409 GROUP_MOVE_OUT_OF_SCOPE`/`409 GROUP_NAME_DUPLICATED`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `GET /api/v1/groups/{id}/users` | `200` con la página de usuarios (`content`, `page`, `size`, `totalElements`, `totalPages`), orden ascendente por `id` y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); requiere rol `READER` o `ADMIN`; `400`/`401`/`403`/`404` |
+| `GET /api/v1/users` | `200` con la página de usuarios visibles del subárbol (`UserPageResponse`) ordenada por `id`; filtros opcionales `status`, `groupId`, `page` y `size`; requiere rol `READER` o `ADMIN` sobre `users`; usuarios sin grupo (`PENDING`/`REJECTED`) visibles solo con alcance sobre la raíz; `400`/`401`/`403`/`404` |
+| `GET /api/v1/users/pending-count` | `200` con `{"count": n}` de usuarios `PENDING` visibles; requiere rol `READER` o `ADMIN` sobre `users`; `401`/`403`/`404` |
+| `GET /api/v1/users/{id}` | `200` con `UserDetailResponse`: datos, `version` y todos los módulos activos con `code`, `name` y rol (`NO_ACCESS` si no hay fila o el usuario está `PENDING`/`REJECTED`); requiere rol `READER` o `ADMIN`; `401`/`403`/`404` (también si el usuario queda fuera del alcance) |
+| `PATCH /api/v1/users/{id}` | `200` con `UserDetailResponse`; cuerpo con `firstName`/`lastName` (al menos uno, no vacíos, máximos 120/200) y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `PUT /api/v1/users/{id}/group` | `200` con `UserDetailResponse`; cuerpo con `groupId` y `version`; solo `APPROVED`/`DISABLED` y grupo del subárbol visible; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `PUT /api/v1/users/{id}/modules/{moduleCode}/role` | `200` con `UserDetailResponse`; cuerpo con `role` (`NO_ACCESS`/`READER`/`ADMIN`); módulo activo y usuario `APPROVED`/`DISABLED`; aplica tope de roles y protecciones de rol propio y último administrador; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403 ROLE_EXCEEDS_OWN`/`404`/`409` |
+| `POST /api/v1/users/{id}/approve` | `200` con `UserDetailResponse`; cuerpo con `groupId` obligatorio y `modules` opcional (mapa `moduleCode` → rol; los no indicados quedan `NO_ACCESS`); `PENDING` → `APPROVED`, registra `approvedAt` y envía correo de bienvenida; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
+| `POST /api/v1/users/{id}/reject` | `200` con `UserDetailResponse`; `PENDING` → `REJECTED`, limpia grupo, `approvedAt` y roles; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
+| `POST /api/v1/users/{id}/reopen` | `200` con `UserDetailResponse`; `REJECTED` → `PENDING`, limpia grupo, `approvedAt` y roles y avisa a los administradores del grupo raíz; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
+| `POST /api/v1/users/{id}/disable` | `200` con `UserDetailResponse`; `APPROVED` → `DISABLED` conservando grupo, roles y `approvedAt`; protege la auto-deshabilitación y el último administrador; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 SELF_DISABLE_FORBIDDEN`/`409 LAST_ADMIN_PROTECTED` |
+| `POST /api/v1/users/{id}/enable` | `200` con `UserDetailResponse`; `DISABLED` → `APPROVED` conservando grupo, roles y `approvedAt`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a la URI de éxito, `401`/`403` uniformes; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
@@ -483,7 +532,10 @@ documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oau
 `@SecurityRequirement(name = "sessionCookie")` y respuestas `ErrorResponse` (200/400/401/403/404/409).
 HIST-013 añade al contrato las ocho operaciones de `/api/v1/groups` con
 `@SecurityRequirement(name = "sessionCookie")` y respuestas de error uniformes; `PUT /{id}/parent`
-exige `version` igual que el resto de modificaciones.
+exige `version` igual que el resto de modificaciones. HIST-014 añade al contrato las once
+operaciones de `/api/v1/users` con `sessionCookie`, esquemas `UserResponse`, `UserDetailResponse`,
+`UserPageResponse`, `UserModuleResponse`, `PendingCountResponse`, `UpdateUserRequest`,
+`UpdateUserGroupRequest`, `UpdateUserModuleRoleRequest`, `ApproveUserRequest` y `ErrorResponse`.
 Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para consultarlo, arranca en
 perfil `local`:
 
@@ -517,6 +569,9 @@ El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` 
     para construir `APP_DB_URL` hacia el servicio `postgres`. Desde HIST-010 debe recibir también
     `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), además de opcionalmente
     `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`.
+    Desde HIST-014 pasa también `APP_MAIL_HOST`, `APP_MAIL_PORT`, `APP_MAIL_USERNAME`,
+    `APP_MAIL_PASSWORD`, `APP_MAIL_SMTP_AUTH`, `APP_MAIL_STARTTLS` y `APP_MAIL_FROM` (con valores
+    por defecto no secretos; las credenciales reales solo por entorno).
 - `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
   secreto entra en el contexto de build.
 
@@ -541,6 +596,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-24 | Development Backend (HIST-014): API REST de administración de usuarios bajo `/api/v1/users` (`GET` paginado con filtros, `GET /pending-count`, `GET /{id}`, `PATCH /{id}`, `PUT /{id}/group`, `PUT /{id}/modules/{moduleCode}/role`, `POST /{id}/approve`, `/reject`, `/reopen`, `/disable`, `/enable`); dominio `users` con transiciones de estado, `withDetails`/`changeGroup` con versión y modelos de listado/detalle; `UserAccessResolver` provisional por rol `users` y subárbol (ADR-016); `UserAdministrationService` con tope de roles, protecciones propias y del último administrador; puertos/adaptadores JPA nuevos; correo de bienvenida y aviso de nuevos pendientes por `UserNotificationPort` y `SmtpUserNotificationAdapter` configurado por variables de entorno; códigos `INVALID_STATE_TRANSITION`, `ROLE_EXCEEDS_OWN`, `SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN` y `LAST_ADMIN_PROTECTED`; DTOs/mappers/OpenAPI; `FakeSmtpServer` y pruebas unitarias, de integración y de fallo de correo; README, `.env.example` y `docker-compose.yml` actualizados |
 | 2026-12-24 | Development Backend (HIST-013): API REST de gestión de grupos bajo `/api/v1/groups` (`POST`, `GET`, `GET /tree`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`, `PUT /{id}/parent` y `GET /{id}/users` paginado); dominio ampliado (`withDetails`, `changeParent` con versión, comandos, resumen/página de usuarios y excepciones); `GroupManagementUseCase`/`GroupManagementService` y `GroupAccessResolver` (autorización provisional por rol `READER`/`ADMIN` y subárbol visible, 404 para grupos ajenos o sin rol, 403 para escritura de `READER` o usuario no aprobado); puertos/adaptadores JPA con unicidad de nombre entre hermanos, borrado con verificación y paginación de usuarios; errores nuevos (`GROUP_NAME_DUPLICATED`, `GROUP_CYCLE`, `GROUP_MOVE_OUT_OF_SCOPE`, `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS`, `GROUP_ROOT_PROTECTED`); DTOs/mappers/OpenAPI; `docs/api/error-codes.md`; pruebas unitarias, de integración, OpenAPI y ArchUnit; README actualizado |
 | 2026-12-23 | Development Backend (HIST-012): catálogo de módulos `GET/PUT /api/v1/modules`, `GET /api/v1/modules/{code}` y `GET /api/v1/me/modules`; `DeclaredModule` como fuente única en código (`users`, `groups`, `modules`, `access-logs`), `ModuleCatalogUseCase`/`ModuleCatalogService` y `UserModulesUseCase`/`UserVisibleModulesService`; `ModuleController`, `UserModulesController`, DTOs/mappers y OpenAPI; comprobación provisional de rol sobre `modules` (`READER`/`ADMIN` lectura, `ADMIN` edición); `code` inmutable, bloqueo optimista con `version`, `409 SYSTEM_MODULE_PROTECTED` y `ApiException` en `shared/api/error`; `ModuleCatalogVerifier` de arranque; inactivos visibles en `/api/v1/modules` y ocultos en `/api/v1/me/modules`; sin `POST`/`DELETE` (`405`); `docs/api/error-codes.md`, `docs/design/DESIGN-012.md` y `docs/adr/ADR-014.md`; pruebas unitarias, de integración, arranque y OpenAPI; README actualizado |
 | 2026-12-22 | Development Backend (HIST-011): códigos de error estables con `status`, `code`, `message`, `details` y `fieldErrors` en `GlobalExceptionHandler` y `ApiErrorController` (`ErrorCode`, `FieldErrorCode`, `FieldErrorDetail`); catálogo `docs/api/error-codes.md` verificado por test; migración `V3__add_optimistic_lock_version.sql` con `version INTEGER NOT NULL DEFAULT 0` en `app_user`, `app_group` y `app_module`; `@Version` en JPA, `version` simple en dominio, mapeo en mappers y `saveAndFlush` en adaptadores; conflicto de versión a `409 OPTIMISTIC_LOCK_CONFLICT`; `version` en `/api/v1/auth/me`; OpenAPI con esquema de error y `version`; pruebas unitarias, de integración y de contrato; README actualizado |
