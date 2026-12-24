@@ -37,6 +37,11 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `GROUP_HAS_CHILDREN` | 409 | El grupo tiene grupos hijos y no se puede eliminar. |
 | `GROUP_HAS_USERS` | 409 | El grupo tiene usuarios asignados y no se puede eliminar. |
 | `GROUP_ROOT_PROTECTED` | 409 | El grupo raíz no se puede mover ni eliminar. |
+| `INVALID_STATE_TRANSITION` | 409 | La transición de estado del usuario no está permitida en su estado actual (`PENDING`, `APPROVED`, `REJECTED`, `DISABLED`). |
+| `ROLE_EXCEEDS_OWN` | 403 | El rol solicitado o el rol actual del usuario supera el rol que el actor tiene en ese módulo. |
+| `SELF_DISABLE_FORBIDDEN` | 409 | Un administrador no puede deshabilitarse a sí mismo. |
+| `SELF_ROLE_REDUCTION_FORBIDDEN` | 409 | Un administrador no puede reducir su propio rol en el módulo `users`. |
+| `LAST_ADMIN_PROTECTED` | 409 | La operación dejaría el módulo `users` sin ningún administrador aprobado. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
 
