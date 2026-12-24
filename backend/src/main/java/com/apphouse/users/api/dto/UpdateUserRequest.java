@@ -10,8 +10,8 @@ import jakarta.validation.constraints.Size;
  * Cuerpo de {@code PATCH /api/v1/users/{id}}. Exige versión y al menos uno de nombre o apellidos.
  */
 public record UpdateUserRequest(
-        @Size(max = 120) @Pattern(regexp = ".*\\S.*") String firstName,
-        @Size(max = 200) @Pattern(regexp = ".*\\S.*") String lastName,
+        @Size(max = 120) @Pattern(regexp = "\\S.*", flags = Pattern.Flag.DOTALL) String firstName,
+        @Size(max = 200) @Pattern(regexp = "\\S.*", flags = Pattern.Flag.DOTALL) String lastName,
         @NotNull @Min(0) Integer version) {
 
     @AssertTrue(message = "firstName or lastName is required")

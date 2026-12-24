@@ -438,6 +438,32 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void updateUserRejectsBlankNamesAndAcceptsMultilineNonBlankName() throws Exception {
+        String url = "/api/v1/users/" + editable.id();
+        expectValidation(patch(url)
+                .with(user(scopeAdmin.email()))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"lastName\":\" \\t \",\"version\":0}"),
+                "lastName", "PATTERN");
+        expectValidation(patch(url)
+                .with(user(scopeAdmin.email()))
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"firstName\":\"" + " ".repeat(120) + "\",\"version\":0}"),
+                "firstName", "PATTERN");
+
+        mockMvc.perform(patch(url)
+                        .with(user(scopeAdmin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"A\\nB\",\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.firstName").value("A\nB"))
+                .andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
     void changeGroupMovesVisibleUsersAndRejectsInvalidTransitions() throws Exception {
         mockMvc.perform(put("/api/v1/users/" + changeable.id() + "/group")
                         .with(user(scopeAdmin.email()))
