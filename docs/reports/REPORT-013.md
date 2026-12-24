@@ -17,23 +17,23 @@
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-013.md` · PR: pendiente / rama `feature/HIST-013-group-management` · Commit verificado: `aa40cfc` · Iteraciones (dev 1, verify —, devops 1)
+Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-013.md` · PR: pendiente / rama `feature/HIST-013-group-management` · Commit verificado: `b7909fc` (código en `aa40cfc`) · Iteraciones (dev 1, verify 1, devops 1)
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | | | |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
+| 1 | Compila | ✅ | `./mvnw -B -ntp verify` en `backend/` → BUILD SUCCESS | `aa40cfc` |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | 342 ejecutadas / 0 fallidas / 0 errores / 0 omitidas (`Tests run: 342, Failures: 0, Errors: 0, Skipped: 0`) | `aa40cfc` |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | `python3 scripts/jacoco-coverage.py --base f5065a7` → 99.5 % (369/371 líneas, nivel clase); Sonar `new_coverage` 96.9 %; global informativa 98.7 % (1252/1269). CSV generado por JaCoCo en `mvn verify` | `aa40cfc` |
+| 4 | Duplicación | ✅ | SonarQube `app-house-backend`: global 0.6 %, new code 0.36 % (umbral ≤ 5 %); medidas vía MCP `sonarqube` (`get_component_measures`) | `aa40cfc` |
+| 5 | Criterios de aceptación | ✅ | 12/12 con evidencia (ver tabla CA en Detalle de verificación) | `aa40cfc` |
+| 6 | Secretos | ✅ | `grep` de patrones de credenciales/claves en `backend/src` y `backend/src/main/resources` → 0 coincidencias literales; solo variables de entorno (`backend/src/main/resources/application.yml:7,22`); Sonar security hotspots: 0 | `aa40cfc` |
+| 7 | Vulnerabilidades críticas | ✅ | OSV `python3 scripts/osv-check.py /tmp/HIST-013/deps.txt`: 170 coordenadas, 0 vulnerabilidades; control `log4j-core:2.14.1` → 8 avisos (consulta fiable). `versions:display-dependency-updates`: 0 dependencias directas desactualizadas (actualizaciones solo en `Dependency Management` de Spring Boot, informativo). Sonar: 1 vulnerabilidad preexistente `java:S3330` en `SecurityConfiguration.java:101` (fuera del diff, MINOR/LOW) | `aa40cfc` |
+| 8 | Seguridad de código | ✅ | Validación de entrada: `@Validated` (`GroupController.java:59`) + `@Valid` (`:121,306,412`) + `@Min/@Max` (`:465-466`) + DTOs `CreateGroupRequest.java:11-13`, `UpdateGroupRequest.java:12-14`, `MoveGroupRequest.java:10-11`; errores centralizados en `GlobalExceptionHandler.java:31,48,98,105,111`; autorización y ocultación 404 en `GroupAccessResolver.java:53-73,75-96`; CSRF estándar; sin logs ni datos sensibles en el código nuevo/DTOs | `aa40cfc` |
 | 9 | Regresión (Bugfix) | n.a. | Feature | |
 | 10 | Tests intactos (Refactor) | n.a. | Feature | |
-| 11 | Documentación | | | |
+| 11 | Documentación | ✅ | `backend/README.md:318-323,438-484,544` (endpoints, errores, pruebas, OpenAPI, historial); `docs/api/error-codes.md:34-39` (6 códigos 409 nuevos); OpenAPI generado desde anotaciones y verificado en `GroupsApiIntegrationTest.java:630-735`; `docs/adr/ADR-015.md` presente | `aa40cfc` |
 | 12 | Operación | ✅ | Ver sección Operación: build y `--no-cache` OK, compose `up -d --wait` healthy, salud 200, recuperación tras reinicio, usuario no root y 0 secretos en `dind` | `aa40cfc` |
 | 13 | Trazabilidad | | | |
 
@@ -42,6 +42,7 @@ Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | DEP-009 | Baja | El empaquetado Maven/Spring Boot no es bit-reproducible: dos builds `--no-cache` del mismo commit producen el mismo tamaño (288 490 835 bytes) pero distinto sha256 de `/app/app.jar` y distinto ID de imagen por marcas de tiempo del archivo (`backend/pom.xml:116`, `backend/Dockerfile:20`). Preexistente y sin cambios en HIST-013. | Planificar en deuda técnica: fijar `project.build.outputTimestamp` o `SOURCE_DATE_EPOCH` en el empaquetado. No bloquea HIST-013. |
+| VAL-013 | Baja | Mover un grupo a su mismo padre responde 200 conservando la misma `version` (Hibernate no emite UPDATE al no cambiar `parent_id`): `GroupManagementService.java:114-134`, prueba `GroupManagementServiceTest.java:360-375` y `GroupsApiIntegrationTest.java:444-451`; DESIGN-013:51 lo describe como "actualización válida de versión". No incumple CA1-12 (solo cambia el contrato en un no-op). | Planificar mejora: documentar la idempotencia en README/OpenAPI o forzar incremento de versión si se desea semántica de actualización. No bloquea HIST-013. |
 
 ## Riesgos abiertos y excepciones
 
@@ -49,7 +50,7 @@ Ninguna excepción de operación. Riesgos aceptados en G1/DESIGN-013 (RSK-094 a 
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna.
+Ninguna que cambie decisiones aprobadas. Nota de implementación (declarada por `dev`): mover un grupo a su mismo padre devuelve 200 y conserva la `version` (sin UPDATE de Hibernate) (`GroupManagementService.java:114-134`, `GroupPersistenceAdapter.java:59-68`, `GroupsApiIntegrationTest.java:444-451`); permitido por DESIGN-013:51 y sin efecto en CA1-12; registrado como VAL-013 (Baja).
 
 ## Trazabilidad y PR
 
@@ -100,8 +101,38 @@ Origen → DESIGN → código → tests → REPORT. PR: pendiente (ver review).
 
 ## Detalle de verificación (solo valores medidos)
 
-Pendiente de verify.
+**Comandos y resultados (commit `aa40cfc`, HEAD de código; REPORT en `b7909fc`)**
+
+- Compilación y pruebas: `./mvnw -B -ntp -l /tmp/HIST-013/mvn-verify.log verify` en `backend/` → BUILD SUCCESS; 342 tests, 0 fallos, 0 errores, 0 omitidos (incluye `HexagonalArchitectureTest` 6/6, `GroupsApiIntegrationTest` 20/20, `GroupManagementServiceTest` 34/34, `GroupPersistenceIntegrationTest` 7/7, `ErrorCodesCatalogTest` 4/4).
+- Cobertura JaCoCo: CSV/HTML/XML en `backend/target/site/jacoco/` (`backend/pom.xml:119-142`). `python3 scripts/jacoco-coverage.py --base f5065a7` → nuevo/modificado 99.5 % (369/371 líneas, nivel clase; `GroupController.java` 96.7 % 59/61, resto 100 %); global informativa 98.7 % (1252/1269). 5 interfaces/puertos sin datos JaCoCo. SonarQube `new_coverage` 96.9 %.
+- SonarQube (MCP `sonarqube`): análisis con `./mvnw -B -ntp -o -l /tmp/HIST-013/mvn-sonar.log org.sonarsource.scanner.maven:sonar-maven-plugin:4.0.0.4121:sonar -Dsonar.projectKey=app-house-backend -Dsonar.host.url=http://sonarqube:9000 -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml -Dsonar.exclusions=target/**,.sonar/**` (Community Build sin soporte multirrama; análisis sobre `app-house-backend`) → medidas: coverage 97.6 %, new_coverage 96.9 %, duplicated_lines_density 0.6 %, new_duplicated_lines_density 0.3631 %, bugs 0, new_bugs 0, code_smells 1, vulnerabilities 1, complexity 477 y cognitive_complexity 178 (informativos). Quality Gate `ERROR` únicamente por `new_violations=1`, que corresponde al issue preexistente `java:S3330` en `SecurityConfiguration.java:101` (creado 2026-12-22, fuera del diff `f5065a7..HEAD`; MINOR/LOW). Issues abiertos totales 2, ambos preexistentes y fuera del diff; 0 issues en ficheros de HIST-013. Security hotspots: 0.
+- Dependencias: `./mvnw -B -ntp -o -l /tmp/HIST-013/mvn-deps.log dependency:list -DoutputFile=/tmp/HIST-013/deps.txt`; `python3 scripts/osv-check.py /tmp/HIST-013/deps.txt` → 170 coordenadas Maven, control `log4j-core:2.14.1` → 8 avisos (consulta fiable), `VULNERABILIDADES (ids): 0`. `./mvnw -B -ntp -o -l /tmp/HIST-013/mvn-outdated.log org.codehaus.mojo:versions-maven-plugin:display-dependency-updates` → "No dependencies in Dependencies have newer versions"; actualizaciones listadas solo en `Dependency Management` gestionado por Spring Boot 4.2.1 (informativo).
+- Secretos: `grep` de credenciales literales en `backend/src` y `backend/src/main/resources` → 0 coincidencias; `application.yml:7` `${APP_DB_PASSWORD}` y `:22` `${GOOGLE_CLIENT_SECRET}`; Sonar text/secrets analizó 183 ficheros y security hotspots = 0. Sin cambios en `backend/pom.xml`, `docker-compose.yml`, `backend/Dockerfile`, `backend/.dockerignore`, `scripts` (`git diff --name-only f5065a7..HEAD` vacío para esas rutas).
+- ArchUnit: `HexagonalArchitectureTest.java:67-76` permite `groups.application` → `users.domain`/`modules.domain`; `:102-106`, `:156-168` API sin infraestructura; `:170-175` `shared.api.error` transversal; 6/6 pruebas OK.
+- Seguridad de código (lectura con fichero:línea): validación en DTOs (`CreateGroupRequest.java:11-13`, `UpdateGroupRequest.java:12-14`, `MoveGroupRequest.java:10-11`) y parámetros (`GroupController.java:465-466` `@Min(0)`/`@Min(1)@Max(100)`); errores centralizados en `GlobalExceptionHandler.java:31` (`@RestControllerAdvice`), `:36-60` validación 400, `:92-103` 403/409 versión, `:105-114` `ApiException`/500 sin detalles internos; autorización provisional y subárbol en `GroupAccessResolver.java:53-73` (404/409 fuera de alcance) y `:75-96` (`READER` escritura → 403, sin rol/`NO_ACCESS` → 404); `GroupController.java:477-503` traduce a `ErrorCode` sin exponer mensajes internos; CSRF y sesión por la configuración existente (`GroupsApiIntegrationTest.java:207-220` verifica 403 sin CSRF y no persistencia). DTOs de salida sin secretos (`GroupResponse`, `GroupUserResponse.java:6-11` con id/email/nombre/estado; el listado de usuarios es endpoint autorizado de lectura).
+
+**Criterios de aceptación HIST-013**
+
+| CA | Resultado | Evidencia |
+|---|---|---|
+| 1 | ✅ | `./mvnw verify` → BUILD SUCCESS, 342 tests / 0 fallidas (log `/tmp/HIST-013/mvn-verify.log`) |
+| 2 | ✅ | `GroupController.java:118-475` expone los 8 endpoints bajo `/api/v1/groups`; integración `GroupsApiIntegrationTest.java:131-628` (create/list/get/update/delete/move/tree/users paginado) |
+| 3 | ✅ | DTOs validados (`CreateGroupRequest.java:11-13`, `UpdateGroupRequest.java:12-14`) y `GroupController.java:121,306,412`; 400 `VALIDATION_ERROR` por `GlobalExceptionHandler.java:36-60` (`GroupsApiIntegrationTest.java:186-196,356-367`); duplicado 409 `GROUP_NAME_DUPLICATED` (`GroupsApiIntegrationTest.java:152-183,324-335`) |
+| 4 | ✅ | `GroupManagementService.java:114-134` (destino, ciclo y alcance) y `GroupsApiIntegrationTest.java:430-510` (cambio de padre, `GROUP_CYCLE` propio/descendiente, `GROUP_MOVE_OUT_OF_SCOPE`) |
+| 5 | ✅ | `GroupManagementService.java:96-111` y `GroupsApiIntegrationTest.java:386-428` (`GROUP_ROOT_PROTECTED`, `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS`, raíz no movible en `:455-463`) |
+| 6 | ✅ | `GroupAccessResolver.java:75-97`; pruebas `GroupsApiIntegrationTest.java:198-205,240-258,357-384,512-542,612-627` (`ADMIN` en subárbol, `READER` solo lectura, `READER` escritura 403, sin rol/`NO_ACCESS`/sin grupo 404, no aprobado 403, sin sesión 401 en `:118-129`) |
+| 7 | ✅ | `GroupAccessResolver.java:53-59` y `GroupsApiIntegrationTest.java:273-296,417-421,612-618` (grupo fuera de subárbol → 404, no 403) |
+| 8 | ✅ | `GroupsApiIntegrationTest.java:337-353` (update versión obsoleta) y `:512-528` (move versión obsoleta) → 409 `OPTIMISTIC_LOCK_CONFLICT`; `GlobalExceptionHandler.java:98-103` |
+| 9 | ✅ | Árbol de 4 niveles raíz→scope→child→grandChild en `GroupsApiIntegrationTest.java:83-91`; pruebas de alcance, ciclos y borrados (`:240-298,386-510`) y servicio `GroupManagementServiceTest.java` |
+| 10 | ✅ | Contrato `/v3/api-docs` con las 8 rutas y esquemas verificado en `GroupsApiIntegrationTest.java:629-735`; 6 códigos nuevos en `docs/api/error-codes.md:34-39`; `ErrorCodesCatalogTest` 4/4 |
+| 11 | ✅ | CSV JaCoCo generado en `mvn verify` (`backend/pom.xml:129-142`); cobertura nuevo/modificado 99.5 % (script) / `new_coverage` 96.9 % (Sonar) ≥ 80 % |
+| 12 | ✅ | 0 secretos en código/config (`grep` y Sonar hotspots 0); `application.yml:7,22` solo referencias a variables de entorno |
+
+**Desviación declarada por dev (mover al mismo padre)**
+
+`GroupsApiIntegrationTest.java:444-451` y `GroupManagementServiceTest.java:360-375` confirman que mover un grupo a su mismo padre responde 200 y conserva la `version` (Hibernate no emite UPDATE). No altera los CA: el cambio real de padre sí incrementa la versión (`:441-442`) y los conflictos de versión en cambios reales devuelven 409 (`:337-353,512-528`). Queda registrado como VAL-013 (Baja) en Hallazgos abiertos.
 
 ## Historial
 
 - it.1 (2026-12-24): devops OK; gate 12 cumplido en `dind` (build 36.626 s, `--no-cache` 2m19.374 s, arranque healthy 17.494 s, recuperación 4.670 s, 0 secretos); DEP-009 Baja abierto (empaquetado no bit-reproducible, preexistente).
+- it.2 (2026-12-24): verify OK; gates 1-8 y 11 cumplidos en `aa40cfc` (342 tests, cobertura nuevo 99.5 %, duplicación 0.6 %, 0 secretos, OSV 0 vulnerabilidades, 12/12 CA); VAL-013 Baja registrado por desviación de no-op al mover al mismo padre.
