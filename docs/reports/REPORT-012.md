@@ -1,6 +1,6 @@
 # REPORT-012
 
-<!-- Informe en curso: secciones de operación (devops) y verificación (verify); review pendiente. -->
+<!-- Informe completo: operación (devops), verificación (verify) y revisión (review); G2 pendiente de la persona. -->
 
 ## Ficha de decisión (G2)
 
@@ -8,15 +8,15 @@
 |---|---|
 | **Qué decides** | Si HIST-012 (Catálogo de módulos) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Pendiente de verify y review |
-| **Verificado (ver Gates)** | Pendiente de verify y review · Gate 12 (Operación) ✅ en devops |
-| **Debes mirar tú** | Pendiente de verify y review |
+| **Recomendación del agente** | **Aprobado con observaciones**: sin hallazgos Críticos ni Altos nuevos; quedan abiertos `VAL-001` (Media) y `SEC-001` (Baja) heredados fuera del diff, y `REV-001`/`REV-002` (Baja); cada uno con acción planificada. La PR aún no está abierta y requiere tu confirmación; sin ella y sin revisión técnica de una persona distinta del autor no se cumple "Done". |
+| **Verificado (ver Gates)** | Gates 1–8 y 11 ✅ en verify sobre `3bdd7e1` (código en `73e1be0`): 263/263 pruebas, cobertura nuevo/modificado 99,4 %, duplicación 0,57 % nuevo, OSV 0 vulnerabilidades con control, 0 secretos, seguridad y documentación revisadas. Gate 12 (Operación) ✅ en devops sobre `73e1be0` (build, compose, arranque, healthcheck, recuperación y verificador medidos en `dind`). Gate 13 (Trazabilidad) ✅ en cadena origen → DESIGN → ADR → código → tests → REPORT, con el eslabón PR pendiente de apertura. Revisión en review: `git diff --stat 3bdd7e1..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (lo verificado sigue vigente; `bd2e0a2` solo añade este REPORT). |
+| **Debes mirar tú** | 1) Confirmar la apertura de la PR (no existe) con vínculo a `HIST-012`/`DESIGN-012`/`REPORT-012` y asignar un revisor técnico distinto del autor: es requisito de Done y de merge. 2) Aceptar en G2 la interpretación de "módulo oculto" de RSK-001: inactivos visibles en `/api/v1/modules` (para reactivarlos) y ocultos en `/api/v1/me/modules`, ya aprobada en G1. 3) Revisar los hallazgos heredados fuera del diff `VAL-001` (Media) y `SEC-001` (Baja) y su planificación. 4) Registrar tu decisión G2 (`aprobado` / `aprobado con observaciones: …` / `rechazado: …`). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(pendiente; la registra el agente tras tu respuesta)_ |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-012.md` (G1 aprobado 2026-12-23) · ADR: `docs/adr/ADR-014.md` · Rama: `feature/HIST-012-module-catalog` · Commit de código medido: `73e1be0` (HEAD verificado: `3bdd7e17f5b366cc5e755f37ec5c2fd54d6f3560`) · PR: pendiente · Iteraciones: devops 1 · verify 1
+Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-012.md` (G1 aprobado 2026-12-23) · ADR: `docs/adr/ADR-014.md` · Rama: `feature/HIST-012-module-catalog` · Commit de código medido: `73e1be0` (HEAD verificado: `3bdd7e17f5b366cc5e755f37ec5c2fd54d6f3560`; revisión en HEAD `bd2e0a2`, solo REPORT) · PR: no abierta · Iteraciones: devops 1 · verify 1 · review 1
 
 ## Gates
 
@@ -34,31 +34,59 @@ Origen: `docs/backlog/HIST-012.md` · Loop: Feature (Modo Completo) · DESIGN: `
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
 | 11 | Documentación | ✅ | `backend/README.md` actualizado (arquitectura, catálogo y visibilidad `:186-223`, error `:307`, pruebas `:408-421`, APIs `:436-439`, OpenAPI `:449-451`, historial `:509`); `docs/api/error-codes.md:33` con `SYSTEM_MODULE_PROTECTED`; `docs/adr/ADR-014.md` y `DESIGN-012` coherentes; contrato OpenAPI en código y probado | `3bdd7e1` |
 | 12 | Operación | ✅ | `docker manifest inspect`, `docker build` (con caché y `--no-cache`), `docker compose config/up -d --wait/restart/run/down`, `psql`, `curl`, OSV `querybatch`; detalle en Operación | `73e1be0` |
-| 13 | Trazabilidad | Pendiente (review) | | |
+| 13 | Trazabilidad | ⚠️ Cadena completa salvo PR | Origen `docs/backlog/HIST-012.md` → `docs/design/DESIGN-012.md` (G1 aprobado) + `docs/adr/ADR-014.md` → commits `d006aac` (feat), `6b46043` (test), `73e1be0` (docs) → `docs/reports/REPORT-012.md` (Operación `3bdd7e1`, verify `bd2e0a2`). PR no abierta (`gh pr list --head feature/HIST-012-module-catalog --state all` sin resultados); eslabón PR y revisor técnico distinto del autor pendientes de la persona | `bd2e0a2` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| SEC-001 | Baja | Heredado fuera del diff de HIST-012 (abierto desde REPORT-010/011): `java:S3330`, `SecurityConfiguration.java:101`, cookie CSRF sin `HttpOnly` de forma intencionada para clientes; única causa del QG Sonar ERROR. | Aceptado/registrado; no bloquea (Baja). Acción planificada: reevaluar `HttpOnly` en la cookie CSRF en deuda técnica posterior. |
+| VAL-001 | Media | Heredado fuera del diff de HIST-012 (código de HIST-009): `java:S8786`, `User.java:26`. | Registrado; no bloquea (Media). Acción planificada: corregir en la próxima iteración que toque `User`/deuda técnica. |
+| REV-001 | Baja | Pull Request no abierta: `gh pr list --head feature/HIST-012-module-catalog --state all` sin resultados; no hay revisor técnico distinto del autor asignado. | Abrir la PR (requiere confirmación de la persona) vinculando `HIST-012`, `DESIGN-012` y `REPORT-012`, y obtener revisión técnica de una persona distinta del autor antes del merge (gate 13 / Done / git.md). No es defecto de código. |
+| REV-002 | Baja | Inconsistencia documental en `DESIGN-012`: la ficha G1 cita el riesgo de conflicto optimista como `RSK-004`, mientras la tabla de Riesgos lo numera `RSK-005` y no lista `RSK-006`–`RSK-008` en la ficha. | Corregir numeración en iteración documental futura; no cambia ninguna decisión de diseño ni invalida G1. |
 
-Sin hallazgos nuevos `VAL-`/`SEC-`/`DEP-` en verify ni en devops; sin Críticos ni Altos.
-
-Heredados fuera del diff de HIST-012 (no introducidos por este cambio; abiertos desde REPORT-010/011): `SEC-001` Baja (`java:S3330`, `SecurityConfiguration.java:101`, cookie CSRF sin `HttpOnly` de forma intencionada para clientes, única causa del QG Sonar ERROR) y `VAL-001` Media (`java:S8786`, `User.java:26`, código de HIST-009). `REV-` pendiente de review.
+Sin hallazgos nuevos `VAL-`/`SEC-`/`DEP-` en verify ni en devops; sin Críticos ni Altos nuevos. La revisión (review) sobre el código de `d006aac`/`6b46043` y la documentación de `73e1be0` no detecta desviaciones ni defectos funcionales; la coherencia diseño ↔ código ↔ tests ↔ REPORT es correcta.
 
 ## Riesgos abiertos y excepciones
 
-Pendiente de verify y review. Sin excepciones propuestas por devops: los artefactos de despliegue se mantienen sin cambios y cumplen el gate 12.
+Riesgos del DESIGN y su mitigación, comprobados en review contra código y pruebas:
+
+| ID | Severidad | Riesgo | Mitigación en DESIGN | Estado en review |
+|---|---|---|---|---|
+| RSK-001 | Media | Interpretación de módulo inactivo "oculto para todos": si `/api/v1/modules` lo ocultara no se podría reactivar. | Decisión en ADR-014; gestión muestra inactivos a roles de `modules`; `/api/v1/me/modules` y acceso futuro los ocultan; pruebas de ambos casos. | Mitigado. Implementado y probado (`ModulesApiIntegrationTest.listModulesWithAdminShowsAllModulesIncludingInactiveBusinessSortedByCode`, `MeModulesApiIntegrationTest.inactiveModuleWithAdminRoleIsHidden`). Aceptado en G1; se confirma en G2. |
+| RSK-002 | Media | El enum de módulos declarados debe mantenerse alineado con BBDD. | Fuente única `DeclaredModule` para protección y verificación al arranque; fallo de arranque con códigos ausentes; documentado. | Mitigado. `DeclaredModule`, `ModuleCatalogVerifier`, `ModuleCatalogStartupFailureTest` y medición en `dind` (Operación). Aceptado en G1. |
+| RSK-003 | Media | Comprobación de acceso sobre `modules` puntual y sustituible en HIST-015. | Aislada en `ModuleCatalogService`/puerto de entrada; pruebas de todos los roles; documentada como provisional. | Mitigado. `ModuleCatalogService.requireModulesRole`, pruebas unitarias/integración y README. Aceptado en G1. |
+| RSK-005 (citado como RSK-004 en la ficha G1) | Media | Conflicto optimista si se guarda con la versión de BBDD en vez de la recibida. | Se conserva la `version` enviada; `@Version` + `saveAndFlush`; prueba de concurrencia con 409. | Mitigado. `Module.withDetails` con la versión recibida, `ModulePersistenceAdapter.save` ya usaba `saveAndFlush` (sin cambios), `ModulesApiIntegrationTest.updateWithStaleVersionReturns409OptimisticLockConflict`. |
+| RSK-006 | Baja | `PUT` requiere CSRF y puede fallar en clientes que no lo envían. | Coherente con `logout`; documentado en README y cubierto en pruebas con y sin CSRF. | Mitigado. Prueba `updateModuleWithoutCsrfReturns403AndKeepsModule`; README. |
+| RSK-007 | Baja | Datos de prueba en PostgreSQL compartido podrían contaminar la suite. | Limpieza en `@AfterEach` por código y sin modificar los cuatro módulos semilla. | Mitigado. `deleteTestData()` en `ModulesApiIntegrationTest` y `MeModulesApiIntegrationTest`. |
+| RSK-008 | Baja | Testcontainers/`dind` no disponible. | Uso de `PostgresTestSupport` con `DOCKER_HOST=tcp://dind:2375`; si no es medible, hallazgo. | Mitigado. Integraciones ejecutadas en verify (`263/263`) y operación medida en `dind`. |
+
+**Excepciones (`EXC-`) a estándares:** ninguna propuesta ni necesaria; no hay excepciones pendientes de aprobar. Las únicas decisiones que la persona confirma en G2 son los riesgos aceptados en G1 (RSK-001, RSK-002, RSK-003, conflicto optimista de versión) ya reflejados en la ficha de G1 y en ADR-014.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna en operación. No se modificaron `backend/Dockerfile`, `backend/.dockerignore`, `docker-compose.yml`, `.env.example` ni `backend/pom.xml`:
+Ninguna en implementación ni en operación. Comprobado en review:
 
-- `git diff --stat fb94f48..HEAD -- backend/Dockerfile backend/.dockerignore docker-compose.yml .env.example backend/pom.xml` → sin salida (exit 0), sobre el commit medido `73e1be0`.
-- No fueron necesarios cambios en artefactos de despliegue para medir el arranque, el verificador de módulos ni la API nueva.
+- Coherencia diseño ↔ código: todos los componentes del DESIGN/ADR-014 existen con el contrato previsto (`DeclaredModule`, `Module.withDetails`, excepciones de dominio, `ModuleCatalogUseCase`/`ModuleCatalogService`, `ModuleController` con `GET/PUT /api/v1/modules` y `GET /api/v1/modules/{code}`, `UserModulesUseCase`/`UserVisibleModulesService`/`UserModulesController` con `GET /api/v1/me/modules`, `ModuleCatalogVerifier` como `ApplicationRunner` de orden preferente, `ApiException` + `ErrorCode.SYSTEM_MODULE_PROTECTED` + handler en `GlobalExceptionHandler`, `InitialAdminService` usando `DeclaredModule.USERS.code()`, `docs/api/error-codes.md`, `backend/README.md`). Sin `POST`/`DELETE`; sin migraciones nuevas; sin cambios de dependencias.
+- Verificación aún vigente: `git diff --stat 3bdd7e1..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío en review (HEAD `bd2e0a2`; `git diff --stat 3bdd7e1..HEAD` solo muestra `docs/reports/REPORT-012.md`).
+- Operación: no se modificaron `backend/Dockerfile`, `backend/.dockerignore`, `docker-compose.yml`, `.env.example` ni `backend/pom.xml`:
+  - `git diff --stat fb94f48..HEAD -- backend/Dockerfile backend/.dockerignore docker-compose.yml .env.example backend/pom.xml` → sin salida (exit 0), sobre el commit medido `73e1be0`.
+  - No fueron necesarios cambios en artefactos de despliegue para medir el arranque, el verificador de módulos ni la API nueva.
+- Única discrepancia documental (no funcional): numeración de riesgos `RSK-004`/`RSK-005` en `DESIGN-012` (registrada como `REV-002`, Baja).
 
 ## Trazabilidad y PR
 
-Origen `docs/backlog/HIST-012.md` → `docs/design/DESIGN-012.md` + `docs/adr/ADR-014.md` → commits de dev `d006aac`, `6b46043`, `73e1be0` → `docs/reports/REPORT-012.md` (sección Operación). PR: pendiente. La trazabilidad completa y la revisión corresponden a verify y review.
+Cadena completa con referencias:
+
+- **Origen:** `docs/backlog/HIST-012.md` (Feature, Modo Completo; DoR cumple; 12 criterios de aceptación).
+- **Diseño:** `docs/design/DESIGN-012.md` (G1 aprobado 2026-12-23).
+- **ADR:** `docs/adr/ADR-014.md` (Estado: Aprobado; opción A).
+- **Código:** commits `d006aac` (`feat: add module catalog domain, services and APIs (HIST-012)`, 26 ficheros en `backend/src/main/java` y `docs/api/error-codes.md`) y `73e1be0` (`docs: document module catalog and visibility rules (HIST-012)`, `backend/README.md`). Trazabilidad por código: `DeclaredModule.java`, `ModuleCatalogService.java`, `ModuleController.java`, `UserVisibleModulesService.java`, `UserModulesController.java`, `ModuleCatalogVerifier.java`, `ApiException.java`, `ErrorCode.java`, `GlobalExceptionHandler.java`, `InitialAdminService.java`.
+- **Tests:** commit `6b46043` (`test: cover module catalog, me modules and system protection (HIST-012)`): `ModulesApiIntegrationTest` (19), `MeModulesApiIntegrationTest` (8), `ModuleCatalogServiceTest`, `UserVisibleModulesServiceTest`, `ModuleCatalogVerifierTest`, `ModuleCatalogStartupFailureTest`, `DeclaredModuleTest`, `ModuleTest`, `GlobalExceptionHandlerTest`, mappers, configuraciones y `HexagonalArchitectureTest`. 263 pruebas en verde según verify.
+- **REPORT:** Operación en `3bdd7e1`, verificación en `bd2e0a2`; revisión en este commit. Evidencia de verify correspondiente a `3bdd7e1` y código sin cambios desde entonces.
+- **PR:** **no abierta**. `gh pr list --head feature/HIST-012-module-catalog --state all` no devuelve resultados (`git.md`: la abre `dev` tras el primer commit con confirmación de la persona). No hay autor/revisores registrados en PR; los commits son autoría de `lld16f` (`luis-miguel.lopez@getronics.com`) y el estándar exige una revisión técnica de una persona distinta del autor antes del merge. Commits con formato `tipo: descripción` en inglés citando `(HIST-012)`, todos en la rama `feature/HIST-012-module-catalog`, sin commits en `master` ni push/merge.
+
+Trazabilidad (gate 13): completa en origen, diseño, ADR, código, tests y REPORT; **eslabón PR pendiente de la persona**.
 
 ## Operación (solo si aplica)
 
@@ -162,3 +190,4 @@ Aplica: Feature (Modo Completo) con arranque, PostgreSQL y Flyway. Medido en el 
 
 - devops it.1 (2026-12-23): Operación medida en `dind` sobre `73e1be0`; gate 12 ✅; sin hallazgos `DEP-`; artefactos de despliegue sin cambios.
 - verify it.1 (2026-12-23): verificación completa sobre `3bdd7e1` (código en `73e1be0`): gates 1-8 y 11 ✅ (9-10 n.a. Feature; 12 ✅ devops; 13 pendiente review); 263/263 pruebas; cobertura nuevo/modificado 99,4 % (Sonar `new_coverage` 96,0 %); duplicación 0,8 % global / 0,57 % nuevo; OSV 170 coordenadas → 0 vulnerabilidades con control de 8 avisos; 0 secretos; seguridad revisada; documentación al día. Sin hallazgos nuevos ni Críticos/Altos; sin retorno a `dev`. QG Sonar ERROR solo por `SEC-001` heredado fuera del diff.
+- review it.1 (2026-12-23): auditoría final en HEAD `bd2e0a2` sobre código `d006aac`/`6b46043` y docs `73e1be0`; `git diff --stat 3bdd7e1..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (verificado vigente); coherencia origen → DESIGN-012 → ADR-014 → código → tests → REPORT correcta, sin desviaciones funcionales; PR no abierta (`gh pr list` sin resultados), eslabón PR y revisor técnico pendientes de la persona; hallazgos abiertos solo `SEC-001` (Baja) y `VAL-001` (Media) heredados fuera del diff, más `REV-001` (Baja, PR no abierta) y `REV-002` (Baja, numeración RSK-004/005 en DESIGN); sin excepciones `EXC-`; recomendación **Aprobado con observaciones**; G2 pendiente de la persona.
