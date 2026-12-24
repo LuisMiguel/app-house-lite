@@ -38,6 +38,15 @@ public record Group(
     }
 
     /**
+     * Devuelve una copia con nombre y descripción actualizados y la versión esperada recibida,
+     * conservando {@code id}, {@code parentId} y {@code createdAt}. Valida el nombre mediante el
+     * constructor canónico.
+     */
+    public Group withDetails(String newName, String newDescription, int newVersion) {
+        return new Group(id, newName, newDescription, parentId, createdAt, newVersion);
+    }
+
+    /**
      * Mueve el grupo bajo un nuevo padre validando que no se cree un ciclo.
      *
      * @param newParentId identificador del nuevo grupo padre
@@ -45,15 +54,28 @@ public record Group(
      * @return copia del grupo con el nuevo padre
      */
     public Group changeParent(Long newParentId, Set<Long> subtreeIdsIncludingSelf) {
+        return changeParent(newParentId, subtreeIdsIncludingSelf, version);
+    }
+
+    /**
+     * Mueve el grupo bajo un nuevo padre con la versión esperada recibida.
+     *
+     * @param newParentId identificador del nuevo grupo padre
+     * @param subtreeIdsIncludingSelf identificadores del propio grupo y todos sus descendientes
+     * @param expectedVersion versión con la que se espera guardar el cambios
+     * @return copia del grupo con el nuevo padre y la versión recibida
+     */
+    public Group changeParent(
+            Long newParentId, Set<Long> subtreeIdsIncludingSelf, int expectedVersion) {
         if (newParentId == null) {
             throw new InvalidGroupHierarchyException("The new parent is required");
         }
         if (Objects.equals(newParentId, id)) {
-            throw new InvalidGroupHierarchyException("A group cannot be its own parent");
+            throw new GroupCycleException("A group cannot be its own parent");
         }
         if (subtreeIdsIncludingSelf != null && subtreeIdsIncludingSelf.contains(newParentId)) {
-            throw new InvalidGroupHierarchyException("A group cannot be moved under one of its descendants");
+            throw new GroupCycleException("A group cannot be moved under one of its descendants");
         }
-        return new Group(id, name, description, newParentId, createdAt, version);
+        return new Group(id, name, description, newParentId, createdAt, expectedVersion);
     }
 }

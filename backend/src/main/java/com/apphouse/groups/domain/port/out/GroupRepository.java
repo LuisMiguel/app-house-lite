@@ -15,7 +15,13 @@ public interface GroupRepository {
 
     List<Group> findSubtreeIncludingSelf(Long groupId);
 
+    boolean existsByParentId(Long parentId);
+
     boolean existsByParentIdAndName(Long parentId, String name);
 
+    boolean existsByParentIdAndNameAndIdNot(Long parentId, String name, Long excludedId);
+
     Group save(Group group);
+
+    void deleteById(Long id);
 }

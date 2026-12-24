@@ -13,7 +13,11 @@ public interface GroupSpringDataRepository extends JpaRepository<GroupJpaEntity,
 
     Optional<GroupJpaEntity> findByParentIdIsNull();
 
+    boolean existsByParentId(Long parentId);
+
     boolean existsByParentIdAndName(Long parentId, String name);
+
+    boolean existsByParentIdAndNameAndIdNot(Long parentId, String name, Long id);
 
     @Query(value = """
             WITH RECURSIVE subtree AS (

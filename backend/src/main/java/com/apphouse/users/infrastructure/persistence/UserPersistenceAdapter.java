@@ -2,8 +2,10 @@ package com.apphouse.users.infrastructure.persistence;
 
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.port.out.UserRepository;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.springframework.data.domain.PageRequest;
 
 /**
  * Adaptador JPA del puerto {@link UserRepository}.
@@ -31,6 +33,23 @@ public class UserPersistenceAdapter implements UserRepository {
     @Override
     public boolean existsByEmail(String email) {
         return repository.existsByEmail(normalize(email));
+    }
+
+    @Override
+    public boolean existsByGroupId(Long groupId) {
+        return repository.existsByGroupId(groupId);
+    }
+
+    @Override
+    public List<User> findByGroupId(Long groupId, int page, int size) {
+        return repository.findByGroupIdOrderByIdAsc(groupId, PageRequest.of(page, size)).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public long countByGroupId(Long groupId) {
+        return repository.countByGroupId(groupId);
     }
 
     @Override
