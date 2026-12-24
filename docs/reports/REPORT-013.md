@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-013 (Módulo de gestión de grupos jerárquicos) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | _Pendiente de verify y review_ |
-| **Verificado (ver Gates)** | _Pendiente de verify y review_ |
-| **Debes mirar tú** | _Pendiente de verify y review_ |
+| **Recomendación del agente** | **Aprobado con observaciones**. Sin hallazgos Críticos/Altos ni gates fallidos: gates 1-8 y 11 ✅ en `aa40cfc`, 12 ✅ en `dind`, 9-10 n.a. (Feature), 13 ✅ con observaciones. Abiertos solo Bajas con acción planificada: `DEP-009` (empaquetado no bit-reproducible, preexistente), `VAL-013` (mover al mismo padre conserva `version`), `REV-006` (PR #5 sin revisor técnico distinto del autor, título `HIST-13` y cuerpo sin enlazar DESIGN/ADR/REPORT). |
+| **Verificado (ver Gates)** | **Reverificación `review`:** `git diff --stat a1eda45..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (HEAD `a1eda45`; código verificado en `aa40cfc`). Gates 1-8 y 11 ✅ (verify en `aa40cfc`), 12 ✅ (devops en `dind`), 9-10 n.a. (Feature), 13 ✅ con observaciones (`REV-006`). Abiertos: 0 Críticos, 0 Altos, 0 Medios, 3 Bajas (`DEP-009`, `VAL-013`, `REV-006`). |
+| **Debes mirar tú** | 1. **Revisión técnica de la PR #5:** `OPEN`, `MERGEABLE`, base `master`, autor `LuisMiguel`, `reviewRequests: []` y `reviews: []`: no hay revisor técnico distinto del autor; coordina/realiza esa revisión humana y deja constancia en GitHub antes del merge (Done / git.md). 2. **`REV-006` (Baja):** actualizar título/cuerpo de la PR (`HIST-013` en lugar de `HIST-13`, enlaces a `DESIGN-013`/`ADR-015`/`REPORT-013` y estado de etapas) y no incluir en la PR los untracked ajenos (`backend/.sonar/`, `utils/`); los agentes no hacen push ni comentan la PR. 3. **`VAL-013` y `DEP-009` (Bajas):** decidir aceptar sus acciones planificadas (documentar la idempotencia al mover al mismo padre o forzar incremento de versión; fijar `project.build.outputTimestamp`/`SOURCE_DATE_EPOCH` en deuda técnica) o pedir cambio; no bloquean HIST-013. 4. **Riesgos de `DESIGN-013` (RSK-094 a RSK-099):** confirmar que aceptas su estado mitigado por diseño/código/tests (versión obligatoria al mover, autorización provisional aislada, unicidad concurrente, limpieza de pruebas, medición en `dind` y alcance vacío 404). 5. **G2:** firmar la decisión final como persona distinta de quien generó el cambio. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-013.md` · PR: pendiente / rama `feature/HIST-013-group-management` · Commit verificado: `b7909fc` (código en `aa40cfc`) · Iteraciones (dev 1, verify 1, devops 1)
+Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-013.md` · ADR: `docs/adr/ADR-015.md` · PR: #5 `https://github.com/LuisMiguel/app-house-lite/pull/5` / rama `feature/HIST-013-group-management` · Commit verificado: `a1eda45` (código en `aa40cfc`) · Iteraciones (dev 1, devops 1, verify 1, review 1)
 
 ## Gates
 
@@ -35,7 +35,7 @@ Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | 10 | Tests intactos (Refactor) | n.a. | Feature | |
 | 11 | Documentación | ✅ | `backend/README.md:318-323,438-484,544` (endpoints, errores, pruebas, OpenAPI, historial); `docs/api/error-codes.md:34-39` (6 códigos 409 nuevos); OpenAPI generado desde anotaciones y verificado en `GroupsApiIntegrationTest.java:630-735`; `docs/adr/ADR-015.md` presente | `aa40cfc` |
 | 12 | Operación | ✅ | Ver sección Operación: build y `--no-cache` OK, compose `up -d --wait` healthy, salud 200, recuperación tras reinicio, usuario no root y 0 secretos en `dind` | `aa40cfc` |
-| 13 | Trazabilidad | | | |
+| 13 | Trazabilidad | ✅ con observaciones | **Revisión `review` en `a1eda45` (lectura):** `docs/backlog/HIST-013.md` (CA1-CA12) → `docs/design/DESIGN-013.md` (G1 Aprobado 2026-12-24, `f5065a7`) → `docs/adr/ADR-015.md` (Aprobado 2026-12-24) → código/tests (`28aa24a`, `9f7d747`, `1654acd`, `aa40cfc`) → `docs/reports/REPORT-013.md` (`b7909fc`, `a1eda45` y sección Review) → PR #5 `OPEN`/`MERGEABLE` (`feature/HIST-013-group-management` → `master`). Observación `REV-006` (Baja): sin revisor técnico asignado y cuerpo de PR sin enlaces a DESIGN/ADR/REPORT | `a1eda45` |
 
 ## Hallazgos abiertos
 
@@ -43,18 +43,21 @@ Origen: `docs/backlog/HIST-013.md` · Loop: Feature · DESIGN: `docs/design/DESI
 |---|---|---|---|
 | DEP-009 | Baja | El empaquetado Maven/Spring Boot no es bit-reproducible: dos builds `--no-cache` del mismo commit producen el mismo tamaño (288 490 835 bytes) pero distinto sha256 de `/app/app.jar` y distinto ID de imagen por marcas de tiempo del archivo (`backend/pom.xml:116`, `backend/Dockerfile:20`). Preexistente y sin cambios en HIST-013. | Planificar en deuda técnica: fijar `project.build.outputTimestamp` o `SOURCE_DATE_EPOCH` en el empaquetado. No bloquea HIST-013. |
 | VAL-013 | Baja | Mover un grupo a su mismo padre responde 200 conservando la misma `version` (Hibernate no emite UPDATE al no cambiar `parent_id`): `GroupManagementService.java:114-134`, prueba `GroupManagementServiceTest.java:360-375` y `GroupsApiIntegrationTest.java:444-451`; DESIGN-013:51 lo describe como "actualización válida de versión". No incumple CA1-12 (solo cambia el contrato en un no-op). | Planificar mejora: documentar la idempotencia en README/OpenAPI o forzar incremento de versión si se desea semántica de actualización. No bloquea HIST-013. |
+| REV-006 | Baja | **Trazabilidad de PR y revisión humana pendientes.** La PR #5 está `OPEN` y `MERGEABLE` (base `master`, autor `LuisMiguel`), pero `reviewRequests: []` y `reviews: []`: no hay revisor técnico distinto del autor. El título usa `HIST-13` y el cuerpo solo enumera los commits, sin enlazar `DESIGN-013`/`ADR-015`/`REPORT-013` ni el estado de etapas; además el commit de diseño `f5065a7` (`docs: add DESIGN-013`) no cita `(HIST-013)` en el mensaje. No afecta a código, contrato ni gates técnicos. | Acción planificada: actualizar título/cuerpo de la PR y completar la revisión técnica humana antes del merge; futuros commits con cita `(HIST-013)` sin reescribir historial. No bloquea por sí solo; condición de Done. |
 
 ## Riesgos abiertos y excepciones
 
-Ninguna excepción de operación. Riesgos aceptados en G1/DESIGN-013 (RSK-094 a RSK-099).
+Ninguna excepción a estándares (`EXC-`) pendiente de aprobar en G2. Los riesgos aceptados en G1 (`DESIGN-013` RSK-094 a RSK-099) están mitigados por código, pruebas y documentación: RSK-094 (Media, `version` obligatoria en `MoveGroupRequest` y documentada), RSK-095 (Media, autorización provisional aislada en `GroupAccessResolver`), RSK-096 (Media, traducción de unicidad en `GroupPersistenceAdapter.save`), RSK-097 (Baja, limpieza en `@AfterEach` de `GroupsApiIntegrationTest:113`), RSK-098 (Baja, verificación ejecutada en `dind`) y RSK-099 (Baja, usuario sin grupo tratado como alcance vacío 404). Sin riesgos sin mitigar.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna que cambie decisiones aprobadas. Nota de implementación (declarada por `dev`): mover un grupo a su mismo padre devuelve 200 y conserva la `version` (sin UPDATE de Hibernate) (`GroupManagementService.java:114-134`, `GroupPersistenceAdapter.java:59-68`, `GroupsApiIntegrationTest.java:444-451`); permitido por DESIGN-013:51 y sin efecto en CA1-12; registrado como VAL-013 (Baja).
+Ninguna que cambie decisiones aprobadas. Nota de implementación (declarada por `dev`): mover un grupo a su mismo padre devuelve 200 y conserva la `version` (sin UPDATE de Hibernate) (`GroupManagementService.java:114-134`, `GroupPersistenceAdapter.java:59-68`, `GroupsApiIntegrationTest.java:444-451`); permitido por DESIGN-013:51 y sin efecto en CA1-12; registrado como VAL-013 (Baja). `review` confirma que no hay otras desviaciones funcionales.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: pendiente (ver review).
+Cadena verificada por lectura: `docs/backlog/HIST-013.md` (CA1-CA12) → `docs/design/DESIGN-013.md` (G1 Aprobado 2026-12-24, commit `f5065a7`) → `docs/adr/ADR-015.md` (Aprobado 2026-12-24) → código y pruebas (`28aa24a`, `9f7d747`, `1654acd`, `aa40cfc`; 47 ficheros, +3370/−12) → `docs/reports/REPORT-013.md` (`b7909fc`, `a1eda45` y esta sección) → PR #5.
+
+PR #5: `https://github.com/LuisMiguel/app-house-lite/pull/5`, estado `OPEN`, `mergeable: MERGEABLE`, base `master`, rama `feature/HIST-013-group-management`, autor `LuisMiguel`, sin revisiones (`reviews: []`, `reviewRequests: []`); sin revisor técnico distinto del autor (REV-006). Cuerpo: lista de commits de la rama; sin enlaces a `DESIGN-013`/`ADR-015`/`REPORT-013`. Los untracked `backend/.sonar/` y `utils/` del árbol de trabajo son ajenos y no están en la rama.
 
 ## Operación (solo si aplica)
 
@@ -132,7 +135,16 @@ Origen → DESIGN → código → tests → REPORT. PR: pendiente (ver review).
 
 `GroupsApiIntegrationTest.java:444-451` y `GroupManagementServiceTest.java:360-375` confirman que mover un grupo a su mismo padre responde 200 y conserva la `version` (Hibernate no emite UPDATE). No altera los CA: el cambio real de padre sí incrementa la versión (`:441-442`) y los conflictos de versión en cambios reales devuelven 409 (`:337-353,512-528`). Queda registrado como VAL-013 (Baja) en Hallazgos abiertos.
 
+## Review (auditoría)
+
+- **Reverificación:** `git branch --show-current` → `feature/HIST-013-group-management`; `git log --oneline f5065a7..HEAD` → 6 commits (`28aa24a`, `9f7d747`, `1654acd`, `aa40cfc`, `b7909fc`, `a1eda45`), sin commits posteriores a verify; `git diff --stat a1eda45..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío y `git diff --stat a1eda45..HEAD` vacío. Lo verificado en `aa40cfc` sigue vigente.
+- **Coherencia diseño ↔ código ↔ documentación ↔ pruebas (lectura):** `GroupController.java:118-475` expone las ocho operaciones con `@Valid`/`@Validated` (`:465-466`), `@SecurityRequirement(sessionCookie)` y traducción de errores (`:477-503`); `GroupManagementService.java:53-159` implementa alta, listado/árbol, consulta, modificación, borrado, movimiento y usuarios paginados con las reglas de `DESIGN-013:45-54`; `GroupAccessResolver.java:45-129` concentra la autorización provisional (rol `groups`, `READER` solo lectura, `NO_ACCESS`/sin rol 404, ocultación de grupos fuera de subárbol 404, destino de movimiento fuera de alcance 409) conforme a `ADR-015`; `Group.java:45-79` conserva `withDetails`/`changeParent` con versión y `GroupCycleException` compatible; `GroupPersistenceAdapter.java:58-74` traduce unicidad y hace flush en borrado; DTOs, `GroupConfiguration.java`, `ErrorCode.java:17-22`, `backend/README.md` y `docs/api/error-codes.md` coinciden con la implementación y el contrato OpenAPI probado en `GroupsApiIntegrationTest.java:629-735`. Única discrepancia textual ya registrada: `DESIGN-013:51` describe el movimiento al mismo padre como "actualización válida de versión" y en la práctica es un no-op 200 con la misma `version` (`VAL-013`, Baja, sin efecto en CA).
+- **Trazabilidad (gate 13):** cadena completa `HIST-013` → `DESIGN-013`/`ADR-015` → commits de código/tests/docs → `REPORT-013` → PR #5; commits de dev/devops/verify en formato `tipo: descripción` y con cita `(HIST-013)` (`f5065a7` es `docs: add DESIGN-013`, sin cita; `REV-006`, Baja). Sin commits ajenos al origen en la rama.
+- **PR:** `gh pr view 5` → `OPEN`, `MERGEABLE`, autor `LuisMiguel`, base `master`, rama `feature/HIST-013-group-management`, `reviews: []`, `reviewRequests: []`; todos los commits de la rama cumplen `tipo: descripción` y pertenecen a HIST-013 (`f5065a7` sin cita expresa en el mensaje); no hay revisor técnico distinto del autor (`REV-006`).
+- **Gates y hallazgos:** gates 1-8, 11 y 12 cumplidos en `aa40cfc`/`dind`; 9-10 n.a. (Feature). La Quality Gate de SonarQube en `ERROR` corresponde únicamente al issue preexistente `java:S3330` en `SecurityConfiguration.java:101`, fuera del diff, sin vulnerabilidades críticas; no es hallazgo de HIST-013. Sin Críticos ni Altos; abiertos `DEP-009`, `VAL-013` y `REV-006` (Bajas con acción planificada). Sin excepciones a aprobar. No se modificó código ni se repitieron mediciones; el script `scripts/next-finding-id.py` no pudo ejecutarse por permiso denegado en la shell y `REV-006` se asignó por búsqueda del máximo `REV-` en `docs/reports` (`REV-005`).
+
 ## Historial
 
 - it.1 (2026-12-24): devops OK; gate 12 cumplido en `dind` (build 36.626 s, `--no-cache` 2m19.374 s, arranque healthy 17.494 s, recuperación 4.670 s, 0 secretos); DEP-009 Baja abierto (empaquetado no bit-reproducible, preexistente).
 - it.2 (2026-12-24): verify OK; gates 1-8 y 11 cumplidos en `aa40cfc` (342 tests, cobertura nuevo 99.5 %, duplicación 0.6 %, 0 secretos, OSV 0 vulnerabilidades, 12/12 CA); VAL-013 Baja registrado por desviación de no-op al mover al mismo padre.
+- it.3 (2026-12-24): review OK con observaciones; reverificación vacía (`a1eda45..HEAD`, código `aa40cfc` vigente), coherencia diseño-código-documentación-pruebas y trazabilidad verificadas por lectura; gate 13 ✅ con observaciones; REV-006 Baja (PR #5 abierta sin revisor técnico, título/cuerpo y cita del commit de diseño); recomendación G2 Aprobado con observaciones; ficha G2 completada, Decisión final pendiente de la persona.
