@@ -9,9 +9,11 @@ import static org.mockito.Mockito.verify;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Pageable;
 
 class UserPersistenceAdapterTest {
 
@@ -52,6 +54,35 @@ class UserPersistenceAdapterTest {
         given(repository.existsByEmail("user@example.com")).willReturn(true);
 
         assertThat(adapter.existsByEmail(" USER@EXAMPLE.COM ")).isTrue();
+    }
+
+    @Test
+    void existsByGroupIdDelegates() {
+        given(repository.existsByGroupId(4L)).willReturn(true);
+
+        assertThat(adapter.existsByGroupId(4L)).isTrue();
+    }
+
+    @Test
+    void findByGroupIdRequestsPageSortedByIdAndMapsResults() {
+        given(repository.findByGroupIdOrderByIdAsc(any(Long.class), any(Pageable.class)))
+                .willReturn(List.of(entity("user@example.com")));
+
+        List<User> users = adapter.findByGroupId(4L, 1, 2);
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(repository).findByGroupIdOrderByIdAsc(
+                org.mockito.ArgumentMatchers.eq(4L), pageableCaptor.capture());
+        assertThat(pageableCaptor.getValue().getPageNumber()).isEqualTo(1);
+        assertThat(pageableCaptor.getValue().getPageSize()).isEqualTo(2);
+        assertThat(users).extracting(User::email).containsExactly("user@example.com");
+    }
+
+    @Test
+    void countByGroupIdDelegates() {
+        given(repository.countByGroupId(4L)).willReturn(3L);
+
+        assertThat(adapter.countByGroupId(4L)).isEqualTo(3L);
     }
 
     @Test

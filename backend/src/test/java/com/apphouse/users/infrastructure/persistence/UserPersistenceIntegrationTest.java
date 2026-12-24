@@ -15,11 +15,15 @@ import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Instant;
+import java.util.List;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
 class UserPersistenceIntegrationTest extends PostgresTestSupport {
@@ -35,6 +39,18 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired
     private ModuleRepository moduleRepository;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @AfterEach
+    void cleanQueryTestData() {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+        jdbcTemplate.update("DELETE FROM user_module_role WHERE user_id IN "
+                + "(SELECT id FROM app_user WHERE email LIKE 'it-user-query-%')");
+        jdbcTemplate.update("DELETE FROM app_user WHERE email LIKE 'it-user-query-%'");
+        jdbcTemplate.update("DELETE FROM app_group WHERE name = 'it-user-query-group'");
+    }
 
     @Test
     void savesUserAndFindsByNormalizedEmail() {
@@ -112,6 +128,34 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                     assertThat(user.approvedAt()).isNotNull();
                     assertThat(user.lastAccessAt()).isNull();
                 });
+    }
+
+    @Test
+    void queriesUsersByGroupWithPaginationOrderAndCount() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group group = groupRepository.save(new Group(
+                null, "it-user-query-group", "integration test", root.id(), Instant.now()));
+        Instant now = Instant.now();
+        User first = userRepository.save(new User(
+                null, "it-user-query-one@example.com", "One", "User",
+                UserStatus.APPROVED, group.id(), now, now, null));
+        User second = userRepository.save(new User(
+                null, "it-user-query-two@example.com", "Two", "User",
+                UserStatus.APPROVED, group.id(), now, now, null));
+        User third = userRepository.save(new User(
+                null, "it-user-query-three@example.com", "Three", "User",
+                UserStatus.PENDING, group.id(), now, null, null));
+
+        assertThat(userRepository.existsByGroupId(group.id())).isTrue();
+        assertThat(userRepository.existsByGroupId(999999L)).isFalse();
+        assertThat(userRepository.countByGroupId(group.id())).isEqualTo(3L);
+        assertThat(userRepository.findByGroupId(group.id(), 0, 2))
+                .extracting(User::id)
+                .containsExactly(first.id(), second.id());
+        assertThat(userRepository.findByGroupId(group.id(), 1, 2))
+                .extracting(User::id)
+                .containsExactly(third.id());
+        assertThat(userRepository.findByGroupId(group.id(), 5, 2)).isEmpty();
     }
 
     @Test

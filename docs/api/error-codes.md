@@ -31,6 +31,12 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `METHOD_NOT_ALLOWED` | 405 | El verbo HTTP no está permitido en la ruta solicitada. |
 | `OPTIMISTIC_LOCK_CONFLICT` | 409 | La entidad fue modificada por otra operación desde la versión enviada; hay que recargar y reintentar. |
 | `SYSTEM_MODULE_PROTECTED` | 409 | No se puede desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`). |
+| `GROUP_NAME_DUPLICATED` | 409 | Ya existe un grupo con ese nombre entre sus hermanos (mismo padre). |
+| `GROUP_CYCLE` | 409 | El movimiento crearía un ciclo: el destino es el propio grupo o uno de sus descendientes. |
+| `GROUP_MOVE_OUT_OF_SCOPE` | 409 | El destino del movimiento existe pero queda fuera del subárbol visible del actor. |
+| `GROUP_HAS_CHILDREN` | 409 | El grupo tiene grupos hijos y no se puede eliminar. |
+| `GROUP_HAS_USERS` | 409 | El grupo tiene usuarios asignados y no se puede eliminar. |
+| `GROUP_ROOT_PROTECTED` | 409 | El grupo raíz no se puede mover ni eliminar. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
 
