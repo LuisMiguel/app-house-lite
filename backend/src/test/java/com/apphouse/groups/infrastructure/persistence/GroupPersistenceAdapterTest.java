@@ -1,17 +1,20 @@
 package com.apphouse.groups.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
 import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.model.GroupNameDuplicatedException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class GroupPersistenceAdapterTest {
 
@@ -60,10 +63,24 @@ class GroupPersistenceAdapterTest {
     }
 
     @Test
+    void existsByParentIdDelegates() {
+        given(repository.existsByParentId(1L)).willReturn(true);
+
+        assertThat(adapter.existsByParentId(1L)).isTrue();
+    }
+
+    @Test
     void existsByParentIdAndNameDelegates() {
         given(repository.existsByParentIdAndName(1L, "Child")).willReturn(true);
 
         assertThat(adapter.existsByParentIdAndName(1L, "Child")).isTrue();
+    }
+
+    @Test
+    void existsByParentIdAndNameAndIdNotDelegates() {
+        given(repository.existsByParentIdAndNameAndIdNot(1L, "Child", 4L)).willReturn(true);
+
+        assertThat(adapter.existsByParentIdAndNameAndIdNot(1L, "Child", 4L)).isTrue();
     }
 
     @Test
@@ -90,5 +107,48 @@ class GroupPersistenceAdapterTest {
         assertThat(saved.id()).isEqualTo(5L);
         assertThat(saved.parentId()).isEqualTo(1L);
         assertThat(saved.version()).isEqualTo(1);
+    }
+
+    @Test
+    void saveTranslatesSiblingNameUniqueViolationToGroupNameDuplicatedException() {
+        Group group = new Group(null, "Duplicate", null, 1L, CREATED_AT);
+        given(repository.saveAndFlush(any(GroupJpaEntity.class))).willThrow(
+                new DataIntegrityViolationException(
+                        "outer",
+                        new RuntimeException("duplicate key value violates unique constraint "
+                                + "\"ux_app_group_sibling_name\"")));
+
+        assertThatThrownBy(() -> adapter.save(group))
+                .isInstanceOf(GroupNameDuplicatedException.class);
+    }
+
+    @Test
+    void saveTranslatesRootNameUniqueViolationToGroupNameDuplicatedException() {
+        Group group = new Group(1L, "Duplicate root", null, null, CREATED_AT);
+        given(repository.saveAndFlush(any(GroupJpaEntity.class))).willThrow(
+                new DataIntegrityViolationException(
+                        "duplicate key value violates unique constraint \"ux_app_group_root_name\""));
+
+        assertThatThrownBy(() -> adapter.save(group))
+                .isInstanceOf(GroupNameDuplicatedException.class);
+    }
+
+    @Test
+    void savePropagatesOtherIntegrityViolations() {
+        Group group = new Group(null, "Orphan", null, 999L, CREATED_AT);
+        DataIntegrityViolationException failure = new DataIntegrityViolationException(
+                "violates foreign key constraint fk_app_group_parent");
+        given(repository.saveAndFlush(any(GroupJpaEntity.class))).willThrow(failure);
+
+        assertThatThrownBy(() -> adapter.save(group))
+                .isSameAs(failure);
+    }
+
+    @Test
+    void deleteByIdDeletesAndFlushes() {
+        adapter.deleteById(7L);
+
+        verify(repository).deleteById(7L);
+        verify(repository).flush();
     }
 }

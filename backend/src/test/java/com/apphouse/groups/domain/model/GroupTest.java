@@ -105,4 +105,64 @@ class GroupTest {
         assertThat(versioned.version()).isEqualTo(5);
         assertThat(moved.version()).isEqualTo(5);
     }
+
+    @Test
+    void withDetailsUpdatesNameAndDescriptionKeepingIdentityAndSettingVersion() {
+        Group group = new Group(2L, "Child", "old desc", 1L, CREATED_AT, 3);
+
+        Group updated = group.withDetails("New name", "new desc", 7);
+
+        assertThat(updated.id()).isEqualTo(2L);
+        assertThat(updated.name()).isEqualTo("New name");
+        assertThat(updated.description()).isEqualTo("new desc");
+        assertThat(updated.parentId()).isEqualTo(1L);
+        assertThat(updated.createdAt()).isEqualTo(CREATED_AT);
+        assertThat(updated.version()).isEqualTo(7);
+    }
+
+    @Test
+    void withDetailsAllowsNullDescriptionAndKeepsNullParentForRoot() {
+        Group root = new Group(1L, "Root", "desc", null, CREATED_AT, 4);
+
+        Group updated = root.withDetails("Renamed root", null, 4);
+
+        assertThat(updated.name()).isEqualTo("Renamed root");
+        assertThat(updated.description()).isNull();
+        assertThat(updated.parentId()).isNull();
+        assertThat(updated.version()).isEqualTo(4);
+    }
+
+    @Test
+    void withDetailsRejectsBlankName() {
+        Group group = new Group(2L, "Child", null, 1L, CREATED_AT, 0);
+
+        assertThatThrownBy(() -> group.withDetails("   ", null, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("name");
+    }
+
+    @Test
+    void changeParentWithVersionUsesProvidedVersion() {
+        Group group = new Group(2L, "Child", "desc", 1L, CREATED_AT, 5);
+
+        Group moved = group.changeParent(3L, Set.of(2L, 4L), 9);
+
+        assertThat(moved.parentId()).isEqualTo(3L);
+        assertThat(moved.id()).isEqualTo(2L);
+        assertThat(moved.name()).isEqualTo("Child");
+        assertThat(moved.description()).isEqualTo("desc");
+        assertThat(moved.createdAt()).isEqualTo(CREATED_AT);
+        assertThat(moved.version()).isEqualTo(9);
+    }
+
+    @Test
+    void changeParentCycleThrowsGroupCycleExceptionCompatibleWithHierarchyException() {
+        Group group = new Group(2L, "Child", null, 1L, CREATED_AT, 0);
+
+        assertThatThrownBy(() -> group.changeParent(4L, Set.of(2L, 4L), 0))
+                .isInstanceOf(GroupCycleException.class)
+                .isInstanceOf(InvalidGroupHierarchyException.class);
+        assertThatThrownBy(() -> group.changeParent(2L, Set.of(2L), 0))
+                .isInstanceOf(GroupCycleException.class);
+    }
 }

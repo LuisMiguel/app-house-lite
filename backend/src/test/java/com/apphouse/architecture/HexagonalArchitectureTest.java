@@ -68,7 +68,12 @@ class HexagonalArchitectureTest {
             classes()
                     .that().resideInAPackage("..groups.application..")
                     .should().onlyDependOnClassesThat()
-                    .resideInAnyPackage("java..", "..groups.domain..", "..groups.application..");
+                    .resideInAnyPackage(
+                            "java..",
+                            "..groups.domain..",
+                            "..groups.application..",
+                            "..users.domain..",
+                            "..modules.domain..");
 
     private static final ArchRule USERS_APPLICATION_DEPENDS_ONLY_ON_DOMAIN =
             classes()
@@ -150,7 +155,8 @@ class HexagonalArchitectureTest {
 
     private static final ArchRule BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()
-                    .that().resideInAnyPackage("..modules.api..", "..users.api..")
+                    .that().resideInAnyPackage(
+                            "..groups.api..", "..modules.api..", "..users.api..")
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage(
                             "java..",

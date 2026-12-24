@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.model.GroupNameDuplicatedException;
 import com.apphouse.groups.domain.model.InvalidGroupHierarchyException;
 import com.apphouse.groups.domain.port.in.GroupHierarchyUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
@@ -72,7 +73,42 @@ class GroupPersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(groupRepository.existsByParentIdAndName(parent.id(), "missing-sibling"))
                 .isFalse();
         assertThatThrownBy(() -> saveChild("duplicate-sibling", parent.id()))
+                .isInstanceOf(GroupNameDuplicatedException.class);
+    }
+
+    @Test
+    void queriesChildrenUniquenessExcludingSelfAndDeleteWithFlush() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group parent = saveChild("it-group-query-parent", root.id());
+        Group first = saveChild("it-group-query-first", parent.id());
+        Group second = saveChild("it-group-query-second", parent.id());
+
+        assertThat(groupRepository.existsByParentId(parent.id())).isTrue();
+        assertThat(groupRepository.existsByParentId(first.id())).isFalse();
+        assertThat(groupRepository.existsByParentIdAndNameAndIdNot(
+                parent.id(), "it-group-query-first", first.id())).isFalse();
+        assertThat(groupRepository.existsByParentIdAndNameAndIdNot(
+                parent.id(), "it-group-query-first", second.id())).isTrue();
+
+        assertThatThrownBy(() -> groupRepository.deleteById(parent.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(groupRepository.findById(parent.id())).isPresent();
+
+        groupRepository.deleteById(first.id());
+        assertThat(groupRepository.findById(first.id())).isEmpty();
+        groupRepository.deleteById(second.id());
+        groupRepository.deleteById(parent.id());
+        assertThat(groupRepository.findById(parent.id())).isEmpty();
+    }
+
+    @Test
+    void savePropagatesNonNameIntegrityViolations() {
+        Group orphan = new Group(
+                null, "it-group-query-orphan", null, 999999L, Instant.now());
+
+        assertThatThrownBy(() -> groupRepository.save(orphan))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .isNotInstanceOf(GroupNameDuplicatedException.class);
     }
 
     @Test
