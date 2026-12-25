@@ -8,17 +8,21 @@ Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acc
 optimista), HIST-012 (catálogo de módulos y módulos visibles del usuario), HIST-013 (grupos),
 HIST-014 (administración de usuarios), HIST-015 (motor de autorización), HIST-016 (registro de
 accesos y auditoría de cambios administrativos), HIST-017 (redirecciones fijas del login al
-frontend, sesión/cookie y CSRF same-origin) y HIST-018 (módulos de negocio `mailbox` y
-`mail-filters` y bloqueo distribuido de tareas programadas con ShedLock sobre PostgreSQL).
+frontend, sesión/cookie y CSRF same-origin), HIST-018 (módulos de negocio `mailbox` y
+`mail-filters` y bloqueo distribuido de tareas programadas con ShedLock sobre PostgreSQL) y
+HIST-019 (módulo `mailbox`: CRUD de cuentas de correo por grupo y flujo OAuth2 con Google con
+cifrado AES-GCM del refresh token, `state` de un solo uso en sesión y redirección fija al
+frontend).
 Expone
 `GET /api/v1/ping`, centraliza el manejo de errores con códigos estables, publica su contrato
-OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y
-roles por módulo, gestiona el administrador inicial, autentica con Google restringiendo el acceso
-a usuarios aprobados y redirigiendo al frontend, permite consultar y editar el catálogo de módulos
-(con protección de los módulos del sistema y verificación de los módulos declarados en código al
-arrancar) y registra en `access_log` y `audit_log` los accesos y las acciones administrativas para
-su consulta con alcance por subárbol y retención configurable y bloqueada entre instancias. Proyecto
-Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
+OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos,
+roles por módulo y cuentas de correo, gestiona el administrador inicial, autentica con Google
+restringiendo el acceso a usuarios aprobados y redirigiendo al frontend, permite consultar y
+editar el catálogo de módulos (con protección de los módulos del sistema y verificación de los
+módulos declarados en código al arrancar), conecta cuentas de Gmail por OAuth2 y registra en
+`access_log` y `audit_log` los accesos y las acciones administrativas para su consulta con alcance
+por subárbol y retención configurable y bloqueada entre instancias. Proyecto Maven con Java 21 y
+Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
 
 
 ## Arquitectura
@@ -140,6 +144,41 @@ src/main/java/com/apphouse/
 │       ├── persistence/                    entidades JPA, repositorios Spring Data, mappers,
 │       │                                   adaptadores y LogRetentionPersistenceAdapter
 │       └── scheduler/LogRetentionScheduler.java  purga programada con @SchedulerLock
+├── mailbox/
+│   ├── domain/
+│   │   ├── model/                          MailAccount, MailAccountStatus,
+│   │   │                                   MailAccountQuery, MailAccountPage,
+│   │   │                                   CreateMailAccountCommand,
+│   │   │                                   UpdateMailAccountCommand, AuthorizeResult,
+│   │   │                                   OAuthState, OAuthTokens, OAuthCallbackResult,
+│   │   │                                   OAuthResult, MailMessageQuery, MailMessagePage,
+│   │   │                                   MailMessageSummary, MailMessage, MailMessagePart,
+│   │   │                                   MailAttachment, MailAccountErrorReasons y
+│   │   │                                   excepciones de dominio
+│   │   └── port/
+│   │       ├── in/                         MailAccountUseCase, MailAccountOAuthUseCase
+│   │       └── out/                        MailAccountRepository, MailAccountUsagePort,
+│   │                                       TokenCipher, OAuthStateSession,
+│   │                                       OAuthRedirectPort, GoogleOAuthPort,
+│   │                                       MailboxGateway
+│   ├── application/service/                MailAccountService (CRUD/estado con
+│   │                                       AuthorizationUseCase y auditoría) y
+│   │                                       MailAccountOAuthService (flujo OAuth2 y callback)
+│   ├── api/
+│   │   ├── MailAccountController.java      /api/v1/mailbox/accounts
+│   │   ├── MailOAuthCallbackController.java  callback público de OAuth2
+│   │   ├── dto/                            CreateMailAccountRequest, UpdateMailAccountRequest,
+│   │   │                                   MailAccountResponse, MailAccountPageResponse,
+│   │   │                                   AuthorizationUrlResponse
+│   │   └── mapper/MailAccountResponseMapper.java
+│   └── infrastructure/
+│       ├── config/                          MailboxConfiguration y MailboxSettings
+│       ├── crypto/AesGcmTokenCipher.java   cifrado AES-256-GCM de tokens
+│       ├── google/                          GoogleOAuthClient y GmailMailboxGateway (REST)
+│       ├── oauth/                           HttpSessionOAuthStateStore y
+│       │                                   MailboxFrontendRedirects
+│       └── persistence/                    entidad JPA, mapper, adaptador y
+│                                           MailAccountUsageAdapter
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User (transiciones de estado, withDetails,
@@ -222,6 +261,9 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_FRONTEND_URL` → `app.auth.frontend-url` | obligatoria fuera de `local`; en `local` `http://localhost:4200` | URL base del frontend para las redirecciones de login; debe ser absoluta `http`/`https`, con host, sin usuario/contraseña, query ni fragmento; se recortan espacios y barras finales; si falta o es inválida fuera de `local` el arranque falla |
 | `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `true`; `false` por defecto solo en el perfil `local` | `Secure` de la cookie `JSESSIONID`; una variable explícita prevalece sobre el valor del perfil |
 | `APP_SESSION_TIMEOUT` → `server.servlet.session.timeout` | `30m` | plazo de inactividad de la sesión, documentado y configurable; la cookie de sesión no lleva `Max-Age` persistente |
+| `APP_MAILBOX_OAUTH_REDIRECT_URI` → `app.mailbox.google.redirect-uri` | obligatoria fuera de `local`; en `local` `http://localhost:8080/api/v1/mailbox/oauth/callback` | URL de callback OAuth2 de `mailbox`; debe ser absoluta `http`/`https`, con host y sin credenciales, query ni fragmento; debe coincidir con la registrada en Google Cloud; si falta o es inválida el arranque falla |
+| `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` → `app.mailbox.token-encryption-key` | sin valor por defecto | clave AES-256 en Base64 (exactamente 32 bytes) para cifrar el refresh token con AES-GCM; solo por entorno; si falta o es inválida el arranque falla sin mostrar su valor; rotarla invalida los tokens existentes y obliga a reconectar |
+| `APP_MAILBOX_OAUTH_STATE_TTL` → `app.mailbox.oauth.state-ttl` | `10m` | caducidad del `state` OAuth2 guardado en la sesión; duración positiva (`ms`/`s`/`m`/`h`/`d` o ISO-8601); máximo 5 entradas por sesión con poda de caducadas |
 | `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` (`HttpOnly`, `SameSite=Lax`) |
 | `APP_MAIL_HOST` → `spring.mail.host` | `localhost` | host SMTP para los correos de usuarios |
 | `APP_MAIL_PORT` → `spring.mail.port` | `25` | puerto SMTP |
@@ -262,6 +304,9 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V6__grant_admin_roles_for_new_modules.sql`: concede `ADMIN` en `mailbox` y `mail-filters` a
   los usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles preexistentes.
 - `V7__create_shedlock_table.sql`: crea la tabla `shedlock` del bloqueo distribuido ShedLock.
+- `V8__create_mail_account.sql`: crea `mail_account` con FK `group_id` a `app_group`
+  (`ON DELETE RESTRICT`), check de `status` (`PENDING_AUTH`, `CONNECTED`, `ERROR`, `DISABLED`),
+  índice por `group_id` e índice único parcial `lower(email)` para emails no nulos.
 
 Tablas:
 
@@ -274,6 +319,7 @@ Tablas:
 | `access_log` | `id` identity PK; `user_id` (nulo si el email no está registrado), `email`, `event_type` (`LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED`, `LOGOUT`), `occurred_at` `TIMESTAMPTZ`, `ip`, `user_agent`; índices `(occurred_at DESC, id DESC)`, `user_id` y `event_type`. Append-only y sin FK. |
 | `audit_log` | `id` identity PK; `actor_id`, `action`, `entity_type`, `entity_id`, `group_id`, `previous_value` y `new_value` `JSONB`, `occurred_at` `TIMESTAMPTZ`; índices `(occurred_at DESC, id DESC)`, `actor_id`, `action`, `group_id` y `(entity_type, entity_id)`. Append-only y sin FK. |
 | `shedlock` | `name` `VARCHAR(64)` PK; `lock_until`, `locked_at` `TIMESTAMP` y `locked_by` `VARCHAR(255)`, todos obligatorios. Almacena los bloqueos distribuidos de las tareas programadas. |
+| `mail_account` | `id` identity PK; `name` (`VARCHAR(120)`); `email` (`VARCHAR(320)`, nulo hasta conectar) con índice único parcial sobre `lower(email)` para emails no nulos; `group_id` FK a `app_group` (`ON DELETE RESTRICT`); `status` con CHECK `PENDING_AUTH | CONNECTED | ERROR | DISABLED`; `refresh_token_encrypted` `TEXT` (AES-256-GCM, nunca texto plano); `connected_at`, `last_error_at` `TIMESTAMPTZ`; `last_error_message` `VARCHAR(500)` con un código estable de motivo; `created_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
@@ -499,8 +545,9 @@ Sesión, cookies y CSRF:
   comparten origen (proxy de desarrollo y Nginx en despliegue) y las respuestas no llevan cabeceras
   `Access-Control-Allow-*`.
 - Endpoints públicos: `/oauth2/authorization/**`, `/login/oauth2/code/**`, `/api/v1/ping`,
-  `/actuator/health/**`, `/error`, `/v3/api-docs/**` y `/swagger-ui/**`. El resto, incluidos
-  `/api/v1/auth/me`, `/api/v1/auth/logout` y las APIs de negocio, requiere sesión autenticada.
+  `/api/v1/mailbox/oauth/callback`, `/actuator/health/**`, `/error`, `/v3/api-docs/**` y
+  `/swagger-ui/**`. El resto, incluidos `/api/v1/auth/me`, `/api/v1/auth/logout`, el resto de
+  `/api/v1/mailbox/**` y las APIs de negocio, requiere sesión autenticada.
 - `GET /api/v1/auth/me` responde `200` con
   `{"email","firstName","lastName","group":{"id","name","version"}|null,"version"}`;
   revalida en cada llamada que el usuario exista y siga `APPROVED` (vía `AuthorizationUseCase` y
@@ -516,6 +563,122 @@ Sesión, cookies y CSRF:
   interno, fecha, IP y user agent). Desde HIST-016 el adaptador es
   `AccessEventPublisherAdapter`, que persiste en `access_log` y es tolerante a fallos (ver
   [Registro de accesos y auditoría](#registro-de-accesos-y-auditoría-hist-016)).
+
+## Módulo de cuentas de correo y conexión con Gmail (HIST-019)
+
+El módulo `mailbox` (ADR-021) expone el CRUD y el estado de las cuentas de correo por grupo del
+subárbol visible y el flujo OAuth2 propio con Google para conectar y reconectar cada cuenta con el
+único scope `https://www.googleapis.com/auth/gmail.readonly`. Dominio y aplicación son Java puro;
+infraestructura y API contienen JPA, REST, cifrado y sesión. No se usa el SDK de Google ni hay
+dependencias nuevas: los adaptadores usan `RestClient` de Spring sobre las APIs REST.
+
+Puertos y adaptadores:
+
+- `MailAccountRepository` → `MailAccountPersistenceAdapter` (JPA, `saveAndFlush`, bloqueo
+  optimista con `@Version` y traducción del índice único de email a
+  `MailAccountEmailDuplicatedException`).
+- `MailAccountUsagePort` → `MailAccountUsageAdapter`, que devuelve `false` hasta que existan
+  `mail_message`/`mail_filter` (HIST-020/021 implementarán la comprobación real; RSK-131). Las
+  pruebas inyectan un doble con `true`/`false`.
+- `TokenCipher` → `AesGcmTokenCipher`: AES-256-GCM con IV aleatorio de 12 bytes por cifrado y tag
+  de 128 bits, almacenado como `Base64(iv || ciphertext+tag)`. La clave se lee solo de
+  `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`; si falta o no es Base64 de 32 bytes el arranque falla sin
+  mostrar su valor. Un fallo de descifrado se traduce en error de dominio sin incluir contenido ni
+  token; el refresh token nunca se registra ni se expone en respuestas, errores o auditoría.
+- `OAuthStateSession` → `HttpSessionOAuthStateStore`: guarda en la sesión HTTP actual hasta 5
+  `state` aleatorios (32 bytes de `SecureRandom`, Base64 URL-safe) con `accountId`, `actorId` y
+  caducidad (`APP_MAILBOX_OAUTH_STATE_TTL`, `10m` por defecto); poda los caducados y el `state` es
+  de un solo uso (se elimina siempre al consumirse, incluso si está caducado o es ajeno). Al ser
+  sesión en memoria de una instancia, no se comparte entre réplicas y se pierde al reiniciar
+  (RSK-133; despliegue de una instancia y reintento manual).
+- `GoogleOAuthPort` → `GoogleOAuthClient`: URL de autorización de Google con
+  `response_type=code`, `client_id`, `redirect_uri`, `scope=gmail.readonly`,
+  `access_type=offline`, `prompt=consent` y `state`; intercambio de código y refresh en
+  `https://oauth2.googleapis.com/token` (formulario); perfil en
+  `https://gmail.googleapis.com/gmail/v1/users/me/profile` con Bearer; revocación en
+  `https://oauth2.googleapis.com/revoke` con el token en el formulario. Respuesta `invalid_grant` o
+  401/403 → `GoogleAuthRejectedException`; resto de fallos HTTP/red/JSON →
+  `GoogleOAuthException`; los mensajes no incluyen tokens, códigos ni `client_secret` y
+  `OAuthTokens.toString()` redacta los tokens.
+- `OAuthRedirectPort` → `MailboxFrontendRedirects`: redirección fija
+  `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`
+  con URL-encoding, sin que ningún parámetro de la petición altere el destino.
+- `MailboxGateway` → `GmailMailboxGateway` (CA12, solo lecturas `GET`; nunca `send`, `modify`,
+  `delete` ni `trash`): lista `GET /users/me/messages` con `maxResults`, `pageToken` y `q`, y
+  obtiene cada mensaje en `format=metadata` con cabeceras `Subject`/`From`/`To`/`Date` (N+1
+  asumido, RSK-135); detalle en `format=full` con cuerpo y árbol de partes; adjunto localizando la
+  parte por `partId` y descargando `.../attachments/{attachmentId}` en Base64 URL-safe. 401/403 →
+  `GoogleAuthRejectedException`; resto → `MailboxGatewayException`; no registra contenido, tokens
+  ni adjuntos. Es la base de HIST-020/021.
+
+Estados y transiciones de `mail_account`:
+
+| Origen | Destino | Cómo |
+|---|---|---|
+| (alta) | `PENDING_AUTH` | `POST /api/v1/mailbox/accounts`; sin email ni token |
+| `PENDING_AUTH` | `CONNECTED` | Callback OAuth2 correcto: email normalizado, token cifrado, `connected_at`, limpia último error |
+| `CONNECTED` / `ERROR` | `CONNECTED` | Reconexión OAuth2 correcta; sustituye token y `connected_at`, limpia último error; si la cuenta ya tenía email, el nuevo debe coincidir sin distinguir mayúsculas |
+| Cualquiera no `DISABLED` | `ERROR` | Rechazo de Google (`invalid_grant`/401/403), otro fallo OAuth2 o de perfil, falta de `refresh_token` o del scope; conserva email y token previos |
+| Cualquiera | `DISABLED` | `PUT /api/v1/mailbox/accounts/{id}` con `status=DISABLED` |
+| `DISABLED` | `CONNECTED` o `PENDING_AUTH` | Solo `PUT` manual: a `CONNECTED` si tiene token y a `PENDING_AUTH` si no lo tiene; el resto de transiciones manuales responde `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
+| Cualquiera | `ERROR` (solo último error) | Email duplicado en otra cuenta (`MAIL_ACCOUNT_EMAIL_DUPLICATED`) o email distinto al ya registrado en la cuenta (`MAIL_ACCOUNT_EMAIL_MISMATCH`): conserva estado, email, token y `connected_at`, y solo registra `last_error_at`/`last_error_message` (RSK-136) |
+
+`name` es editable siempre con `version`. `PENDING_AUTH` y `DISABLED` no se usarán para sincronizar;
+`DISABLED` solo lo aplica una modificación manual. `lastErrorMessage` es un código estable de
+motivo (`MAIL_ACCOUNT_EMAIL_DUPLICATED`, `MAIL_ACCOUNT_EMAIL_MISMATCH`,
+`MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`, `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR`) o nulo; el catálogo está en
+[`docs/api/error-codes.md`](../docs/api/error-codes.md).
+
+Flujo OAuth2 y `state`:
+
+1. `POST /api/v1/mailbox/accounts/{id}/authorize` (ADMIN, sesión, CSRF, alcance) rechaza cuentas
+   `DISABLED` (`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`), genera el `state` en la sesión y
+   devuelve `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` con
+   `access_type=offline`, `prompt=consent` y el único scope `gmail.readonly`.
+2. Google redirige a `GET /api/v1/mailbox/oauth/callback?state=...&code=...&error=...` (ruta
+   pública sin CSRF por ser `GET`). El `state` se consume siempre; si falta, está caducado o es de
+   otra sesión se redirige `result=ERROR&account=` sin modificar ninguna cuenta.
+3. `error=access_denied` → `result=DENIED`, la cuenta no cambia y se audita
+   `MAIL_ACCOUNT_ERROR` con motivo `USER_DENIED` (no se guarda `lastErrorMessage`). Otro `error`,
+   código ausente, cuenta inexistente o `DISABLED` → `result=ERROR` (la cuenta no `DISABLED` pasa a
+   `ERROR` con `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` si existe).
+4. Intercambio de `code`, validación de `refresh_token` no vacío y del scope concedido, obtención
+   del email con `users.getProfile` y normalización a minúsculas. `invalid_grant`/401 →
+   `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`; otros fallos → `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR`. La
+   cuenta pasa a `ERROR` conservando email/token previos.
+5. Si el email pertenece a otra cuenta → `MAIL_ACCOUNT_EMAIL_DUPLICATED`; si la cuenta ya tenía
+   otro email → `MAIL_ACCOUNT_EMAIL_MISMATCH`; ambos con `result=ERROR` y conservando los datos de
+   conexión. El índice único parcial cubre carreras.
+6. Éxito → cifra el refresh token, lo sustituye, fija email, `status=CONNECTED`, `connected_at` y
+   limpia el último error; audita `MAIL_ACCOUNT_CONNECTED` y redirige `result=CONNECTED`.
+7. El callback siempre responde `302` a la URL fija del frontend; nunca devuelve JSON ni incluye
+   parámetros de la petición en el destino.
+
+Configuración en Google Cloud: en el mismo proyecto/cliente OAuth2 del login (`GOOGLE_CLIENT_ID` y
+`GOOGLE_CLIENT_SECRET`), habilita **Gmail API**, añade el scope
+`https://www.googleapis.com/auth/gmail.readonly` en la pantalla de consentimiento y registra la URL
+de callback `APP_MAILBOX_OAUTH_REDIRECT_URI` (en local
+`http://localhost:8080/api/v1/mailbox/oauth/callback`; fuera de `local` es obligatoria y debe
+coincidir exactamente con la configurada en Google). La aplicación debe publicarse en estado **«En
+producción»** (con verificación de Google si se distribuye a usuarios externos): mientras esté en
+modo **«Testing»**, Google caduca los refresh tokens a los 7 días y la cuenta pasa a `ERROR` con
+`MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` hasta reconectar (RSK-132).
+
+Eliminación de cuentas: `DELETE` comprueba `MailAccountUsagePort.hasData`; si devuelve `true`
+responde `409 MAIL_ACCOUNT_HAS_DATA` sin tocar cuenta ni token. Si está vacía y tiene token,
+descifra el refresh token y llama a `revokeToken` en modo best-effort (cualquier fallo se registra
+en log sin token y no impide borrar); después borra y audita `MAIL_ACCOUNT_DELETED`.
+
+Auditoría (`docs/api/audit-actions.md`): entidad `MAIL_ACCOUNT` con acciones
+`MAIL_ACCOUNT_CREATED` (`{name, groupId, status}`), `MAIL_ACCOUNT_UPDATED` (`{name, status}`),
+`MAIL_ACCOUNT_CONNECTED` (`{status}`), `MAIL_ACCOUNT_ERROR` (`{status, reason}`) y
+`MAIL_ACCOUNT_DELETED` (`{name, groupId, status}`); `group_id` es el grupo propietario de la
+cuenta. Nunca incluyen email, token ni contenido; un fallo de auditoría no revierte la operación
+(se registra en log sin datos sensibles).
+
+La API OpenAPI (`/v3/api-docs`, perfil `local`) incluye los endpoints y DTOs de `mailbox` con el
+esquema `sessionCookie`, la cabecera CSRF en operaciones mutantes y `ErrorResponse`; los errores
+nuevos son `409 MAIL_ACCOUNT_HAS_DATA` y `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`.
 
 ## Errores, códigos estables y bloqueo optimista
 
@@ -549,6 +712,8 @@ en ese documento.
 | Auto-deshabilitación de un administrador | `409` | `SELF_DISABLE_FORBIDDEN` |
 | Reducción del propio rol en el módulo `users` | `409` | `SELF_ROLE_REDUCTION_FORBIDDEN` |
 | Operación que dejaría `users` sin administradores aprobados | `409` | `LAST_ADMIN_PROTECTED` |
+| Eliminar una cuenta de correo con datos sincronizados o filtros | `409` | `MAIL_ACCOUNT_HAS_DATA` |
+| Transición de estado de cuenta de correo no permitida (manual o autorizar `DISABLED`) | `409` | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -574,8 +739,8 @@ Bloqueo optimista y convención de `version`:
 ## Arranque local
 
 Con PostgreSQL disponible y las variables `APP_DB_URL`, `APP_DB_USERNAME`, `APP_DB_PASSWORD`,
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (y `APP_INITIAL_ADMIN_EMAIL` si la base está vacía)
-exportadas en el entorno:
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` (y
+`APP_INITIAL_ADMIN_EMAIL` si la base está vacía) exportadas en el entorno:
 
 ```bash
 # Perfil local: habilita /v3/api-docs y Swagger UI
@@ -585,12 +750,15 @@ exportadas en el entorno:
 ./mvnw spring-boot:run
 ```
 
-La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos o sin las
-credenciales del cliente OAuth2 de Google el arranque falla (no hay credenciales por defecto).
-Los dominios permitidos y la URL base del frontend se ajustan con
-`APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_FRONTEND_URL` (en `local` tiene por defecto
-`http://localhost:4200`; fuera de `local` es obligatoria), y la sesión con
-`APP_SESSION_COOKIE_SECURE` y `APP_SESSION_TIMEOUT`.
+La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos, sin las
+credenciales del cliente OAuth2 de Google o sin `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` el arranque
+falla (no hay credenciales ni clave por defecto). Los dominios permitidos y la URL base del
+frontend se ajustan con `APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_FRONTEND_URL` (en `local` tiene por
+defecto `http://localhost:4200`; fuera de `local` es obligatoria), y la sesión con
+`APP_SESSION_COOKIE_SECURE` y `APP_SESSION_TIMEOUT`. En `local`, la URL de callback de `mailbox`
+tiene por defecto `http://localhost:8080/api/v1/mailbox/oauth/callback`; fuera de `local` es
+obligatoria (`APP_MAILBOX_OAUTH_REDIRECT_URI`). El TTL del `state` OAuth2 se ajusta con
+`APP_MAILBOX_OAUTH_STATE_TTL` (`10m` por defecto).
 
 ## Ejecución
 
@@ -627,7 +795,12 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
 | `FlywayMigrationsIntegrationTest` | Integración PostgreSQL con Flyway programático sobre esquemas dedicados: V5 (módulos idempotentes), V6 (concesión `ADMIN` idempotente sin pisar roles) y V7 (tabla `shedlock`) |
 | `SchedulingConfigurationTest`, `SchedulingLockIntegrationTest`, `SchedulingConfigurationOverrideIntegrationTest` | Configuración ShedLock (anotaciones y `LockProvider` JDBC), exclusión mutua entre dos proveedores sobre PostgreSQL y override de duraciones por tarea |
-| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api` y `users.api`) |
+| `MailAccountTest`, `MailboxDomainModelTest` | Unitarias de dominio: validaciones, transiciones permitidas/prohibidas, `markConnected`/`markError`/`recordError`, versión y modelos de mensajes |
+| `MailAccountServiceTest`, `MailAccountOAuthServiceTest` | Unitarias (JUnit 5 + Mockito) del CRUD/estado con autorización/auditoría y del flujo OAuth2 (flujo correcto, reconexión, denegación, `state` inválido/caducado, duplicado, mismatch, `invalid_grant`, fallos de perfil/scope, `DISABLED`/inexistente y redirección) |
+| `AesGcmTokenCipherTest`, `HttpSessionOAuthStateStoreTest`, `MailboxFrontendRedirectsTest`, `MailboxSettingsTest`, `MailboxStartupFailureTest`, `MailboxConfigurationTest` | Unitarias de infraestructura: cifrado AES-GCM (IV aleatorio, manipulación, clave inválida, sin token en errores), `state` en sesión (un solo uso, otra sesión, caducidad, poda), redirección fija, validación de configuración y arranque fallido |
+| `GoogleOAuthClientTest`, `GmailMailboxGatewayTest` | Adaptadores REST con `MockRestServiceServer`: autorización/token/perfil/revocación, listado y paginación, metadatos, partes, mensaje, adjunto Base64 URL-safe, errores y solo `GET` |
+| `MailAccountPersistenceAdapterTest`, `MailAccountPersistenceIntegrationTest`, `MailboxApiIntegrationTest` | Adaptador JPA, persistencia PostgreSQL (tabla V8, FK, email único case-insensitive, emails nulos múltiples, versión optimista, alcance y paginación) e integración MockMvc del flujo completo crear → authorize → callback → `CONNECTED`, denegación, `state` inválido, duplicado, mismatch, revocación, roles/alcance, CSRF, borrado con/sin datos, OpenAPI y ausencia del token en respuestas/auditoría |
+| `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api`, `users.api` y `mailbox`) |
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
 (`PostgresTestSupport`), con la imagen fijada por etiqueta y digest
@@ -742,6 +915,14 @@ mutantes y sin CORS), `UserTest`/`InitialAdminServiceTest`/`GoogleAuthentication
 (par de nombres vacío permitido, uno vacío rechazado y completado desde Google solo en login
 `APPROVED` sin sobrescribir).
 
+HIST-019 añade el módulo `mailbox` con migración `V8` y sus pruebas (ver tabla anterior): dominio,
+servicios con Mockito, adaptadores REST con `MockRestServiceServer`, cifrado AES-GCM, `state` en
+sesión, configuración/arranque, persistencia PostgreSQL e integración MockMvc del flujo OAuth2.
+Las pruebas **no contactan con Google**: simulan el proveedor con dobles de `GoogleOAuthPort` y
+`MailAccountUsagePort` y `MockRestServiceServer`; no usan secretos reales (las credenciales y la
+clave de cifrado de `src/test/resources/application.properties` son ficticias). La suite de
+integración usa el daemon `dind` de Testcontainers.
+
 HIST-018 añade pruebas de dominio y arranque para `mailbox`/`mail-filters` (`DeclaredModuleTest`,
 `ModuleCatalogVerifierTest`, `ModuleCatalogStartupFailureTest`), `FlywayMigrationsIntegrationTest`
 (V5-V7 sobre esquemas dedicados con Flyway programático), `InitialAdminIntegrationTest` y
@@ -791,6 +972,13 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `POST /api/v1/users/{id}/reopen` | `200` con `UserDetailResponse`; `REJECTED` → `PENDING`, limpia grupo, `approvedAt` y roles y avisa a los administradores del grupo raíz; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
 | `POST /api/v1/users/{id}/disable` | `200` con `UserDetailResponse`; `APPROVED` → `DISABLED` conservando grupo, roles y `approvedAt`; protege la auto-deshabilitación y el último administrador; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 SELF_DISABLE_FORBIDDEN`/`409 LAST_ADMIN_PROTECTED` |
 | `POST /api/v1/users/{id}/enable` | `200` con `UserDetailResponse`; `DISABLED` → `APPROVED` conservando grupo, roles y `approvedAt`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
+| `POST /api/v1/mailbox/accounts` | `201` con la cuenta creada (`MailAccountResponse`); cuerpo `{name, groupId}` (nombre obligatorio ≤120, grupo obligatorio); estado inicial `PENDING_AUTH`, sin email ni token; requiere rol `ADMIN` sobre `mailbox`, sesión y CSRF; `400`/`401`/`403`/`404` (grupo inexistente o fuera del subárbol) |
+| `GET /api/v1/mailbox/accounts` | `200` con la página (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenada por `id` ascendente y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); solo cuentas de grupos del subárbol visible; requiere rol `READER` o `ADMIN` sobre `mailbox`; `400`/`401`/`404` |
+| `GET /api/v1/mailbox/accounts/{id}` | `200` con `MailAccountResponse` (`id`, `name`, `email`, `groupId`, `status`, `connectedAt`, `lastErrorAt`, `lastErrorMessage`, `createdAt`, `version`; nunca incluye token); `401`/`404` si no existe o queda fuera del alcance; rol `READER`/`ADMIN` |
+| `PUT /api/v1/mailbox/accounts/{id}` | `200` con la cuenta y nueva `version`; cuerpo `{name, status?, version}`; aplica las transiciones de estado de la tabla de `mailbox`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `DELETE /api/v1/mailbox/accounts/{id}` | `204` sin cuerpo; si la cuenta tiene datos devuelve `409 MAIL_ACCOUNT_HAS_DATA`; si está vacía revoca el token en Google best-effort y borra; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `POST /api/v1/mailbox/accounts/{id}/authorize` | `200` con `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` (scope único `gmail.readonly`, `access_type=offline`, `prompt=consent`, `state` en sesión); cuenta `DISABLED` → `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
@@ -820,6 +1008,12 @@ rol distinto de `ADMIN` en alcance o token CSRF inválido. HIST-016 añade al co
 `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con `sessionCookie`, sus parámetros de filtro
 y paginación y las respuestas `200`/`400`/`401`/`404` con `ErrorResponse`, junto a los esquemas
 `AccessLogResponse`, `AccessLogPageResponse`, `AuditLogResponse` y `AuditLogPageResponse`.
+HIST-019 añade las operaciones de `/api/v1/mailbox/accounts` (`POST`, `GET`, `GET /{id}`, `PUT`,
+`DELETE`, `POST /{id}/authorize`) y el callback público `GET /api/v1/mailbox/oauth/callback` con
+`sessionCookie`, `ErrorResponse` en los errores, el customizer de CSRF en las operaciones mutantes
+(no en el callback `GET`) y los esquemas `MailAccountResponse`, `MailAccountPageResponse`,
+`CreateMailAccountRequest`, `UpdateMailAccountRequest` y `AuthorizationUrlResponse`; el callback
+documenta la respuesta `302` al frontend.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -858,6 +1052,11 @@ El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` 
     Desde HIST-014 pasa también `APP_MAIL_HOST`, `APP_MAIL_PORT`, `APP_MAIL_USERNAME`,
     `APP_MAIL_PASSWORD`, `APP_MAIL_SMTP_AUTH`, `APP_MAIL_STARTTLS` y `APP_MAIL_FROM` (con valores
     por defecto no secretos; las credenciales reales solo por entorno).
+    Desde HIST-019 exige también `APP_MAILBOX_OAUTH_REDIRECT_URI` (obligatoria fuera de `local`;
+    debe coincidir con la registrada en Google Cloud) y `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`
+    (secreta, Base64 de 32 bytes, solo por entorno), y pasa opcionalmente
+    `APP_MAILBOX_OAUTH_STATE_TTL` (por defecto `10m`). La clave no se hornea en la imagen ni se
+    versiona; `.env.example` la deja vacía.
 - `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
   secreto entra en el contexto de build.
 
@@ -882,6 +1081,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-019): módulo `mailbox` (dominio/aplicación Java puro, persistencia JPA, API REST y adaptadores REST con `RestClient`); migración `V8__create_mail_account.sql` (`mail_account` con FK a `app_group`, check de estado, índice de grupo e índice único parcial `lower(email)`); CRUD y estados con autorización HIST-015, bloqueo optimista y auditoría (`MAIL_ACCOUNT_*`, entidad `MAIL_ACCOUNT`); flujo OAuth2 propio con Google (`gmail.readonly`, `access_type=offline`, `prompt=consent`), `state` de un solo uso en sesión (`HttpSessionOAuthStateStore`, TTL configurable, máximo 5 entradas), cifrado AES-256-GCM del refresh token (`AesGcmTokenCipher`, clave por entorno), `GoogleOAuthClient`, `GmailMailboxGateway` (solo lecturas), `MailboxFrontendRedirects` y callback público `/api/v1/mailbox/oauth/callback`; `MailAccountUsagePort` devuelve `false` hasta HIST-020/021; códigos `MAIL_ACCOUNT_HAS_DATA` y `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` y códigos de motivo de último error; OpenAPI, `docs/api/error-codes.md`, `docs/api/audit-actions.md`, `.env.example`, `docker-compose.yml` y README actualizados; pruebas unitarias, de adaptadores (`MockRestServiceServer`), de dominio, configuración/arranque, persistencia PostgreSQL e integración MockMvc sin contacto con Google; ArchUnit ampliado |
 | 2026-12-25 | Development Backend (HIST-018): migraciones Flyway `V5__add_mailbox_and_mail_filters_modules.sql` (alta idempotente de los módulos de negocio `mailbox` y `mail-filters`, activos), `V6__grant_admin_roles_for_new_modules.sql` (`ADMIN` en ambos módulos para usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles) y `V7__create_shedlock_table.sql` (tabla `shedlock`); `DeclaredModule` ampliado con `MAILBOX` y `MAIL_FILTERS` no sistema; ShedLock 7.12.0 (`shedlock-spring`, `shedlock-provider-jdbc-template`), `shared.scheduling.SchedulingConfiguration` (`@EnableScheduling`, `@EnableSchedulerLock` y `LockProvider` JDBC con `usingDbTime()`), retirada de `@EnableScheduling` de `AuditConfiguration` y `@SchedulerLock` en `LogRetentionScheduler` con duraciones por tarea (`app.scheduling.log-retention.lock-at-most-for`/`lock-at-least-for`, variables opcionales); pruebas unitarias, integración PostgreSQL (migraciones, visibilidad, administrador inicial, exclusión mutua y override) y ArchUnit; `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-017): redirecciones fijas del login con Google al frontend (`APP_FRONTEND_URL` → `app.auth.frontend-url`, obligatoria fuera de `local` y `http://localhost:4200` por defecto en `local`, validada como URL http/https absoluta sin credenciales/query/fragmento; `FrontendRedirects` con códigos `PENDING`/`REJECTED`/`DISABLED`/`DOMAIN_NOT_ALLOWED`/`EMAIL_NOT_VERIFIED`/`ERROR` e ignorando parámetros de la petición); `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` redirigen `302`, limpian contexto/sesión y caducan `JSESSIONID`; cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` configurable (`APP_SESSION_COOKIE_SECURE`, `true` por defecto salvo `local`) y plazo `APP_SESSION_TIMEOUT` (`30m`); CSRF por cookie `XSRF-TOKEN` legible y cabecera `X-XSRF-TOKEN` plana solo en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` (`GET` exenta) con `ErrorCode.CSRF_TOKEN_INVALID` y handler en `GlobalExceptionHandler`; sin CORS (mismo origen); nombres vacíos admitidos en el par completo de `User`, administrador inicial con nombres vacíos y `withNamesIfMissing` aplicado en el primer login `APPROVED` desde Google; OpenAPI con cabecera CSRF en operaciones mutantes, cookie de sesión, redirecciones del callback y sin 401/403 en el callback; pruebas unitarias, MockMvc/integración, arranque y cobertura; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-016): módulo `audit` (dominio/aplicación/infraestructura/API Java puro en dominio y aplicación); migración `V4__create_access_and_audit_logs.sql` con `access_log` y `audit_log` append-only sin FK, `occurred_at` `TIMESTAMPTZ` y `previous_value`/`new_value` `JSONB`; puerto reutilizable `AuditLogRecorder` y catálogo `AuditActions`/`AuditEntityTypes`; registro de `LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED` y `LOGOUT` con email, IP y user agent; `AccessEvent` ampliado con IP/UA y resultados `FAILED`/`LOGOUT`, `PROFILE_INCOMPLETE` → `LOGIN_FAILED`, actualización de `last_access_at` en login correcto y `LogoutUseCase`/`LogoutService`; retirada de `NoOpAccessEventPublisher`; instrumentación de `UserAdministrationService`, `GroupManagementService` y `ModuleCatalogService` con valores anterior/nuevo; adaptadores tolerantes a fallos con `log.error` sin datos sensibles; consultas paginadas `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con alcance por subárbol/raíz y filtros; retención programada configurable (`app.logs.retention-months`/`app.logs.retention-cron`, purga condicional idempotente); pruebas unitarias, integración PostgreSQL (Flyway/validate, JSONB, alcance de 3 niveles, retención y concurrencia, login/logout), API MockMvc, OpenAPI y ArchUnit; `docs/api/audit-actions.md`, `.env.example` y README actualizados |

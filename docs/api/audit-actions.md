@@ -23,6 +23,17 @@ de datos.
 | `GROUP_MOVED` | `GROUP` | Mover grupo | `{parentId}` | `{parentId}` |
 | `GROUP_DELETED` | `GROUP` | Eliminar grupo | `{name, description, parentId}` | `null` |
 | `MODULE_UPDATED` | `MODULE` | Editar módulo | `{name, description, active}` | `{name, description, active}` |
+| `MAIL_ACCOUNT_CREATED` | `MAIL_ACCOUNT` | Crear cuenta de correo | `null` | `{name, groupId, status}` |
+| `MAIL_ACCOUNT_UPDATED` | `MAIL_ACCOUNT` | Modificar nombre/estado de la cuenta | `{name, status}` | `{name, status}` |
+| `MAIL_ACCOUNT_CONNECTED` | `MAIL_ACCOUNT` | Conectar o reconectar la cuenta por OAuth2 | `{status}` | `{status}` |
+| `MAIL_ACCOUNT_ERROR` | `MAIL_ACCOUNT` | Error o denegación en el flujo OAuth2 | `{status}` (si existe la cuenta) | `{status, reason}` (sin `status` si la cuenta no existe) |
+| `MAIL_ACCOUNT_DELETED` | `MAIL_ACCOUNT` | Eliminar cuenta de correo | `{name, groupId, status}` | `null` |
+
+Notas de los valores de `mailbox`:
+
+- Nunca se incluyen email, token (ni cifrado) ni contenido de correos.
+- `reason` es uno de `MAIL_ACCOUNT_EMAIL_DUPLICATED`, `MAIL_ACCOUNT_EMAIL_MISMATCH`,
+  `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`, `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` o `USER_DENIED`.
 
 Notas de los valores:
 
@@ -57,6 +68,7 @@ con alcance sobre el grupo raíz.
 | `GROUP_CREATED`, `GROUP_UPDATED`, `GROUP_MOVED` | Grupo padre del grupo afectado tras la operación. |
 | `GROUP_DELETED` | Grupo padre que tenía el grupo eliminado. |
 | `MODULE_UPDATED` | Nulo (el catálogo de módulos es global y solo lo ve el alcance raíz). |
+| `MAIL_ACCOUNT_CREATED`, `MAIL_ACCOUNT_UPDATED`, `MAIL_ACCOUNT_CONNECTED`, `MAIL_ACCOUNT_ERROR`, `MAIL_ACCOUNT_DELETED` | `group_id` es el grupo propietario de la cuenta de correo (`mail_account.group_id`); las cuentas de correo siempre pertenecen a un grupo. |
 
 Como la tabla no tiene claves foráneas (ADR-018), las entradas sobreviven a cambios o borrados
 de grupos y entidades.

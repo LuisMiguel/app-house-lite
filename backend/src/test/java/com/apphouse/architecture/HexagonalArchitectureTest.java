@@ -59,6 +59,26 @@ class HexagonalArchitectureTest {
                     .resideInAnyPackage(
                             "java..", "..authorization.domain..", "..users.domain..");
 
+    private static final ArchRule MAILBOX_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN =
+            classes()
+                    .that().resideInAPackage("..mailbox.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..mailbox.domain..");
+
+    private static final ArchRule MAILBOX_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS =
+            classes()
+                    .that().resideInAPackage("..mailbox.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..mailbox.domain..",
+                            "..mailbox.application..",
+                            "..authorization.domain..",
+                            "..audit.domain..",
+                            "..modules.domain..",
+                            "..users.domain..",
+                            "org.slf4j..");
+
     private static final ArchRule AUDIT_DOMAIN_DEPENDS_ONLY_ON_JDK =
             classes()
                     .that().resideInAPackage("..audit.domain..")
@@ -171,6 +191,23 @@ class HexagonalArchitectureTest {
                             "jakarta..",
                             "org.slf4j..");
 
+    private static final ArchRule MAILBOX_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..mailbox.infrastructure..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "javax..",
+                            "..domain..",
+                            "..application..",
+                            "..infrastructure..",
+                            "..authorization.infrastructure.persistence..",
+                            "..auth.infrastructure.config..",
+                            "org.springframework..",
+                            "jakarta..",
+                            "org.slf4j..",
+                            "com.fasterxml.jackson.annotation..");
+
     private static final ArchRule AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()
                     .that().resideInAPackage("..auth.infrastructure..")
@@ -233,7 +270,8 @@ class HexagonalArchitectureTest {
     private static final ArchRule BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()
                     .that().resideInAnyPackage(
-                            "..groups.api..", "..modules.api..", "..users.api..")
+                            "..groups.api..", "..modules.api..", "..users.api..",
+                            "..mailbox.api..")
                     .should().onlyDependOnClassesThat()
                     .resideInAnyPackage(
                             "java..",
@@ -286,6 +324,7 @@ class HexagonalArchitectureTest {
         AUTH_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN.check(CLASSES);
         AUTHORIZATION_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN.check(CLASSES);
         AUDIT_DOMAIN_DEPENDS_ONLY_ON_JDK.check(CLASSES);
+        MAILBOX_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
     }
 
     @Test
@@ -302,6 +341,7 @@ class HexagonalArchitectureTest {
         AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         AUTHORIZATION_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS.check(CLASSES);
         AUDIT_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS.check(CLASSES);
+        MAILBOX_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS.check(CLASSES);
     }
 
     @Test
@@ -321,6 +361,7 @@ class HexagonalArchitectureTest {
         AUDIT_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         SHARED_SCHEDULING_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        MAILBOX_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 
     @Test

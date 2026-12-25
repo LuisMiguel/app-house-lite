@@ -43,6 +43,8 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `SELF_DISABLE_FORBIDDEN` | 409 | Un administrador no puede deshabilitarse a sí mismo. |
 | `SELF_ROLE_REDUCTION_FORBIDDEN` | 409 | Un administrador no puede reducir su propio rol en el módulo `users`. |
 | `LAST_ADMIN_PROTECTED` | 409 | La operación dejaría el módulo `users` sin ningún administrador aprobado. |
+| `MAIL_ACCOUNT_HAS_DATA` | 409 | La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar; hay que deshabilitarla. |
+| `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`). |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
 
@@ -73,3 +75,20 @@ la maneja como un valor simple, sin dependencias hacia JPA.
 
 La versión actual se expone ya en `GET /api/v1/auth/me` en los campos `version` del usuario y
 `group.version` del grupo asignado.
+
+## Códigos de motivo del último error de una cuenta de correo (`lastErrorMessage`)
+
+`MailAccountResponse.lastErrorMessage` no es un `ErrorCode` de la respuesta HTTP: es un código
+estable almacenado en `mail_account.last_error_message` que explica el último fallo de conexión o
+reconexión de la cuenta. La API lo expone en las consultas (`GET /api/v1/mailbox/accounts*`) sin
+incluir nunca el token ni el email en los motivos.
+
+| Código (`lastErrorMessage`) | Significado |
+|---|---|
+| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | El email obtenido de Gmail ya está registrado en otra cuenta; la otra cuenta no cambia y la cuenta objetivo conserva su estado, email, token y fecha de conexión. |
+| `MAIL_ACCOUNT_EMAIL_MISMATCH` | Al reconectar una cuenta con email ya registrado, el email obtenido de Gmail no coincide (sin distinguir mayúsculas); se conservan los datos de conexión y solo se registra el último error (RSK-136). |
+| `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` | Google rechazó la autenticación o el consentimiento (`invalid_grant` o 401/403); la cuenta pasa a `ERROR` conservando email y token. |
+| `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` | Otro fallo del flujo OAuth2/Google (red, HTTP, respuesta sin `refresh_token` o sin el scope `gmail.readonly`, etc.); la cuenta pasa a `ERROR` conservando email y token. |
+
+El callback también audita el motivo `USER_DENIED` cuando el usuario deniega el consentimiento
+(`error=access_denied`), sin guardarlo en `last_error_message` ni modificar la cuenta.
