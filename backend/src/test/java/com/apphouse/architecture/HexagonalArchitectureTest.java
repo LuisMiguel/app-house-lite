@@ -205,7 +205,8 @@ class HexagonalArchitectureTest {
                             "org.springframework..",
                             "jakarta..",
                             "org.hibernate..",
-                            "org.slf4j..");
+                            "org.slf4j..",
+                            "net.javacrumbs..");
 
     private static final ArchRule AUTHORIZATION_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()
@@ -265,6 +266,17 @@ class HexagonalArchitectureTest {
                     .resideInAnyPackage("..ping..", "..groups..", "..modules..", "..users..",
                             "..auth..", "..audit..");
 
+    private static final ArchRule SHARED_SCHEDULING_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..shared.scheduling..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "javax..",
+                            "..shared.scheduling..",
+                            "org.springframework..",
+                            "net.javacrumbs..");
+
     @Test
     void domainDependsOnlyOnJdk() {
         PING_DOMAIN_DEPENDS_ONLY_ON_JDK.check(CLASSES);
@@ -307,6 +319,7 @@ class HexagonalArchitectureTest {
         AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         AUTHORIZATION_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         AUDIT_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        SHARED_SCHEDULING_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 
