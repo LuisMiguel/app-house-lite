@@ -14,7 +14,7 @@
 
 ## Metadatos (L)
 
-Origen: HIST-018 · Loop: Feature · Modo: Completo · PR: pendiente (se abre tras el primer commit de dev) · ADR: ADR-020 · Fecha: 2026-12-25
+Origen: HIST-018 · Loop: Feature · Modo: Completo · PR: #10 (https://github.com/LuisMiguel/app-house-lite/pull/10) · ADR: ADR-020 · Fecha: 2026-12-25
 
 ## Alcance (L)
 
