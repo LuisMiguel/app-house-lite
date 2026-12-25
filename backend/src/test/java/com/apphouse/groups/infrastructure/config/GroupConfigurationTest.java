@@ -3,6 +3,7 @@ package com.apphouse.groups.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.application.service.GroupHierarchyService;
 import com.apphouse.groups.application.service.GroupManagementService;
@@ -29,7 +30,8 @@ class GroupConfigurationTest {
         assertThat(configuration.groupManagementUseCase(
                         repository,
                         mock(UserRepository.class),
-                        mock(AuthorizationUseCase.class)))
+                        mock(AuthorizationUseCase.class),
+                        mock(AuditLogRecorder.class)))
                 .isInstanceOf(GroupManagementService.class);
     }
 }

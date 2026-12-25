@@ -11,6 +11,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.apphouse.audit.domain.model.AuditActions;
+import com.apphouse.audit.domain.model.AuditEntityTypes;
+import com.apphouse.audit.domain.model.AuditEvent;
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.application.service.AuthorizationService;
 import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
 import com.apphouse.authorization.domain.model.ScopeViolationException;
@@ -79,6 +83,7 @@ class UserAdministrationServiceTest {
     private final GroupRepository groupRepository = mock(GroupRepository.class);
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
     private final UserNotificationPort notificationPort = mock(UserNotificationPort.class);
+    private final AuditLogRecorder auditLogRecorder = mock(AuditLogRecorder.class);
     private final AuthorizationUseCase authorization = new AuthorizationService(
             userRepository, moduleRepository, roleRepository, groupRepository);
     private final UserAdministrationService service = new UserAdministrationService(
@@ -88,6 +93,7 @@ class UserAdministrationServiceTest {
             moduleRepository,
             notificationPort,
             authorization,
+            auditLogRecorder,
             CLOCK);
 
     @BeforeEach
@@ -627,6 +633,43 @@ class UserAdministrationServiceTest {
 
         assertThatThrownBy(() -> service.getUser(ADMIN.email(), null))
                 .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void recordsAuditEventWithActorEntityAndValuesForUserUpdate() {
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
+
+        service.updateUser(ADMIN.email(), TARGET.id(),
+                new UpdateUserCommand("Janet", "Smith", 0));
+
+        ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditLogRecorder).record(captor.capture());
+        AuditEvent event = captor.getValue();
+        assertThat(event.actorId()).isEqualTo(ADMIN.id());
+        assertThat(event.action()).isEqualTo(AuditActions.USER_UPDATED);
+        assertThat(event.entityType()).isEqualTo(AuditEntityTypes.USER);
+        assertThat(event.entityId()).isEqualTo(TARGET.id());
+        assertThat(event.groupId()).isEqualTo(TARGET.groupId());
+        assertThat(event.previousValue())
+                .containsEntry("firstName", "Original")
+                .containsEntry("lastName", "Original");
+        assertThat(event.newValue())
+                .containsEntry("firstName", "Janet")
+                .containsEntry("lastName", "Smith");
+        assertThat(event.occurredAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void auditRecorderFailureDoesNotAlterUserOperation() {
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
+        org.mockito.Mockito.doThrow(new RuntimeException("audit down"))
+                .when(auditLogRecorder).record(any());
+
+        UserDetail updated = service.updateUser(
+                ADMIN.email(), TARGET.id(), new UpdateUserCommand("Janet", null, 0));
+
+        assertThat(updated.user().firstName()).isEqualTo("Janet");
+        verify(auditLogRecorder).record(any());
     }
 
     private void givenReaderActor() {

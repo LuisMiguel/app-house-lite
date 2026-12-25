@@ -59,6 +59,12 @@ class HexagonalArchitectureTest {
                     .resideInAnyPackage(
                             "java..", "..authorization.domain..", "..users.domain..");
 
+    private static final ArchRule AUDIT_DOMAIN_DEPENDS_ONLY_ON_JDK =
+            classes()
+                    .that().resideInAPackage("..audit.domain..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage("java..", "..audit.domain..");
+
     private static final ArchRule DOMAIN_DOES_NOT_DEPEND_ON_SPRING_OR_JPA =
             noClasses()
                     .that().resideInAPackage("..domain..")
@@ -79,6 +85,19 @@ class HexagonalArchitectureTest {
                             "java..",
                             "..groups.domain..",
                             "..groups.application..",
+                            "..authorization.domain..",
+                            "..users.domain..",
+                            "..modules.domain..",
+                            "..audit.domain..");
+
+    private static final ArchRule AUDIT_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS =
+            classes()
+                    .that().resideInAPackage("..audit.application..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..audit.domain..",
+                            "..audit.application..",
                             "..authorization.domain..",
                             "..users.domain..",
                             "..modules.domain..");
@@ -164,8 +183,28 @@ class HexagonalArchitectureTest {
                             "..authorization.domain..",
                             "..users.domain..",
                             "..groups.domain..",
+                            "..audit.domain..",
                             "org.springframework..",
                             "jakarta..",
+                            "org.slf4j..");
+
+    private static final ArchRule AUDIT_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..audit.infrastructure..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..audit.domain..",
+                            "..audit.application..",
+                            "..audit.infrastructure..",
+                            "..auth.domain..",
+                            "..users.domain..",
+                            "..modules.domain..",
+                            "..authorization.domain..",
+                            "..authorization.infrastructure.persistence..",
+                            "org.springframework..",
+                            "jakarta..",
+                            "org.hibernate..",
                             "org.slf4j..");
 
     private static final ArchRule AUTHORIZATION_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
@@ -204,12 +243,27 @@ class HexagonalArchitectureTest {
                             "jakarta..",
                             "org.springframework..");
 
+    private static final ArchRule AUDIT_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
+            classes()
+                    .that().resideInAPackage("..audit.api..")
+                    .should().onlyDependOnClassesThat()
+                    .resideInAnyPackage(
+                            "java..",
+                            "..audit.domain..",
+                            "..audit.application..",
+                            "..audit.api..",
+                            "..authorization.domain..",
+                            "..shared.api.error..",
+                            "io.swagger..",
+                            "jakarta..",
+                            "org.springframework..");
+
     private static final ArchRule SHARED_ERROR_IS_TRANSVERSAL =
             noClasses()
                     .that().resideInAPackage("..shared.api.error..")
                     .should().dependOnClassesThat()
                     .resideInAnyPackage("..ping..", "..groups..", "..modules..", "..users..",
-                            "..auth..");
+                            "..auth..", "..audit..");
 
     @Test
     void domainDependsOnlyOnJdk() {
@@ -219,6 +273,7 @@ class HexagonalArchitectureTest {
         USERS_DOMAIN_DEPENDS_ONLY_ON_OWN_DOMAIN.check(CLASSES);
         AUTH_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN.check(CLASSES);
         AUTHORIZATION_DOMAIN_DEPENDS_ONLY_ON_JDK_AND_USER_DOMAIN.check(CLASSES);
+        AUDIT_DOMAIN_DEPENDS_ONLY_ON_JDK.check(CLASSES);
     }
 
     @Test
@@ -234,6 +289,7 @@ class HexagonalArchitectureTest {
         MODULES_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         AUTH_APPLICATION_DEPENDS_ONLY_ON_DOMAIN.check(CLASSES);
         AUTHORIZATION_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS.check(CLASSES);
+        AUDIT_APPLICATION_DEPENDS_ONLY_ON_ALLOWED_DOMAINS.check(CLASSES);
     }
 
     @Test
@@ -241,6 +297,7 @@ class HexagonalArchitectureTest {
         PING_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
         API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
         AUTH_API_DOES_NOT_DEPEND_ON_INFRASTRUCTURE.check(CLASSES);
+        AUDIT_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 
     @Test
@@ -249,6 +306,7 @@ class HexagonalArchitectureTest {
         BUSINESS_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         AUTHORIZATION_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
+        AUDIT_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
         BUSINESS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES.check(CLASSES);
     }
 

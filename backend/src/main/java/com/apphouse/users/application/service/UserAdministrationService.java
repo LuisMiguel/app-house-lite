@@ -1,5 +1,9 @@
 package com.apphouse.users.application.service;
 
+import com.apphouse.audit.domain.model.AuditActions;
+import com.apphouse.audit.domain.model.AuditEntityTypes;
+import com.apphouse.audit.domain.model.AuditEvent;
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.model.AuthorizationContext;
 import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
@@ -31,6 +35,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -51,6 +56,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
     private final ModuleRepository moduleRepository;
     private final UserNotificationPort userNotificationPort;
     private final AuthorizationUseCase authorization;
+    private final AuditLogRecorder auditLogRecorder;
     private final Clock clock;
 
     public UserAdministrationService(
@@ -60,6 +66,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
             ModuleRepository moduleRepository,
             UserNotificationPort userNotificationPort,
             AuthorizationUseCase authorization,
+            AuditLogRecorder auditLogRecorder,
             Clock clock) {
         this.userRepository = userRepository;
         this.userModuleRoleRepository = userModuleRoleRepository;
@@ -67,6 +74,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         this.moduleRepository = moduleRepository;
         this.userNotificationPort = userNotificationPort;
         this.authorization = authorization;
+        this.auditLogRecorder = auditLogRecorder;
         this.clock = clock;
     }
 
@@ -125,6 +133,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         String lastName = command.lastName() != null ? command.lastName() : target.lastName();
         User updated = userRepository.save(
                 target.withDetails(firstName, lastName, command.version()));
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_UPDATED,
+                AuditEntityTypes.USER,
+                updated.id(),
+                updated.groupId(),
+                values("firstName", target.firstName(), "lastName", target.lastName()),
+                values("firstName", updated.firstName(), "lastName", updated.lastName()),
+                clock.instant()));
         return buildDetail(updated);
     }
 
@@ -139,8 +156,18 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         if (version < 0) {
             throw new IllegalArgumentException("Version must be greater than or equal to 0");
         }
+        Long previousGroupId = target.groupId();
         User changed = target.changeGroup(groupId, version);
         User saved = userRepository.save(changed);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_GROUP_CHANGED,
+                AuditEntityTypes.USER,
+                saved.id(),
+                saved.groupId(),
+                values("groupId", previousGroupId),
+                values("groupId", saved.groupId()),
+                clock.instant()));
         return buildDetail(saved);
     }
 
@@ -190,6 +217,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
             userModuleRoleRepository.upsert(
                     new UserModuleRole(target.id(), module.id(), role));
         }
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_ROLE_CHANGED,
+                AuditEntityTypes.USER,
+                target.id(),
+                target.groupId(),
+                values("moduleCode", module.code(), "role", targetRole.name()),
+                values("moduleCode", module.code(), "role", role.name()),
+                clock.instant()));
         return buildDetail(target);
     }
 
@@ -210,6 +246,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         }
         Map<String, ModuleRole> requested = modules == null ? Map.of() : modules;
         List<ModuleRoleAssignment> assignments = new ArrayList<>();
+        Map<String, String> assignedRoles = new LinkedHashMap<>();
         for (Map.Entry<String, ModuleRole> entry : requested.entrySet()) {
             String code = entry.getKey();
             ModuleRole requestedRole = entry.getValue();
@@ -224,6 +261,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
             }
             if (requestedRole != ModuleRole.NO_ACCESS) {
                 assignments.add(new ModuleRoleAssignment(module.id(), requestedRole));
+                assignedRoles.put(code, requestedRole.name());
             }
         }
         User approved = userRepository.save(target.approve(groupId, clock.instant()));
@@ -237,6 +275,18 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         } catch (RuntimeException ignored) {
             // Un fallo de correo no revierte la aprobación ni altera la respuesta.
         }
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_APPROVED,
+                AuditEntityTypes.USER,
+                approved.id(),
+                approved.groupId(),
+                values("status", UserStatus.PENDING.name()),
+                values(
+                        "status", UserStatus.APPROVED.name(),
+                        "groupId", approved.groupId(),
+                        "roles", assignedRoles),
+                clock.instant()));
         return buildDetail(approved);
     }
 
@@ -249,6 +299,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         authorization.requireWrite(context);
         User rejected = userRepository.save(target.reject());
         userModuleRoleRepository.deleteByUserId(rejected.id());
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_REJECTED,
+                AuditEntityTypes.USER,
+                rejected.id(),
+                rejected.groupId(),
+                values("status", UserStatus.PENDING.name()),
+                values("status", UserStatus.REJECTED.name()),
+                clock.instant()));
         return buildDetail(rejected);
     }
 
@@ -262,6 +321,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         User reopened = userRepository.save(target.reopen());
         userModuleRoleRepository.deleteByUserId(reopened.id());
         notifyPendingUser(reopened);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_REOPENED,
+                AuditEntityTypes.USER,
+                reopened.id(),
+                reopened.groupId(),
+                values("status", UserStatus.REJECTED.name()),
+                values("status", UserStatus.PENDING.name()),
+                clock.instant()));
         return buildDetail(reopened);
     }
 
@@ -284,6 +352,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
                     "The last approved administrator of module 'users' cannot be disabled");
         }
         User saved = userRepository.save(disabled);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_DISABLED,
+                AuditEntityTypes.USER,
+                saved.id(),
+                saved.groupId(),
+                values("status", UserStatus.APPROVED.name()),
+                values("status", UserStatus.DISABLED.name()),
+                clock.instant()));
         return buildDetail(saved);
     }
 
@@ -295,6 +372,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
         authorization.requireElementInScope(context, target.groupId());
         authorization.requireWrite(context);
         User saved = userRepository.save(target.enable());
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.USER_ENABLED,
+                AuditEntityTypes.USER,
+                saved.id(),
+                saved.groupId(),
+                values("status", UserStatus.DISABLED.name()),
+                values("status", UserStatus.APPROVED.name()),
+                clock.instant()));
         return buildDetail(saved);
     }
 
@@ -406,6 +492,22 @@ public class UserAdministrationService implements UserAdministrationUseCase {
                 throw new IllegalArgumentException("Last name is too long");
             }
         }
+    }
+
+    private void recordAudit(AuditEvent event) {
+        try {
+            auditLogRecorder.record(event);
+        } catch (RuntimeException ignored) {
+            // Un fallo de auditoría nunca altera la operación administrativa (CA6).
+        }
+    }
+
+    private static Map<String, Object> values(Object... pairs) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            map.put((String) pairs[i], pairs[i + 1]);
+        }
+        return map;
     }
 
     private record ModuleRoleAssignment(Long moduleId, ModuleRole role) {

@@ -208,6 +208,26 @@ public record User(
     }
 
     /**
+     * Actualiza la fecha de último acceso conservando el resto de campos y la versión actual.
+     */
+    public User withLastAccess(Instant lastAccessAt) {
+        if (lastAccessAt == null) {
+            throw new IllegalArgumentException("Last access date is required");
+        }
+        return new User(
+                id,
+                email,
+                firstName,
+                lastName,
+                status,
+                groupId,
+                createdAt,
+                approvedAt,
+                lastAccessAt,
+                version);
+    }
+
+    /**
      * Normaliza un email (trim y minúsculas) y valida un formato básico.
      *
      * @throws InvalidEmailException si el email es nulo, está vacío o no tiene formato válido

@@ -69,3 +69,6 @@ app:
   auth:
     allowed-email-domains: ${APP_AUTH_ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}
     success-redirect-uri: ${APP_AUTH_SUCCESS_REDIRECT_URI:/}
+  logs:
+    retention-months: ${APP_LOGS_RETENTION_MONTHS:12}
+    retention-cron: "${APP_LOGS_RETENTION_CRON:0 0 3 * * *}"

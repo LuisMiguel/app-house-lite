@@ -1,8 +1,10 @@
 package com.apphouse.auth.infrastructure.security;
 
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
+import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.auth.infrastructure.config.AuthSettings;
 import com.apphouse.users.domain.port.out.UserRepository;
+import java.time.Clock;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -74,8 +76,10 @@ public class SecurityConfiguration {
 
     @Bean
     public OAuth2LoginFailureHandler oauth2LoginFailureHandler(
-            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver) {
-        return new OAuth2LoginFailureHandler(handlerExceptionResolver);
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver,
+            AccessEventPublisher accessEventPublisher) {
+        return new OAuth2LoginFailureHandler(
+                handlerExceptionResolver, accessEventPublisher, Clock.systemUTC());
     }
 
     @Bean

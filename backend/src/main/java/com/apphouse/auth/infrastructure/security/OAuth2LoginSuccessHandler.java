@@ -1,5 +1,6 @@
 package com.apphouse.auth.infrastructure.security;
 
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
@@ -58,8 +59,10 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             Authentication authentication)
             throws IOException {
         GoogleIdentity identity = toIdentity(authentication);
+        ClientRequestInfo requestInfo = new ClientRequestInfo(
+                request.getRemoteAddr(), request.getHeader("User-Agent"));
         try {
-            User user = googleAuthenticationUseCase.login(identity);
+            User user = googleAuthenticationUseCase.login(identity, requestInfo);
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
                     user.email(), null, List.of(new SimpleGrantedAuthority(ROLE_USER))));

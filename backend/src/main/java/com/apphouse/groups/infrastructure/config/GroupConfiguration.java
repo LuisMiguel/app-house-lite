@@ -1,5 +1,6 @@
 package com.apphouse.groups.infrastructure.config;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.application.service.GroupHierarchyService;
 import com.apphouse.groups.application.service.GroupManagementService;
@@ -40,11 +41,13 @@ public class GroupConfiguration {
     public GroupManagementUseCase groupManagementUseCase(
             GroupRepository groupRepository,
             UserRepository userRepository,
-            AuthorizationUseCase authorizationUseCase) {
+            AuthorizationUseCase authorizationUseCase,
+            AuditLogRecorder auditLogRecorder) {
         return new GroupManagementService(
                 groupRepository,
                 userRepository,
                 authorizationUseCase,
+                auditLogRecorder,
                 Clock.systemUTC());
     }
 }

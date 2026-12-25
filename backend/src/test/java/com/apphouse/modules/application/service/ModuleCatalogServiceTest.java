@@ -10,6 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.apphouse.audit.domain.model.AuditActions;
+import com.apphouse.audit.domain.model.AuditEntityTypes;
+import com.apphouse.audit.domain.model.AuditEvent;
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.model.AccessScope;
 import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
 import com.apphouse.authorization.domain.model.AuthorizationContext;
@@ -26,7 +30,9 @@ import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.domain.model.ModuleRole;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -47,8 +53,12 @@ class ModuleCatalogServiceTest {
 
     private final AuthorizationUseCase authorization = mock(AuthorizationUseCase.class);
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
-    private final ModuleCatalogService service =
-            new ModuleCatalogService(authorization, moduleRepository);
+    private final AuditLogRecorder auditLogRecorder = mock(AuditLogRecorder.class);
+    private final ModuleCatalogService service = new ModuleCatalogService(
+            authorization,
+            moduleRepository,
+            auditLogRecorder,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void listModulesWithReaderReturnsAllModulesSortedByCode() {
@@ -238,6 +248,54 @@ class ModuleCatalogServiceTest {
                 .isInstanceOf(WriteOperationForbiddenException.class);
         verify(moduleRepository, never()).findByCode("reports");
         verify(moduleRepository, never()).save(any());
+    }
+
+    @Test
+    void updateModuleRecordsAuditEventWithOldAndNewValuesAndNoGroup() {
+        Module current = new Module(4L, "reports", "Reports", "Old", true, 7);
+        givenActorWithRole(ModuleRole.ADMIN);
+        given(moduleRepository.findByCode("reports")).willReturn(Optional.of(current));
+        given(moduleRepository.save(any(Module.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+
+        service.updateModule(
+                "actor@example.com", "reports",
+                new ModuleUpdateCommand("Sales", "New desc", false, 7));
+
+        ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditLogRecorder).record(captor.capture());
+        AuditEvent event = captor.getValue();
+        assertThat(event.actorId()).isEqualTo(APPROVED_USER.id());
+        assertThat(event.action()).isEqualTo(AuditActions.MODULE_UPDATED);
+        assertThat(event.entityType()).isEqualTo(AuditEntityTypes.MODULE);
+        assertThat(event.entityId()).isEqualTo(4L);
+        assertThat(event.groupId()).isNull();
+        assertThat(event.previousValue())
+                .containsEntry("name", "Reports")
+                .containsEntry("description", "Old")
+                .containsEntry("active", true);
+        assertThat(event.newValue())
+                .containsEntry("name", "Sales")
+                .containsEntry("description", "New desc")
+                .containsEntry("active", false);
+        assertThat(event.occurredAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void auditRecorderFailureDoesNotAlterModuleUpdate() {
+        givenActorWithRole(ModuleRole.ADMIN);
+        given(moduleRepository.findByCode("users")).willReturn(Optional.of(USERS_MODULE));
+        given(moduleRepository.save(any(Module.class)))
+                .willAnswer(invocation -> invocation.getArgument(0));
+        willThrow(new RuntimeException("audit down"))
+                .given(auditLogRecorder).record(any());
+
+        Module updated = service.updateModule(
+                "actor@example.com", "users",
+                new ModuleUpdateCommand("Users v2", "Updated", true, 0));
+
+        assertThat(updated.name()).isEqualTo("Users v2");
+        verify(auditLogRecorder).record(any());
     }
 
     private AuthorizationContext givenActorWithRole(ModuleRole role) {

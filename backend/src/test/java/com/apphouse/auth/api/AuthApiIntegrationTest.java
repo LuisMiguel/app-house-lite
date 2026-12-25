@@ -128,7 +128,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.email").value("auth-it-approved@gmail.com"))
                 .andExpect(jsonPath("$.firstName").value("Ada"))
                 .andExpect(jsonPath("$.lastName").value("Lovelace"))
-                .andExpect(jsonPath("$.version").value(0))
+                .andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.group.id").value(rootGroupId))
                 .andExpect(jsonPath("$.group.name").value("Root"))
                 .andExpect(jsonPath("$.group.version").value(0));
@@ -180,11 +180,13 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
         User approved = saveUser(email, UserStatus.APPROVED, rootGroupId);
         LoginResult login = simulateLogin(claims(email, true, "Ada", "Lovelace"));
         assertThat(login.response().getStatus()).isEqualTo(302);
+        User refreshed = userRepository.findById(approved.id()).orElseThrow();
+        assertThat(refreshed.lastAccessAt()).isNotNull();
 
         userRepository.save(new User(
-                approved.id(), approved.email(), approved.firstName(), approved.lastName(),
-                UserStatus.DISABLED, approved.groupId(), approved.createdAt(), approved.approvedAt(),
-                approved.lastAccessAt()));
+                refreshed.id(), refreshed.email(), refreshed.firstName(), refreshed.lastName(),
+                UserStatus.DISABLED, refreshed.groupId(), refreshed.createdAt(),
+                refreshed.approvedAt(), refreshed.lastAccessAt(), refreshed.version()));
 
         mockMvc.perform(get("/api/v1/auth/me").session(login.session()))
                 .andExpect(status().isUnauthorized())
