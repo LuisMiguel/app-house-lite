@@ -5,12 +5,16 @@
 
 Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acceso), HIST-010
 (login con Google OAuth2/OIDC y sesión HTTP), HIST-011 (códigos de error estables y bloqueo
-optimista) y HIST-012 (catálogo de módulos y módulos visibles del usuario). Expone
+optimista), HIST-012 (catálogo de módulos y módulos visibles del usuario), HIST-013 (grupos),
+HIST-014 (administración de usuarios), HIST-015 (motor de autorización) y HIST-016 (registro de
+accesos y auditoría de cambios administrativos). Expone
 `GET /api/v1/ping`, centraliza el manejo de errores con códigos estables, publica su contrato
 OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y
 roles por módulo, gestiona el administrador inicial, autentica con Google restringiendo el acceso
-a usuarios aprobados y permite consultar y editar el catálogo de módulos (con protección de los
-módulos del sistema y verificación de los módulos declarados en código al arrancar). Proyecto
+a usuarios aprobados, permite consultar y editar el catálogo de módulos (con protección de los
+módulos del sistema y verificación de los módulos declarados en código al arrancar) y registra en
+`access_log` y `audit_log` los accesos y las acciones administrativas para su consulta con alcance
+por subárbol y retención configurable. Proyecto
 Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
 
 
@@ -73,18 +77,19 @@ src/main/java/com/apphouse/
 │   ├── domain/
 │   │   ├── model/                          GoogleIdentity, AccessEvent, AccessEventOutcome,
 │   │   │                                   AccessDenialReason, AuthAccessDeniedException,
-│   │   │                                   CurrentUser
+│   │   │                                   CurrentUser, ClientRequestInfo
 │   │   └── port/
-│   │       ├── in/                         GoogleAuthenticationUseCase, AuthMeUseCase
+│   │       ├── in/                         GoogleAuthenticationUseCase, AuthMeUseCase,
+│   │       │                               LogoutUseCase
 │   │       └── out/AccessEventPublisher.java
-│   ├── application/service/                GoogleAuthenticationService, AuthMeService
+│   ├── application/service/                GoogleAuthenticationService, AuthMeService,
+│   │                                       LogoutService
 │   ├── api/
 │   │   ├── AuthController.java             GET /api/v1/auth/me, POST /api/v1/auth/logout
 │   │   ├── dto/                            MeResponse, GroupResponse
 │   │   └── mapper/AuthResponseMapper.java
 │   └── infrastructure/
 │       ├── config/                         AuthConfiguration y AuthSettings
-│       ├── events/NoOpAccessEventPublisher.java
 │       └── security/                       SecurityConfiguration, ApprovedUserFilter,
 │                                           OAuth2LoginSuccessHandler,
 │                                           OAuth2LoginFailureHandler, GoogleIdentityMapper,
@@ -102,10 +107,38 @@ src/main/java/com/apphouse/
 │   └── infrastructure/
 │       ├── config/AuthorizationConfiguration.java
 │       └── persistence/GroupScopeSpecification.java  filtro JPA reutilizable por subárbol
+├── audit/
+│   ├── domain/
+│   │   ├── model/                          AccessLogType, AccessLogEntry, AccessLogQuery,
+│   │   │                                   AccessLogPage, AuditEvent, AuditLogEntry,
+│   │   │                                   AuditLogQuery, AuditLogPage, PurgeResult,
+│   │   │                                   AuditActions y AuditEntityTypes
+│   │   └── port/
+│   │       ├── in/                         AccessLogQueryUseCase, AuditLogQueryUseCase,
+│   │       │                               LogRetentionUseCase
+│   │       └── out/                        AuditLogRecorder (puerto reutilizable),
+│   │                                       AuditLogRepository, AccessLogRepository,
+│   │                                       LogRetentionRepository
+│   ├── application/service/                AccessLogService, AuditLogService,
+│   │                                       AccessLogQueryService, AuditLogQueryService,
+│   │                                       LogRetentionService
+│   ├── api/
+│   │   ├── AccessLogController.java        GET /api/v1/access-logs
+│   │   ├── AuditLogController.java         GET /api/v1/audit-logs
+│   │   ├── dto/                            AccessLogResponse, AccessLogPageResponse,
+│   │   │                                   AuditLogResponse, AuditLogPageResponse
+│   │   └── mapper/                         AccessLogResponseMapper, AuditLogResponseMapper
+│   └── infrastructure/
+│       ├── config/AuditConfiguration.java  wiring, Clock y @EnableScheduling
+│       ├── events/                         AccessEventPublisherAdapter,
+│       │                                   AuditLogRecorderAdapter y AccessLogTypeMapper
+│       ├── persistence/                    entidades JPA, repositorios Spring Data, mappers,
+│       │                                   adaptadores y LogRetentionPersistenceAdapter
+│       └── scheduler/LogRetentionScheduler.java  purga programada
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User (transiciones de estado, withDetails,
-│   │   │                                   changeGroup), UserStatus, ModuleRole,
+│   │   │                                   changeGroup, withLastAccess), UserStatus, ModuleRole,
 │   │   │                                   UserModuleRole, UserVisibleModule, UserQuery,
 │   │   │                                   UserPage, UserDetail, UserModuleEntry,
 │   │   │                                   UpdateUserCommand y excepciones de dominio
@@ -187,6 +220,8 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_MAIL_STARTTLS` → `spring.mail.properties.mail.smtp.starttls.enable` | `false` | STARTTLS SMTP |
 | `APP_MAIL_FROM` → `app.mail.from` | `no-reply@apphouse.local` | remitente de los correos de la aplicación |
 | timeouts SMTP (`connectiontimeout`/`timeout`/`writetimeout`) | `5000` ms | fijos en `application.yml` |
+| `APP_LOGS_RETENTION_MONTHS` → `app.logs.retention-months` | `12` | meses de retención de `access_log` y `audit_log`; debe ser `> 0` o el arranque falla |
+| `APP_LOGS_RETENTION_CRON` → `app.logs.retention-cron` | `0 0 3 * * *` | cron de Spring de la purga programada (diaria a las 03:00 UTC por defecto) |
 
 Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
 administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
@@ -208,6 +243,8 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V2__seed_access_reference_data.sql`: datos semilla idempotentes (`ON CONFLICT DO NOTHING`).
 - `V3__add_optimistic_lock_version.sql`: añade `version INTEGER NOT NULL DEFAULT 0` a `app_user`,
   `app_group` y `app_module` para el bloqueo optimista (`@Version` en JPA).
+- `V4__create_access_and_audit_logs.sql`: crea `access_log` y `audit_log` (append-only, sin claves
+  foráneas) con sus índices; `audit_log.previous_value`/`new_value` son `JSONB`.
 
 Tablas:
 
@@ -217,6 +254,8 @@ Tablas:
 | `app_module` | `id`; `code` único y estable; `name`; `description`; `active`; `version` entero obligatorio (inicial `0`, bloqueo optimista). |
 | `app_user` | `id`; `email` único con índice único sobre `lower(email)`; `first_name`; `last_name`; `status` con CHECK `PENDING | APPROVED | REJECTED | DISABLED`; `group_id` FK a `app_group` (un usuario pertenece como máximo a un grupo; nulo hasta la aprobación); `created_at`; `approved_at`; `last_access_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
 | `user_module_role` | PK `(user_id, module_id)`; FKs a `app_user` y `app_module`; `role` con CHECK `NO_ACCESS | READER | ADMIN`; índice en `module_id`. La ausencia de fila equivale a `NO_ACCESS`. |
+| `access_log` | `id` identity PK; `user_id` (nulo si el email no está registrado), `email`, `event_type` (`LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED`, `LOGOUT`), `occurred_at` `TIMESTAMPTZ`, `ip`, `user_agent`; índices `(occurred_at DESC, id DESC)`, `user_id` y `event_type`. Append-only y sin FK. |
+| `audit_log` | `id` identity PK; `actor_id`, `action`, `entity_type`, `entity_id`, `group_id`, `previous_value` y `new_value` `JSONB`, `occurred_at` `TIMESTAMPTZ`; índices `(occurred_at DESC, id DESC)`, `actor_id`, `action`, `group_id` y `(entity_type, entity_id)`. Append-only y sin FK. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`.
@@ -291,6 +330,50 @@ En `users`, `groups` y `modules` los códigos HTTP cambian respecto a versiones 
 aprobado → `401` (antes `403`), sin rol/`NO_ACCESS`/módulo inactivo o fuera de alcance → `404`
 (antes `403` en lecturas), y `403` queda para escritura sin `ADMIN` en alcance, CSRF o login rechazado.
 
+## Registro de accesos y auditoría (HIST-016)
+
+El módulo `audit` (dominio y aplicación Java puro, ADR-018) registra dos históricos append-only
+sin claves foráneas y los expone bajo el módulo `access-logs`:
+
+- **`access_log`**: cada intento de acceso con `email`, `occurred_at`, `ip` y `user_agent`.
+  Tipos estables: `LOGIN_OK`, `LOGIN_DENIED_PENDING`, `LOGIN_DENIED_REJECTED`,
+  `LOGIN_DENIED_DISABLED`, `LOGIN_DENIED_DOMAIN`, `LOGIN_DENIED_EMAIL_NOT_VERIFIED`,
+  `LOGIN_FAILED` y `LOGOUT`. Los denegados llevan el motivo correspondiente; `PROFILE_INCOMPLETE`
+  y los fallos del proveedor OAuth2 se registran como `LOGIN_FAILED` (RSK-117); en un fallo del
+  proveedor sin identidad el `email` es nulo (RSK-119). El login correcto actualiza
+  `app_user.last_access_at`. La IP es la de la conexión (`getRemoteAddr()`, sin confiar en
+  `X-Forwarded-For`, RSK-123) y el user agent se trunca a 512 caracteres; la IP a 45.
+- **`audit_log`**: cada acción administrativa de usuarios, grupos y módulos con `actor_id`,
+  `action`, `entity_type`, `entity_id`, `group_id` (grupo que gobierna la visibilidad),
+  `previous_value` y `new_value` en JSONB y `occurred_at`. El catálogo de códigos, campos y
+  significado de `group_id` está en [`docs/api/audit-actions.md`](../docs/api/audit-actions.md).
+- **Puerto reutilizable**: `AuditLogRecorder` (`audit.domain.port.out`) acepta `AuditEvent` y
+  cualquier código `^[A-Z][A-Z0-9_]{0,63}$`; las historias futuras registran sus acciones con este
+  puerto y documentan sus códigos sin cambiar el esquema. Ningún registro incluye tokens,
+  contraseñas, códigos de autorización ni email en los valores de auditoría.
+- **Tolerancia a fallos (CA6)**: los adaptadores `AccessEventPublisherAdapter` y
+  `AuditLogRecorderAdapter` capturan cualquier `RuntimeException`, dejan `log.error` con el
+  tipo/acción y la causa (sin datos sensibles) y no relanzan; los servicios administrativos
+  registran la auditoría después de persistir la operación, de modo que un fallo del registro
+  nunca impide el login, el logout ni la operación administrativa.
+- **Consulta y alcance**: `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` requieren rol
+  `READER` o `ADMIN` sobre `access-logs` y alcance disponible (`AuthorizationUseCase`). En
+  `access_log` la visibilidad se calcula con el grupo actual del usuario (`app_user.group_id` en
+  el subárbol del actor, RSK-118); los eventos sin usuario o de usuarios sin grupo, y las
+  auditorías con `group_id` nulo (`MODULE_UPDATED` o usuarios sin grupo), solo los ve quien tiene
+  alcance sobre la raíz. `audit_log` filtra con `GroupScopeSpecification.withinScope`. Filtros
+  opcionales `userId`, `type`/`action`, `from` y `to` (inclusivos, ISO-8601), paginación `page`
+  (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); orden `occurred_at DESC, id DESC`.
+  Sin sesión o usuario no aprobado → `401 UNAUTHENTICATED`; sin rol, `NO_ACCESS`, módulo
+  inactivo o sin alcance → `404 RESOURCE_NOT_FOUND`; parámetros inválidos o `from > to` →
+  `400 VALIDATION_ERROR`; fecha no ISO-8601 → `400 MALFORMED_REQUEST`.
+- **Retención**: `LogRetentionScheduler` se ejecuta según `app.logs.retention-cron` (por defecto
+  diario a las 03:00) y llama a `LogRetentionUseCase.purge()`, que calcula en UTC
+  `now - app.logs.retention-months` (por defecto 12) y borra en una transacción
+  `occurred_at < corte` en `access_log` y después en `audit_log`. Los borrados son condicionales,
+  idempotentes y seguros ante dos ejecuciones concurrentes (RSK-121). Un valor de meses `<= 0`
+  falla al arrancar.
+
 ## Administrador inicial
 
 `InitialAdminRunner` (`ApplicationRunner`) ejecuta `InitialAdminUseCase` dentro de una única
@@ -358,8 +441,10 @@ Sesión, cookies y CSRF:
   `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin sesión responde `401`
   `UNAUTHENTICATED`; sin CSRF o con CSRF inválido responde `403` `FORBIDDEN` y conserva la
   sesión.
-- Eventos de acceso: puerto `AccessEventPublisher` (`SUCCESS`/`DENIED`, motivo interno, fecha).
-  El adaptador actual es `NoOpAccessEventPublisher`; la persistencia de logs pertenece a HIST-008.
+- Eventos de acceso: puerto `AccessEventPublisher` (`SUCCESS`/`DENIED`/`FAILED`/`LOGOUT`, motivo
+  interno, fecha, IP y user agent). Desde HIST-016 el adaptador es
+  `AccessEventPublisherAdapter`, que persiste en `access_log` y es tolerante a fallos (ver
+  [Registro de accesos y auditoría](#registro-de-accesos-y-auditoría-hist-016)).
 
 ## Errores, códigos estables y bloqueo optimista
 
@@ -456,12 +541,12 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 
 | Prueba | Tipo |
 |---|---|
-| Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`, `auth`) | Unitarias (JUnit 5 + Mockito) |
+| Dominio, servicios de aplicación, mappers, adaptadores unitarios, configuración y runner (`groups`, `modules`, `users`, `ping`, `shared`, `auth`, `audit`) | Unitarias (JUnit 5 + Mockito) |
 | `PingControllerTest` | `@WebMvcTest` |
 | `DeclaredModuleTest`, `ModuleTest`, `ModuleCatalogServiceTest`, `UserVisibleModulesServiceTest`, `ModuleResponseMapperTest`, `MeModuleResponseMapperTest`, `ModuleCatalogVerifierTest`, `ModuleConfigurationTest`, `UserConfigurationTest` | Unitarias (JUnit 5 + Mockito) de dominio, servicios, mappers, configuración y verificador de arranque |
 | `GlobalExceptionHandlerTest`, `ApiErrorControllerTest` (500, 404, 405, 400, 415, 401, 403 y 409, incluido `ApiException`) | MockMvc standalone (manejo de errores) |
 | `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` (incluye `SYSTEM_MODULE_PROTECTED`) |
-| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `UserModuleRolePersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
+| `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `UserModuleRolePersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest`, `UsersAdministrationApiIntegrationTest`, `AuditPersistenceIntegrationTest`, `AuditApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
 | `UserNotificationIntegrationTest`, `UserNotificationFailureIntegrationTest` | Integración con servidor SMTP simulado `FakeSmtpServer` (éxito y fallo de envío) |
 | `AuthorizationServiceTest`, `ScopeFilterTest`, `ExampleResourceAuthorizationTest`, `ApprovedUserFilterTest` | Unitarias (JUnit 5 + Mockito) del motor de autorización, política por módulo/operación, árbol de tres niveles, alcance, precedencia 401/404/403, filtro de consultas en memoria, recurso de ejemplo en `src/test` y filtro de sesión `ApprovedUserFilter` |
 | `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de caso de uso, controlador, dominio, mapper y adaptador SMTP |
@@ -532,6 +617,22 @@ correo de bienvenida, aviso a administradores del grupo raíz al registrarse o r
 SMTP no revierte la operación y queda en el log sin datos sensibles. Los datos de prueba se limpian
 tras cada test preservando raíz, módulos semilla y administrador inicial.
 
+HIST-016 añade el módulo `audit` y sus pruebas: dominio, servicios de consulta con autorización y
+alcance, validaciones de paginación/rango, retención de meses y límite exacto, `AuditLogService`,
+mappers y DTOs; adaptadores tolerantes a fallos (registran `log.error` sin relanzar),
+`GoogleAuthenticationService` (publica con IP/UA, actualiza `lastAccessAt`, un fallo del
+publicador no rompe el login), handlers OAuth2 (extracción de IP/UA y `LOGIN_FAILED`),
+`LogoutService`, servicios administrativos (un `AuditEvent` por acción con actor y valores
+anterior/nuevo; fallo del recorder no altera la operación); integración con PostgreSQL
+(`AuditPersistenceIntegrationTest`: Flyway `V4` y `ddl-auto=validate`, roundtrip JSONB, límites de
+alcance de tres niveles, usuarios sin grupo/emails no registrados, filtros y orden, paginación,
+retención con borrado de antiguos/conservación de recientes, doble ejecución concurrente sin error,
+login real actualizando `last_access_at` y `access_log`); `AuditApiIntegrationTest` (MockMvc:
+`GET /api/v1/access-logs` y `GET /api/v1/audit-logs`, 200/400/401/404, roles `READER`/`ADMIN`,
+`NO_ACCESS`/módulo inactivo, fuera de alcance, filtros, paginación, contrato OpenAPI en perfil
+`local` y logout registrando `LOGOUT`); `HexagonalArchitectureTest` ampliado y catálogo
+`docs/api/audit-actions.md`.
+
 HIST-015 añade el motor de autorización (`AuthorizationServiceTest` con 401 por email inválido,
 inexistente o no aprobado; 404 por módulo inexistente, inactivo, `NO_ACCESS` o sin fila; `READER`
 lectura y 403 en escritura; `ADMIN` lectura/escritura; `GLOBAL` para `modules` y `GROUP_SUBTREE`
@@ -567,6 +668,8 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `401`/`404 RESOURCE_NOT_FOUND` si no existe, está inactivo o no hay rol/`NO_ACCESS` |
 | `PUT /api/v1/modules/{code}` | `200` con el módulo actualizado y la nueva `version`; cuerpo con `name`, `description`, `active` y `version`; `code` inmutable; requiere rol `ADMIN` sobre `modules`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 SYSTEM_MODULE_PROTECTED`/`409 OPTIMISTIC_LOCK_CONFLICT`. No hay `POST` ni `DELETE` (`405 METHOD_NOT_ALLOWED`) |
 | `GET /api/v1/me/modules` | `200` con los módulos activos del usuario autenticado `APPROVED` con rol `READER`/`ADMIN`, incluido su `role` y ordenados por `code`; los inactivos quedan ocultos; `401` uniforme |
+| `GET /api/v1/access-logs` | `200` con la página de eventos de acceso (`content` de `id`, `userId`, `email`, `type`, `occurredAt`, `ip`, `userAgent`; `page`, `size`, `totalElements`, `totalPages`), orden descendente por fecha e `id`; parámetros opcionales `userId`, `type` (uno de los 8 tipos), `from`/`to` ISO-8601 inclusivos, `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); requiere rol `READER` o `ADMIN` sobre `access-logs` y alcance disponible; `400`/`401`/`404` |
+| `GET /api/v1/audit-logs` | `200` con la página de auditoría (`content` de `id`, `actorId`, `action`, `entityType`, `entityId`, `groupId`, `previousValue`, `newValue`, `occurredAt`), mismo orden y paginación; filtros opcionales `userId` (actor), `action` (`^[A-Z][A-Z0-9_]{0,63}$`), `from`/`to`; mismos roles, alcance y errores `400`/`401`/`404` |
 | `POST /api/v1/groups` | `201` con el grupo creado (`id`, `name`, `description`, `parentId`, `createdAt`, `version`); cuerpo con `name` (obligatorio, máximo 120), `description` (máximo 500) y `parentId`; requiere rol `ADMIN` sobre `groups`, sesión y CSRF; `400`/`401`/`403`/`404` (padre inexistente o fuera del subárbol)/`409 GROUP_NAME_DUPLICATED` |
 | `GET /api/v1/groups` | `200` con la lista plana del subárbol visible ordenada por `id`; requiere rol `READER` o `ADMIN` sobre `groups`; `401`/`404` (sin rol, `NO_ACCESS`, sin grupo o alcance vacío) |
 | `GET /api/v1/groups/tree` | `200` con el subárbol visible como árbol anidado (`children`); mismo alcance y rol que el listado; `401`/`404` |
@@ -608,7 +711,11 @@ Las anotaciones conviven con un customizer en `OpenApiConfiguration`. HIST-015 a
 descripciones de 401/403/404 con la precedencia del motor: las operaciones de lectura de
 `/api/v1/modules`, `/api/v1/groups`, `/api/v1/users`, `/api/v1/auth/me` y `/api/v1/me/modules`
 dejan de declarar `403` (solo `401` y, si procede, `404`), y las de escritura conservan `403` para
-rol distinto de `ADMIN` en alcance o token CSRF inválido. Para consultarlo, arranca en perfil
+rol distinto de `ADMIN` en alcance o token CSRF inválido. HIST-016 añade al contrato
+`GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con `sessionCookie`, sus parámetros de filtro
+y paginación y las respuestas `200`/`400`/`401`/`404` con `ErrorResponse`, junto a los esquemas
+`AccessLogResponse`, `AccessLogPageResponse`, `AuditLogResponse` y `AuditLogPageResponse`.
+Para consultarlo, arranca en perfil
 `local`:
 
 ```bash
@@ -668,6 +775,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-016): módulo `audit` (dominio/aplicación/infraestructura/API Java puro en dominio y aplicación); migración `V4__create_access_and_audit_logs.sql` con `access_log` y `audit_log` append-only sin FK, `occurred_at` `TIMESTAMPTZ` y `previous_value`/`new_value` `JSONB`; puerto reutilizable `AuditLogRecorder` y catálogo `AuditActions`/`AuditEntityTypes`; registro de `LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED` y `LOGOUT` con email, IP y user agent; `AccessEvent` ampliado con IP/UA y resultados `FAILED`/`LOGOUT`, `PROFILE_INCOMPLETE` → `LOGIN_FAILED`, actualización de `last_access_at` en login correcto y `LogoutUseCase`/`LogoutService`; retirada de `NoOpAccessEventPublisher`; instrumentación de `UserAdministrationService`, `GroupManagementService` y `ModuleCatalogService` con valores anterior/nuevo; adaptadores tolerantes a fallos con `log.error` sin datos sensibles; consultas paginadas `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con alcance por subárbol/raíz y filtros; retención programada configurable (`app.logs.retention-months`/`app.logs.retention-cron`, purga condicional idempotente); pruebas unitarias, integración PostgreSQL (Flyway/validate, JSONB, alcance de 3 niveles, retención y concurrencia, login/logout), API MockMvc, OpenAPI y ArchUnit; `docs/api/audit-actions.md`, `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-015): motor de autorización transversal (`authorization.domain` con `ModuleOperation`, `ScopeType`, `AccessScope`, `AuthorizationContext`, `ModulePolicy`, `ScopeFilter` y excepciones; puerto `AuthorizationUseCase`; `AuthorizationService` Java puro sin caché que lee estado en cada petición; `AuthorizationConfiguration`); `ApprovedUserFilter` en la cadena de seguridad revalida que el usuario autenticado exista y siga `APPROVED` en toda petición no pública y devuelve `401 UNAUTHENTICATED` uniforme sin limpiar la sesión; precedencia sesión (401) → acceso al módulo (404) → alcance de elemento/grupo (404) → rol de escritura (403) → reglas de negocio; política `GLOBAL` para `modules` y `GROUP_SUBTREE` para `users`, `groups`, `access-logs` y futuros; `GroupScopeSpecification` JPA reutilizable y `UserSpringDataRepository`/`UserPersistenceAdapter` con `JpaSpecificationExecutor`; migrados `UserAdministrationService`, `GroupManagementService`, `ModuleCatalogService`, `AuthMeService`, `UserVisibleModulesService` y controladores (traducción uniforme 401/404/403), eliminados `UserAccessResolver`, `GroupAccessResolver` y excepciones provisionales; códigos actualizados (no aprobado 401; `NO_ACCESS`/sin rol/módulo inactivo/fuera de alcance 404; `READER` escribiendo en alcance 403; se conserva `409 GROUP_MOVE_OUT_OF_SCOPE`); anotaciones OpenAPI de lecturas sin 403 y descripciones de 401/403/404 alineadas; pruebas `AuthorizationServiceTest`, `ScopeFilterTest`, recurso de ejemplo en `src/test/java/com/apphouse/authorization/example` (dos módulos, tres roles, tres niveles, 404 fuera de alcance, 403 `READER` escribiendo, 404 sin rol/inactivo), `ApprovedUserFilterTest`, `UserPersistenceIntegrationTest` con `GroupScopeSpecification` y actualización de `AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` y `PingApiIntegrationTest`; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-24 | Development Backend (HIST-014): API REST de administración de usuarios bajo `/api/v1/users` (`GET` paginado con filtros, `GET /pending-count`, `GET /{id}`, `PATCH /{id}`, `PUT /{id}/group`, `PUT /{id}/modules/{moduleCode}/role`, `POST /{id}/approve`, `/reject`, `/reopen`, `/disable`, `/enable`); dominio `users` con transiciones de estado, `withDetails`/`changeGroup` con versión y modelos de listado/detalle; `UserAccessResolver` provisional por rol `users` y subárbol (ADR-016); `UserAdministrationService` con tope de roles, protecciones propias y del último administrador; puertos/adaptadores JPA nuevos; correo de bienvenida y aviso de nuevos pendientes por `UserNotificationPort` y `SmtpUserNotificationAdapter` configurado por variables de entorno; códigos `INVALID_STATE_TRANSITION`, `ROLE_EXCEEDS_OWN`, `SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN` y `LAST_ADMIN_PROTECTED`; DTOs/mappers/OpenAPI; `FakeSmtpServer` y pruebas unitarias, de integración y de fallo de correo; README, `.env.example` y `docker-compose.yml` actualizados |
 | 2026-12-24 | Development Backend (HIST-013): API REST de gestión de grupos bajo `/api/v1/groups` (`POST`, `GET`, `GET /tree`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`, `PUT /{id}/parent` y `GET /{id}/users` paginado); dominio ampliado (`withDetails`, `changeParent` con versión, comandos, resumen/página de usuarios y excepciones); `GroupManagementUseCase`/`GroupManagementService` y `GroupAccessResolver` (autorización provisional por rol `READER`/`ADMIN` y subárbol visible, 404 para grupos ajenos o sin rol, 403 para escritura de `READER` o usuario no aprobado); puertos/adaptadores JPA con unicidad de nombre entre hermanos, borrado con verificación y paginación de usuarios; errores nuevos (`GROUP_NAME_DUPLICATED`, `GROUP_CYCLE`, `GROUP_MOVE_OUT_OF_SCOPE`, `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS`, `GROUP_ROOT_PROTECTED`); DTOs/mappers/OpenAPI; `docs/api/error-codes.md`; pruebas unitarias, de integración, OpenAPI y ArchUnit; README actualizado |
