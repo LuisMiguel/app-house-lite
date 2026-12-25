@@ -3,14 +3,13 @@ package com.apphouse.groups.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.application.service.GroupHierarchyService;
 import com.apphouse.groups.application.service.GroupManagementService;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.groups.infrastructure.persistence.GroupMapper;
 import com.apphouse.groups.infrastructure.persistence.GroupPersistenceAdapter;
 import com.apphouse.groups.infrastructure.persistence.GroupSpringDataRepository;
-import com.apphouse.modules.domain.port.out.ModuleRepository;
-import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
 import com.apphouse.users.domain.port.out.UserRepository;
 import org.junit.jupiter.api.Test;
 
@@ -30,8 +29,7 @@ class GroupConfigurationTest {
         assertThat(configuration.groupManagementUseCase(
                         repository,
                         mock(UserRepository.class),
-                        mock(UserModuleRoleRepository.class),
-                        mock(ModuleRepository.class)))
+                        mock(AuthorizationUseCase.class)))
                 .isInstanceOf(GroupManagementService.class);
     }
 }

@@ -141,14 +141,14 @@ class MeModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void notApprovedUserReturns403UniformWithoutLeakingStatus() throws Exception {
+    void notApprovedUserReturns401UniformWithoutLeakingStatus() throws Exception {
         User actor = saveUser("catalog-it-me-pending@example.com", UserStatus.PENDING);
 
         mockMvc.perform(get("/api/v1/me/modules").with(user(actor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
-                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.message").value("No autenticado"))
                 .andExpect(jsonPath("$.details").isEmpty())
                 .andExpect(jsonPath("$.fieldErrors").isEmpty())
                 .andExpect(jsonPath("$.path").value("/api/v1/me/modules"))
@@ -156,11 +156,11 @@ class MeModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void unknownUserReturns403Uniform() throws Exception {
+    void unknownUserReturns401Uniform() throws Exception {
         mockMvc.perform(get("/api/v1/me/modules")
                         .with(user("catalog-it-unknown@example.com")))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(jsonPath("$.details").isEmpty());
     }
 
@@ -171,7 +171,8 @@ class MeModulesApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get.responses['401']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get.responses['403']")
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/me/modules'].get.security[0].sessionCookie")
                         .exists())
                 .andExpect(jsonPath("$.components.schemas.MeModuleResponse").exists());

@@ -119,36 +119,36 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void listModulesWithNoAccessRoleReturns403Uniform() throws Exception {
+    void listModulesWithNoAccessRoleReturns404Uniform() throws Exception {
         User actor = approvedUserWithRole(
                 "catalog-it-noaccess@example.com", "modules", ModuleRole.NO_ACCESS);
 
         mockMvc.perform(get("/api/v1/modules").with(user(actor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
-                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value("Recurso no encontrado"))
                 .andExpect(jsonPath("$.details").isEmpty())
                 .andExpect(jsonPath("$.fieldErrors").isEmpty())
                 .andExpect(jsonPath("$.path").value("/api/v1/modules"));
     }
 
     @Test
-    void listModulesWithoutRoleRowReturns403Uniform() throws Exception {
+    void listModulesWithoutRoleRowReturns404Uniform() throws Exception {
         User actor = saveUser("catalog-it-norole@example.com", UserStatus.APPROVED);
 
         mockMvc.perform(get("/api/v1/modules").with(user(actor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
     }
 
     @Test
-    void listModulesWithPendingUserReturns403UniformWithoutLeakingStatus() throws Exception {
+    void listModulesWithPendingUserReturns401UniformWithoutLeakingStatus() throws Exception {
         User actor = saveUser("catalog-it-pending@example.com", UserStatus.PENDING);
 
         mockMvc.perform(get("/api/v1/modules").with(user(actor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
                 .andExpect(content().string(not(containsString("PENDING"))));
     }
 
@@ -182,12 +182,12 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void getModuleWithNoAccessReturns403Uniform() throws Exception {
+    void getModuleWithNoAccessReturns404Uniform() throws Exception {
         User actor = saveUser("catalog-it-get-denied@example.com", UserStatus.APPROVED);
 
         mockMvc.perform(get("/api/v1/modules/users").with(user(actor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))
                 .andExpect(jsonPath("$.details").isEmpty());
     }
 
@@ -396,7 +396,9 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/modules'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules'].get.responses['401']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/modules'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/modules'].get.responses['403']")
+                        .doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/modules'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules'].get.security[0].sessionCookie")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules'].post").doesNotExist())
@@ -406,7 +408,7 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/modules/{code}'].get.responses['401']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules/{code}'].get.responses['403']")
-                        .exists())
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/modules/{code}'].get.responses['404']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/modules/{code}'].put.responses['200']")

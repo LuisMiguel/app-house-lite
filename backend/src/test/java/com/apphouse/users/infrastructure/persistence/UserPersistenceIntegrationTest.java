@@ -3,6 +3,8 @@ package com.apphouse.users.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.apphouse.authorization.domain.model.AccessScope;
+import com.apphouse.authorization.domain.model.ScopeFilter;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.model.Module;
@@ -237,6 +239,83 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(userRepository.findVisible(g2Only, 0, 10))
                 .extracting(User::id)
                 .containsExactly(g2Approved.id());
+    }
+
+    @Test
+    void findVisibleAppliesGroupScopeSpecificationOverThreeLevelTreeAndUngrouped() {
+        Group root = groupRepository.findRoot().orElseThrow();
+        Group treeParent = groupRepository.save(new Group(
+                null, "it-user-admin-tree-parent", "parent", root.id(), Instant.now()));
+        Group treeChild = groupRepository.save(new Group(
+                null, "it-user-admin-tree-child", "child", treeParent.id(), Instant.now()));
+        Group treeGrandchild = groupRepository.save(new Group(
+                null, "it-user-admin-tree-grandchild", "grandchild", treeChild.id(), Instant.now()));
+        Group treeSibling = groupRepository.save(new Group(
+                null, "it-user-admin-tree-sibling", "sibling", root.id(), Instant.now()));
+        Instant now = Instant.now();
+        User parentUser = userRepository.save(new User(
+                null, "it-user-admin-tree-1@example.com", "Parent", "User",
+                UserStatus.APPROVED, treeParent.id(), now, now, null));
+        User childUser = userRepository.save(new User(
+                null, "it-user-admin-tree-2@example.com", "Child", "User",
+                UserStatus.APPROVED, treeChild.id(), now, now, null));
+        User grandchildUser = userRepository.save(new User(
+                null, "it-user-admin-tree-3@example.com", "Grandchild", "User",
+                UserStatus.PENDING, treeGrandchild.id(), now, null, null));
+        User siblingUser = userRepository.save(new User(
+                null, "it-user-admin-tree-4@example.com", "Sibling", "User",
+                UserStatus.APPROVED, treeSibling.id(), now, now, null));
+        User ungroupedUser = userRepository.save(new User(
+                null, "it-user-admin-tree-5@example.com", "Ungrouped", "User",
+                UserStatus.APPROVED, null, now, now, null));
+
+        UserQuery subtreeOnly = new UserQuery(
+                null, Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), false, null);
+        List<User> visible = userRepository.findVisible(subtreeOnly, 0, 10);
+        assertThat(visible).extracting(User::id)
+                .containsExactly(parentUser.id(), childUser.id(), grandchildUser.id());
+        assertThat(userRepository.countVisible(subtreeOnly)).isEqualTo(3L);
+
+        UserQuery includingRoot = new UserQuery(
+                null, Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), true, null);
+        assertThat(userRepository.findVisible(includingRoot, 0, 10))
+                .extracting(User::id)
+                .containsExactly(parentUser.id(), childUser.id(), grandchildUser.id(),
+                        ungroupedUser.id());
+        assertThat(userRepository.countVisible(includingRoot)).isEqualTo(4L);
+        assertThat(userRepository.findVisible(
+                        new UserQuery(UserStatus.APPROVED,
+                                Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()),
+                                true, null), 0, 10))
+                .extracting(User::id)
+                .containsExactly(parentUser.id(), childUser.id(), ungroupedUser.id());
+
+        UserQuery emptyScope = new UserQuery(null, Set.of(), false, null);
+        assertThat(userRepository.findVisible(emptyScope, 0, 10)).isEmpty();
+        assertThat(userRepository.countVisible(emptyScope)).isZero();
+
+        ScopeFilter scopeFilter = new ScopeFilter();
+        AccessScope scope = new AccessScope(
+                Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), false);
+        List<User> allUsers = List.of(
+                parentUser, childUser, grandchildUser, siblingUser, ungroupedUser);
+        List<Long> inMemoryVisible = allUsers.stream()
+                .filter(scopeFilter.byGroup(User::groupId, scope))
+                .map(User::id)
+                .toList();
+        assertThat(inMemoryVisible)
+                .isEqualTo(visible.stream().map(User::id).toList());
+
+        AccessScope rootScope = new AccessScope(
+                Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), true);
+        List<Long> inMemoryRootVisible = allUsers.stream()
+                .filter(scopeFilter.byGroup(User::groupId, rootScope))
+                .map(User::id)
+                .toList();
+        assertThat(inMemoryRootVisible)
+                .isEqualTo(userRepository.findVisible(includingRoot, 0, 10).stream()
+                        .map(User::id)
+                        .toList());
     }
 
     @Test

@@ -265,8 +265,8 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
         mockMvc.perform(get("/api/v1/users").with(user(pendingActor.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
@@ -338,7 +338,7 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/users/" + changeable.id())
                         .with(user(pendingActor.email())))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/users/" + changeable.id())
                         .with(user(childReader.email())))
                 .andExpect(status().isOk());
@@ -681,12 +681,13 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .content("{\"groupId\":" + child.id()
                         + ",\"modules\":{\"users\":null}}"), "modules", "REQUIRED");
 
-        mockMvc.perform(post("/api/v1/users/" + pendingToReject.id() + "/approve")
+        mockMvc.perform(post("/api/v1/users/" + changeable.id() + "/approve")
                         .with(user(readerScope.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"groupId\":" + child.id() + "}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
 
     @Test
@@ -803,10 +804,10 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                         .with(csrf()))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/auth/me").with(user(changeable.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         mockMvc.perform(get("/api/v1/me/modules").with(user(changeable.email())))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/v1/users/" + changeable.id() + "/enable")
                         .with(user(scopeAdmin.email()))
@@ -854,7 +855,8 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['400']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['401']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['403']")
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users'].get.security[0].sessionCookie")
                         .exists())
@@ -864,7 +866,7 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/users/pending-count'].get"
                         + ".responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users/pending-count'].get"
-                        + ".responses['403']").exists())
+                        + ".responses['403']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/users/pending-count'].get"
                         + ".responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/users/pending-count'].get"
