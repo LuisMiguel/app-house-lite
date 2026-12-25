@@ -8,7 +8,9 @@ public enum DeclaredModule {
     USERS("users", true),
     GROUPS("groups", true),
     MODULES("modules", true),
-    ACCESS_LOGS("access-logs", true);
+    ACCESS_LOGS("access-logs", true),
+    MAILBOX("mailbox", false),
+    MAIL_FILTERS("mail-filters", false);
 
     private final String code;
     private final boolean system;

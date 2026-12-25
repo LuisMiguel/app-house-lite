@@ -81,8 +81,9 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
         assertThat(admin.approvedAt()).isNotNull();
         assertThat(admin.lastAccessAt()).isNull();
         assertThat(modules).extracting(Module::code)
-                .containsExactlyInAnyOrder("users", "groups", "modules", "access-logs");
-        assertThat(roles).hasSize(4);
+                .containsExactlyInAnyOrder(
+                        "users", "groups", "modules", "access-logs", "mailbox", "mail-filters");
+        assertThat(roles).hasSize(6);
         assertThat(roles).extracting(UserModuleRole::role)
                 .containsOnly(ModuleRole.ADMIN);
         Set<Long> roleModuleIds = roles.stream()
@@ -90,6 +91,14 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
                 .collect(Collectors.toSet());
         assertThat(roleModuleIds).containsExactlyInAnyOrderElementsOf(
                 modules.stream().map(Module::id).toList());
+        assertThat(roles.stream()
+                .filter(role -> moduleCode(role.moduleId()).equals("mailbox"))
+                .map(UserModuleRole::role))
+                .containsExactly(ModuleRole.ADMIN);
+        assertThat(roles.stream()
+                .filter(role -> moduleCode(role.moduleId()).equals("mail-filters"))
+                .map(UserModuleRole::role))
+                .containsExactly(ModuleRole.ADMIN);
         assertThat(countUsers()).isEqualTo(1);
     }
 
@@ -98,6 +107,11 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
         runner("first@example.com").run(null);
         User created = userRepository.findByEmail("first@example.com").orElseThrow();
         List<UserModuleRole> rolesBefore = userModuleRoleRepository.findByUserId(created.id());
+        Module mailbox = moduleRepository.findByCode("mailbox").orElseThrow();
+        userModuleRoleRepository.upsert(
+                new UserModuleRole(created.id(), mailbox.id(), ModuleRole.READER));
+        List<UserModuleRole> rolesWithPreexistingReader =
+                userModuleRoleRepository.findByUserId(created.id());
 
         runner("second@example.com").run(null);
 
@@ -111,8 +125,12 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
         assertThat(reloaded.approvedAt()).isNotNull();
         assertThat(userRepository.existsByEmail("second@example.com")).isFalse();
         assertThat(countUsers()).isEqualTo(1);
+        assertThat(rolesWithPreexistingReader).hasSize(rolesBefore.size());
         assertThat(userModuleRoleRepository.findByUserId(created.id()))
-                .containsExactlyInAnyOrderElementsOf(rolesBefore);
+                .containsExactlyInAnyOrderElementsOf(rolesWithPreexistingReader);
+        assertThat(userModuleRoleRepository.findByUserId(created.id()))
+                .filteredOn(role -> role.moduleId().equals(mailbox.id()))
+                .containsExactly(new UserModuleRole(created.id(), mailbox.id(), ModuleRole.READER));
     }
 
     @Test
@@ -172,6 +190,14 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
 
     private InitialAdminRunner runner(String email) {
         return new InitialAdminRunner(initialAdminUseCase, transactionManager, email);
+    }
+
+    private String moduleCode(Long moduleId) {
+        return moduleRepository.findAll().stream()
+                .filter(module -> module.id().equals(moduleId))
+                .map(Module::code)
+                .findFirst()
+                .orElseThrow();
     }
 
     private Integer countUsers() {

@@ -39,6 +39,12 @@ class UserVisibleModulesServiceTest {
             new Module(4L, "reports", "Reports", "Reports module", true, 3);
     private static final Module LEGACY_MODULE =
             new Module(5L, "legacy", "Legacy", "Legacy module", false, 4);
+    private static final Module MAILBOX_MODULE =
+            new Module(6L, "mailbox", "Mailbox", "Mailbox module", true, 0);
+    private static final Module MAIL_FILTERS_MODULE =
+            new Module(7L, "mail-filters", "Mail filters", "Mail filters module", true, 0);
+    private static final Module INACTIVE_MAILBOX_MODULE =
+            new Module(8L, "mailbox-inactive", "Mailbox inactive", "Inactive", false, 0);
 
     private final AuthorizationUseCase authorization = mock(AuthorizationUseCase.class);
     private final UserModuleRoleRepository roleRepository =
@@ -69,6 +75,29 @@ class UserVisibleModulesServiceTest {
         assertThat(visible.get(0).name()).isEqualTo("Groups");
         assertThat(visible.get(0).description()).isEqualTo("Groups module");
         assertThat(visible.get(0).version()).isEqualTo(1);
+    }
+
+    @Test
+    void exposesMailboxAndMailFiltersOnlyWhileActiveAndWithReaderOrAdminRole() {
+        givenApprovedActor();
+        Module mailboxNoRow = new Module(9L, "mailbox-no-row", "No row", "No row", true, 0);
+        Module mailboxNoAccess = new Module(10L, "mailbox-no-access", "No access", "No access",
+                true, 0);
+        given(roleRepository.findByUserId(5L)).willReturn(List.of(
+                new UserModuleRole(5L, 6L, ModuleRole.ADMIN),
+                new UserModuleRole(5L, 7L, ModuleRole.READER),
+                new UserModuleRole(5L, 8L, ModuleRole.ADMIN),
+                new UserModuleRole(5L, 10L, ModuleRole.NO_ACCESS)));
+        given(moduleRepository.findAll()).willReturn(List.of(
+                MAILBOX_MODULE, MAIL_FILTERS_MODULE, INACTIVE_MAILBOX_MODULE,
+                mailboxNoRow, mailboxNoAccess));
+
+        List<UserVisibleModule> visible = service.visibleModules(" Actor@Example.COM ");
+
+        assertThat(visible).extracting(UserVisibleModule::code)
+                .containsExactly("mail-filters", "mailbox");
+        assertThat(visible).extracting(UserVisibleModule::role)
+                .containsExactly(ModuleRole.READER, ModuleRole.ADMIN);
     }
 
     @Test

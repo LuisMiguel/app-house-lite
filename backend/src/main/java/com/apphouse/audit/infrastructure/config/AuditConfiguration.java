@@ -29,14 +29,12 @@ import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
- * Wiring del módulo {@code audit} (constructor injection, dominio/aplicación Java puro) y
- * activación de la planificación de la retención.
+ * Wiring del módulo {@code audit} (constructor injection, dominio/aplicación Java puro). La
+ * planificación de tareas se habilita en {@code shared.scheduling.SchedulingConfiguration}.
  */
 @Configuration
-@EnableScheduling
 public class AuditConfiguration {
 
     @Bean

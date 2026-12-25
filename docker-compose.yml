@@ -33,6 +33,8 @@ services:
       APP_MAIL_FROM: "${APP_MAIL_FROM:-no-reply@apphouse.local}"
       APP_LOGS_RETENTION_MONTHS: "${APP_LOGS_RETENTION_MONTHS:-12}"
       APP_LOGS_RETENTION_CRON: "${APP_LOGS_RETENTION_CRON:-0 0 3 * * *}"
+      APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR: "${APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR:-10m}"
+      APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR: "${APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR:-1m}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/actuator/health/readiness || exit 1"]
       interval: 10s

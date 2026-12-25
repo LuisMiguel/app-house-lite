@@ -18,6 +18,10 @@ public abstract class PostgresTestSupport {
 
     private static final PostgreSQLContainer POSTGRES = createAndStartContainer();
 
+    protected static PostgreSQLContainer postgres() {
+        return POSTGRES;
+    }
+
     private static PostgreSQLContainer createAndStartContainer() {
         String image = System.getProperty(
                 "APP_TEST_POSTGRES_IMAGE",
