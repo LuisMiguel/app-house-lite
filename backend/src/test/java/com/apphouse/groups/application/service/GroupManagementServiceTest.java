@@ -10,6 +10,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.apphouse.audit.domain.model.AuditActions;
+import com.apphouse.audit.domain.model.AuditEntityTypes;
+import com.apphouse.audit.domain.model.AuditEvent;
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.application.service.AuthorizationService;
 import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
 import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
@@ -67,10 +71,12 @@ class GroupManagementServiceTest {
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
     private final AuthorizationUseCase authorization = new AuthorizationService(
             userRepository, moduleRepository, userModuleRoleRepository, groupRepository);
+    private final AuditLogRecorder auditLogRecorder = mock(AuditLogRecorder.class);
     private final GroupManagementService service = new GroupManagementService(
             groupRepository,
             userRepository,
             authorization,
+            auditLogRecorder,
             CLOCK);
 
     private final User admin = user(100L, "admin@example.com", UserStatus.APPROVED, 2L);
@@ -610,6 +616,57 @@ class GroupManagementServiceTest {
 
         assertThatThrownBy(() -> service.listGroupUsers(admin.email(), 6L, -1, 0))
                 .isInstanceOf(ScopeViolationException.class);
+    }
+
+    @Test
+    void recordsAuditEventForGroupCreation() {
+        givenAdminScope();
+        givenGroup(SCOPE);
+        given(groupRepository.existsByParentIdAndName(2L, "Audited")).willReturn(false);
+        given(groupRepository.save(any(Group.class))).willAnswer(invocation -> {
+            Group group = invocation.getArgument(0);
+            return new Group(
+                    91L, group.name(), group.description(), group.parentId(),
+                    group.createdAt(), group.version());
+        });
+
+        service.createGroup(admin.email(),
+                new CreateGroupCommand("Audited", "desc", SCOPE.id()));
+
+        ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(auditLogRecorder).record(captor.capture());
+        AuditEvent event = captor.getValue();
+        assertThat(event.actorId()).isEqualTo(admin.id());
+        assertThat(event.action()).isEqualTo(AuditActions.GROUP_CREATED);
+        assertThat(event.entityType()).isEqualTo(AuditEntityTypes.GROUP);
+        assertThat(event.entityId()).isEqualTo(91L);
+        assertThat(event.groupId()).isEqualTo(SCOPE.id());
+        assertThat(event.previousValue()).isNull();
+        assertThat(event.newValue())
+                .containsEntry("name", "Audited")
+                .containsEntry("description", "desc")
+                .containsEntry("parentId", SCOPE.id());
+    }
+
+    @Test
+    void auditRecorderFailureDoesNotAlterGroupOperation() {
+        givenAdminScope();
+        givenGroup(SCOPE);
+        given(groupRepository.existsByParentIdAndName(2L, "Resilient")).willReturn(false);
+        given(groupRepository.save(any(Group.class))).willAnswer(invocation -> {
+            Group group = invocation.getArgument(0);
+            return new Group(
+                    92L, group.name(), group.description(), group.parentId(),
+                    group.createdAt(), group.version());
+        });
+        org.mockito.Mockito.doThrow(new RuntimeException("audit down"))
+                .when(auditLogRecorder).record(any());
+
+        Group created = service.createGroup(admin.email(),
+                new CreateGroupCommand("Resilient", null, SCOPE.id()));
+
+        assertThat(created.id()).isEqualTo(92L);
+        verify(auditLogRecorder).record(any());
     }
 
     private void givenAdminScope() {

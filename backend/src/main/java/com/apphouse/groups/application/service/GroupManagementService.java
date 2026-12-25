@@ -1,5 +1,9 @@
 package com.apphouse.groups.application.service;
 
+import com.apphouse.audit.domain.model.AuditActions;
+import com.apphouse.audit.domain.model.AuditEntityTypes;
+import com.apphouse.audit.domain.model.AuditEvent;
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.model.AuthorizationContext;
 import com.apphouse.authorization.domain.model.ScopeViolationException;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
@@ -24,7 +28,9 @@ import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -38,16 +44,19 @@ public class GroupManagementService implements GroupManagementUseCase {
     private final GroupRepository groupRepository;
     private final UserRepository userRepository;
     private final AuthorizationUseCase authorization;
+    private final AuditLogRecorder auditLogRecorder;
     private final Clock clock;
 
     public GroupManagementService(
             GroupRepository groupRepository,
             UserRepository userRepository,
             AuthorizationUseCase authorization,
+            AuditLogRecorder auditLogRecorder,
             Clock clock) {
         this.groupRepository = groupRepository;
         this.userRepository = userRepository;
         this.authorization = authorization;
+        this.auditLogRecorder = auditLogRecorder;
         this.clock = clock;
     }
 
@@ -69,7 +78,20 @@ public class GroupManagementService implements GroupManagementUseCase {
                 parent.id(),
                 clock.instant(),
                 0);
-        return groupRepository.save(group);
+        Group saved = groupRepository.save(group);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.GROUP_CREATED,
+                AuditEntityTypes.GROUP,
+                saved.id(),
+                saved.parentId(),
+                null,
+                values(
+                        "name", saved.name(),
+                        "description", saved.description(),
+                        "parentId", saved.parentId()),
+                clock.instant()));
+        return saved;
     }
 
     @Override
@@ -101,7 +123,17 @@ public class GroupManagementService implements GroupManagementUseCase {
         }
         Group updated = target.withDetails(
                 command.name(), command.description(), command.version());
-        return groupRepository.save(updated);
+        Group saved = groupRepository.save(updated);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.GROUP_UPDATED,
+                AuditEntityTypes.GROUP,
+                saved.id(),
+                saved.parentId(),
+                values("name", target.name(), "description", target.description()),
+                values("name", saved.name(), "description", saved.description()),
+                clock.instant()));
+        return saved;
     }
 
     @Override
@@ -123,6 +155,18 @@ public class GroupManagementService implements GroupManagementUseCase {
                     "Group has assigned users and cannot be deleted: " + target.id());
         }
         groupRepository.deleteById(target.id());
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.GROUP_DELETED,
+                AuditEntityTypes.GROUP,
+                target.id(),
+                target.parentId(),
+                values(
+                        "name", target.name(),
+                        "description", target.description(),
+                        "parentId", target.parentId()),
+                null,
+                clock.instant()));
     }
 
     @Override
@@ -159,7 +203,17 @@ public class GroupManagementService implements GroupManagementUseCase {
                     "A sibling group already uses name: " + target.name());
         }
         Group moved = target.changeParent(destination.id(), subtreeIds, command.version());
-        return groupRepository.save(moved);
+        Group saved = groupRepository.save(moved);
+        recordAudit(new AuditEvent(
+                context.actor().id(),
+                AuditActions.GROUP_MOVED,
+                AuditEntityTypes.GROUP,
+                saved.id(),
+                saved.parentId(),
+                values("parentId", target.parentId()),
+                values("parentId", saved.parentId()),
+                clock.instant()));
+        return saved;
     }
 
     @Override
@@ -202,6 +256,22 @@ public class GroupManagementService implements GroupManagementUseCase {
     private Group requireGroup(Long groupId) {
         return groupRepository.findById(groupId)
                 .orElseThrow(() -> new GroupNotFoundException("Group not found: " + groupId));
+    }
+
+    private void recordAudit(AuditEvent event) {
+        try {
+            auditLogRecorder.record(event);
+        } catch (RuntimeException ignored) {
+            // Un fallo de auditoría nunca altera la operación administrativa (CA6).
+        }
+    }
+
+    private static Map<String, Object> values(Object... pairs) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        for (int i = 0; i + 1 < pairs.length; i += 2) {
+            map.put((String) pairs[i], pairs[i + 1]);
+        }
+        return map;
     }
 
     private static GroupUserSummary toUserSummary(User user) {

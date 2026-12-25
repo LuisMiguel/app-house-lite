@@ -1,5 +1,6 @@
 package com.apphouse.users.infrastructure.config;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
@@ -90,7 +91,8 @@ public class UserConfiguration {
             GroupRepository groupRepository,
             ModuleRepository moduleRepository,
             UserNotificationPort userNotificationPort,
-            AuthorizationUseCase authorizationUseCase) {
+            AuthorizationUseCase authorizationUseCase,
+            AuditLogRecorder auditLogRecorder) {
         return new UserAdministrationService(
                 userRepository,
                 userModuleRoleRepository,
@@ -98,6 +100,7 @@ public class UserConfiguration {
                 moduleRepository,
                 userNotificationPort,
                 authorizationUseCase,
+                auditLogRecorder,
                 Clock.systemUTC());
     }
 }

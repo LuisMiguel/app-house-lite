@@ -3,6 +3,7 @@ package com.apphouse.modules.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.modules.application.service.ModuleCatalogService;
 import com.apphouse.modules.domain.port.in.ModuleCatalogUseCase;
@@ -23,7 +24,8 @@ class ModuleConfigurationTest {
                 configuration.moduleRepository(mock(ModuleSpringDataRepository.class), mapper);
         ModuleCatalogUseCase catalogUseCase = configuration.moduleCatalogUseCase(
                 mock(AuthorizationUseCase.class),
-                repository);
+                repository,
+                mock(AuditLogRecorder.class));
         ModuleCatalogVerifier verifier = configuration.moduleCatalogVerifier(repository);
 
         assertThat(mapper).isNotNull();

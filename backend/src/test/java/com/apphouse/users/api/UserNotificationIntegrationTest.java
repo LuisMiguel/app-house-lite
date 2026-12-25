@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.groups.domain.model.Group;
@@ -152,7 +153,8 @@ class UserNotificationIntegrationTest extends PostgresTestSupport {
         GoogleIdentity identity = new GoogleIdentity(
                 "notify-it-new@gmail.com", "Ada", "Lovelace", true, "sub-new");
 
-        assertThatThrownBy(() -> googleAuthenticationUseCase.login(identity))
+        assertThatThrownBy(() -> googleAuthenticationUseCase.login(
+                        identity, new ClientRequestInfo("203.0.113.9", "TestAgent/1.0")))
                 .isInstanceOf(AuthAccessDeniedException.class);
 
         List<FakeSmtpServer.Message> messages = SMTP.awaitMessages(1, 5000);

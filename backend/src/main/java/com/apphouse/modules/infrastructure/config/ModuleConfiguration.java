@@ -1,5 +1,6 @@
 package com.apphouse.modules.infrastructure.config;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.modules.application.service.ModuleCatalogService;
 import com.apphouse.modules.domain.port.in.ModuleCatalogUseCase;
@@ -8,6 +9,7 @@ import com.apphouse.modules.infrastructure.bootstrap.ModuleCatalogVerifier;
 import com.apphouse.modules.infrastructure.persistence.ModuleMapper;
 import com.apphouse.modules.infrastructure.persistence.ModulePersistenceAdapter;
 import com.apphouse.modules.infrastructure.persistence.ModuleSpringDataRepository;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -31,8 +33,10 @@ public class ModuleConfiguration {
     @Bean
     public ModuleCatalogUseCase moduleCatalogUseCase(
             AuthorizationUseCase authorizationUseCase,
-            ModuleRepository moduleRepository) {
-        return new ModuleCatalogService(authorizationUseCase, moduleRepository);
+            ModuleRepository moduleRepository,
+            AuditLogRecorder auditLogRecorder) {
+        return new ModuleCatalogService(
+                authorizationUseCase, moduleRepository, auditLogRecorder, Clock.systemUTC());
     }
 
     @Bean
