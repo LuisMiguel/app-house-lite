@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (9 y 10 n.a. · Feature) · hallazgos abiertos: C/A/M/B = 0/0/0/0 |
 | **Debes mirar tú** | 1) Revisor técnico de la PR: #8 está OPEN, autor `LuisMiguel`, `reviewRequests: []` y `reviews: []` → antes del merge debe revisarla técnicamente una persona distinta del autor. 2) Riesgos residuales aceptados en G1 (RSK-117…RSK-123): confirma que sus mitigaciones te valen. 3) Observaciones informativas no bloqueantes: quality gate de Sonar en ERROR solo por 1 violación `java:S3330` preexistente fuera del diff (`SecurityConfiguration.java:115`, patrón CSRF de SPA) y `springdoc 3.3.0→3.3.1` con actualización disponible sin vulnerabilidad. 4) Sin excepciones a estándares ni desviaciones respecto al DESIGN. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Resultado (decisión final)** | |
+| **Resultado (decisión final)** | LuisMiguel · 2026-12-25 · **Aprobado** (merge de PR #8 tras revisión técnica por persona distinta del autor) |
 
 ## Metadatos
 
@@ -172,4 +172,5 @@ Aplica: Feature, con nuevas variables de entorno, migración Flyway `V4` y artef
 ## Historial
 
 - it.1 (2026-12-25): verificación OK — gates 1-8, 11-13 cumplidos; 520 tests en verde; cobertura nueva 98.4 %; duplicación 0.8 %; 0 hallazgos abiertos.
+- G2 (2026-12-25): decisión final Aprobado por LuisMiguel; merge de PR #8 pendiente de revisión técnica por persona distinta del autor.
 - it.2 (2026-12-25): revisión OK — recomendación **Aprobado**; 11/11 gates aplicables ✅ (9 y 10 n.a.), 0 hallazgos abiertos, 7 riesgos mitigados, sin excepciones ni desviaciones; trazabilidad completa; pendiente revisor técnico en PR #8 (sin asignar) y decisión G2.
