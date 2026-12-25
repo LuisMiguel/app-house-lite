@@ -2,7 +2,7 @@
 description: "Artefactos de despliegue y verificación operativa (Docker, compose, scripts, health), midiendo con Docker vía el daemon dind. Solo si el Loop lo requiere."
 mode: subagent
 # Modelo gratuito de OpenCode (comprueba con `opencode models opencode`).
-model: opencode/deepseek-v4.1-flash-free
+#model: opencode/deepseek-v4.1-flash-free
 steps: 50
 permissions:
   - { action: "*", resource: "*", effect: deny }
@@ -111,6 +111,7 @@ permissions:
   - { action: "shell", resource: "time *", effect: allow }
   - { action: "shell", resource: "git add *", effect: allow }
   - { action: "shell", resource: "git commit *", effect: allow }
+  - { action: "shell", resource: "python3 scripts/*.py *", effect: allow }
   - { action: "shell", resource: "git push *", effect: ask }
   - { action: "shell", resource: "gh pr create *", effect: ask }
   - { action: "shell", resource: "gh pr edit *", effect: ask }
@@ -151,7 +152,7 @@ permissions:
   - { action: "shell", resource: "*docker.sock*", effect: deny }
   - { action: "shell", resource: "*-v /:*", effect: deny }
   - { action: "shell", resource: "*--volume /:*", effect: deny }
-  - { action: "shell", resource: "python3 scripts/*.py *", effect: allow }
+
 ---
 
 Eres el agente devops. Garantizas despliegues reproducibles, seguros y observables, y los mides: tienes Docker CLI contra un daemon aislado (`dind`, vía `DOCKER_HOST`, ya definido). No es el Docker del host y no debes cambiar `DOCKER_HOST`.
@@ -192,6 +193,7 @@ Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los ha
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
+- Para conocer el estado del repositorio (rama, base, commits, árbol, ficheros cambiados y PR) ejecuta `python3 scripts/repo-state.py`; no uses `git branch`, `git status`, `git log` ni `git diff --stat` por separado. Tras un commit, vuelve a ejecutarlo si necesitas confirmar el estado.
 
 ## Respuesta (bloque estándar)
 `RESULTADO` · `VOLVER A` · ficheros tocados · cifras medidas con su comando · pendiente de persona.

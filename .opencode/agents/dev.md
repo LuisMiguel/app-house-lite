@@ -2,7 +2,7 @@
 description: "Implementa backend y/o frontend según un DESIGN aprobado, con tests, cobertura y documentación al día. Solo con G1 aprobado."
 mode: subagent
 # Modelo gratuito de OpenCode (comprueba con `opencode models opencode`).
-model: opencode/deepseek-v4.1-flash-free
+#model: opencode/deepseek-v4.1-flash-free
 steps: 60
 permissions:
   - { action: "*", resource: "*", effect: deny }
@@ -149,13 +149,14 @@ No tocas Docker, CI, `docs/`, `.opencode/` ni el otro stack si el plan no lo inc
 - Escribe temporales en `/tmp/<ID>/` (permitido).
 - Un solo comando por llamada, siempre: sin `;`, `&&`, `||`, `|` ni redirecciones. - No escribas la cadena ".env" seguida de espacio en ningún comando ni en un echo (se rechaza entero); para localizar ficheros de entorno usa glob. `.env.example` sí se puede leer. Si necesitas varias comprobaciones, haz una llamada por cada una.
 - Excepción: puedes usar `-l <fichero>` en Maven (no es una redirección) y `| grep` solo si el comando completo ya está permitido; ante la duda, usa la herramienta `grep` sobre el fichero.
-- Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). No muestres la salida completa. Con la herramienta `grep` sobre ese log busca `Tests run:.*Fail|ERROR|BUILD|WARN.*deprecat` y, si hay fallo, lee solo las líneas alrededor del primer `ERROR`.
+- Maven siempre con log a fichero: `./mvnw -B -ntp -l /tmp/<ID>/mvn-<tarea>.log <objetivos>` (crea antes `/tmp/<ID>/` con `mkdir -p`). Para ver el resultado, `python3 scripts/mvn-summary.py /tmp/<ID>/mvn-<tarea>.log`; si el build puede tardar, añade `--wait 100` y repite la llamada hasta que aparezca BUILD SUCCESS o FAILURE. No uses `tail`, `sleep` ni `pgrep` para esperar. No muestres el log entero: si necesitas más detalle de un fallo, `grep` con la herramienta sobre ese log.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 - Para ver una API de una librería, usa primero Context7 (máx. 3 consultas por duda). Si no basta, extrae los fuentes una sola vez: `unzip -o -q <...-sources.jar> -d /tmp/<ID>/src` y trabaja después con `grep` y `read` sobre ese directorio. No hagas `unzip -l` repetidos con filtros distintos ni `javap -c`.
 - Presupuesto por duda: si tras Context7 y una extracción de fuentes no está clara, detente y devuelve la duda con lo que sabes (versión, clase, qué no encuentras); lo decide architect.
 - En cuanto un test que fallaba pase, haz commit de ese arreglo en ese mismo momento, antes de actualizar documentación o seguir con otra tarea.
+- Para conocer el estado del repositorio (rama, base, commits, árbol, ficheros cambiados y PR) ejecuta `python3 scripts/repo-state.py`; no uses `git branch`, `git status`, `git log` ni `git diff --stat` por separado. Tras un commit, vuelve a ejecutarlo si necesitas confirmar el estado.
 
 ## Respuesta (bloque estándar)
 `RESULTADO: OK | BLOQUEADO | INCOMPLETO | NO APLICA` · `VOLVER A` (— salvo bloqueo de diseño) · rama, commits y PR · pruebas y cobertura con comando y salida · desviaciones del DESIGN · pendiente de persona.

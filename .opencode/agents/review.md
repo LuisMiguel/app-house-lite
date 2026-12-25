@@ -2,7 +2,7 @@
 description: "Auditoría final: evalúa el REPORT, la coherencia y la PR, y prepara la ficha de decisión G2 con una recomendación. No decide ni repite mediciones."
 mode: subagent
 # Modelo gratuito de OpenCode (comprueba con `opencode models opencode`).
-model: opencode/deepseek-v4.1-flash-free
+#model: opencode/deepseek-v4.1-flash-free
 steps: 30
 permissions:
   - { action: "*", resource: "*", effect: deny }
@@ -68,6 +68,7 @@ permissions:
   - { action: "shell", resource: "gh pr diff *", effect: allow }
   - { action: "shell", resource: "gh pr checks *", effect: allow }
   - { action: "shell", resource: "gh issue view *", effect: allow }
+  - { action: "shell", resource: "python3 scripts/*.py *", effect: allow }
 ---
 
 Eres el agente review. No repites mediciones de verify ni devops: evalúas sus resultados, la coherencia y la trazabilidad. **Preparas la ficha y una recomendación; la decisión es de una persona.** Nunca rellenes "Decisión final".
@@ -97,7 +98,7 @@ Rellena **solo** la ficha de decisión (todo salvo "Decisión final"), Hallazgos
 ## Uso de la shell (evita avisos de permisos)
 - Un solo comando por llamada: sin `;`, `&&`, `||`, `|`, `2>&1` ni redirecciones. Una llamada por comprobación, aunque sean cinco seguidas.
 - Lee y busca con `read`, `grep` y `glob`, no con `cat`, `sed`, `grep` ni `head` desde la shell. Para ver un tramo de un fichero, usa `read` con `offset` y `limit`.
-- Comandos útiles, cada uno por separado: `git branch --show-current`, `git log --oneline <base>..HEAD`, `git diff --stat <base>..HEAD`, `gh pr view` y `gh pr list`.
+- Para el estado general (rama, base, commits, ficheros cambiados y PR) usa `python3 scripts/repo-state.py`. Para lo que no cubre, un comando por llamada: `git diff <base>..HEAD -- <fichero>` (el diff de un fichero concreto), `git show <commit> --stat`, `gh pr view` (descripción, revisiones y checks) y `gh pr checks`.
 - No escribas la cadena ".env" seguida de espacio en ningún comando (se deniega entero).
 - Si un comando necesario pide confirmación o se rechaza, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 
