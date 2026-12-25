@@ -7,13 +7,13 @@
 
 | | |
 |---|---|
-| **Qué decides** | Si <ID> (<título>) puede cerrarse y mergearse |
-| **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Aprobado / Aprobado con observaciones / Rechazado → vuelve a: … · Motivo en una línea |
-| **Verificado (ver Gates)** | N de N gates cumplidos · hallazgos abiertos: C/A/M/B = 0/0/n/n |
-| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, lo no medible> |
+| **Qué decides** | Si HIST-016 (Registro de accesos y auditoría de cambios administrativos) puede cerrarse y mergearse (PR #8) |
+| **Por qué lo decides tú** | Decide una persona distinta de quien generó el cambio (commits de `lld16f`, PR de `LuisMiguel`); el agente solo recomienda |
+| **Recomendación del agente** | **Aprobado** · 11/11 gates aplicables en ✅, 0 hallazgos abiertos, riesgos mitigados y trazabilidad completa |
+| **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (9 y 10 n.a. · Feature) · hallazgos abiertos: C/A/M/B = 0/0/0/0 |
+| **Debes mirar tú** | 1) Revisor técnico de la PR: #8 está OPEN, autor `LuisMiguel`, `reviewRequests: []` y `reviews: []` → antes del merge debe revisarla técnicamente una persona distinta del autor. 2) Riesgos residuales aceptados en G1 (RSK-117…RSK-123): confirma que sus mitigaciones te valen. 3) Observaciones informativas no bloqueantes: quality gate de Sonar en ERROR solo por 1 violación `java:S3330` preexistente fuera del diff (`SecurityConfiguration.java:115`, patrón CSRF de SPA) y `springdoc 3.3.0→3.3.1` con actualización disponible sin vulnerabilidad. 4) Sin excepciones a estándares ni desviaciones respecto al DESIGN. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Resultado (decisión final)** | |
 
 ## Metadatos
 
@@ -42,20 +42,33 @@ Origen: `docs/backlog/HIST-016.md` · Loop: Feature (Modo Completo) · DESIGN: `
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 
-_Sin hallazgos abiertos de verificación (VAL-/SEC-) ni de Operación._
+Sin hallazgos abiertos de verificación (VAL-/SEC-), Operación (DEP-) ni revisión (REV-). Crítico/Alto/Medio/Bajo = 0/0/0/0.
 
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-117 | `PROFILE_INCOMPLETE` se registra como `LOGIN_FAILED` (sin tipo propio en el modelo del backlog) | Media | Documentado en DESIGN-016 y `docs/api/audit-actions.md`; `AccessLogTypeMapper` y pruebas unitarias/de integración; ampliación futura si se exige tipo propio | G1 (2026-12-25) |
+| RSK-118 | `access_log` no guarda `group_id`: la visibilidad usa el grupo actual del usuario | Media | Documentado en DESIGN-016/README/catálogo; pruebas de subárbol, sin grupo, sin registro y `group_id` nulo | G1 (2026-12-25) |
+| RSK-119 | `email` nulo en `LOGIN_FAILED` sin identidad del proveedor | Media | Columna y DTO anulables, documentado y probado; `user_id` nulo en ese caso | G1 (2026-12-25) |
+| RSK-120 | Silenciar fallos de escritura del log puede ocultar una caída de persistencia | Media | `log.error` con tipo/acción/entidad y causa sin datos sensibles, sin relanzar (exigido por CA6); pruebas de fallo de ambos adaptadores | G1 (2026-12-25) |
+| RSK-121 | Retención programada concurrente en despliegue multi-instancia | Baja | `DELETE` condicional idempotente en transacción y orden fijo; prueba de dos ejecuciones concurrentes sin error | G1 (2026-12-25) |
+| RSK-122 | Mapeo `@JdbcTypeCode(SqlTypes.JSON)` sobre `jsonb` con `ddl-auto=validate` | Media | Prueba de integración con PostgreSQL real (Flyway `V4` + validate + roundtrip JSONB); `V4` aplicada y validada en `dind` | G1 (2026-12-25) |
+| RSK-123 | `getRemoteAddr()` detrás de proxy devuelve la IP del proxy | Baja | Se usa la IP de la conexión sin confiar en `X-Forwarded-For`; documentado para el despliegue | G1 (2026-12-25) |
+| — | Excepciones a estándares | — | Ninguna (`EXC-` no aplica) | — |
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+Ninguna. El `docker-compose.yml` con las dos variables de retención ya estaba previsto en DESIGN-016 (fila «Dependencias / Docker» y tarea 9). El commit verificado (`2279dc8`) y el árbol posterior a él no contienen cambios de código.
 
 ## Trazabilidad y PR
 
-`docs/backlog/HIST-016.md` (CA1–CA13) → `docs/design/DESIGN-016.md` (+ `docs/adr/ADR-018.md`) → implementación en `audit`, `auth`, `users`, `groups`, `modules`, migración `V4` y documentación → pruebas unitarias/integración/API/ArchUnit → `docs/reports/REPORT-016.md` → PR #8 (`feature/hist-016-audit-logs`, OPEN, autor `LuisMiguel`). Revisor técnico distinto del autor: pendiente de asignar (PR sin `reviewRequests`); se comprobará en `review`/G2.
+`docs/backlog/HIST-016.md` (CA1–CA13) → `docs/design/DESIGN-016.md` (+ `docs/adr/ADR-018.md`) → commits `5626547` (diseño), `bea84ca`, `75b5313`, `1822fe6`, `ac8cc57`, `2279dc8` → pruebas unitarias, de integración PostgreSQL, API MockMvc, OpenAPI y ArchUnit → `docs/reports/REPORT-016.md` (verify `df7dd3e` y esta sección de review, pendiente de commit en el árbol de trabajo) → PR #8 (`feature/hist-016-audit-logs`, OPEN, autor `LuisMiguel`, https://github.com/LuisMiguel/app-house-lite/pull/8).
+
+- **Revisor técnico distinto del autor**: no consta todavía. `gh pr view 8` → `reviewRequests: []`, `reviews: []`. Requisito obligatorio antes del merge (`git.md`, gate de Done); el autor del cambio es `LuisMiguel`/`lld16f`, por lo que la revisión técnica y G2 deben hacerlas persona(s) distinta(s).
+- **Commits**: 7 commits desde `6ced9e0` con formato `tipo: descripción` en inglés y origen `HIST-016` en `bea84ca`…`df7dd3e`; `5626547` (`docs: add DESIGN-016`) omite el ID pero sigue la convención de los commits de diseño previos del repo y apunta al diseño de HIST-016.
+- **Reverificación**: `git diff --stat 2279dc8..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; el único cambio posterior al commit verificado es `docs/reports/REPORT-016.md`. Los ficheros ajenos presentes en el árbol de trabajo (`.opencode/`, `scripts/mvn-summary.py`, `backend/.sonar/`, `utils/`) no pertenecen a la historia y no se incluyen en ningún commit.
+- **PR**: cuerpo aún indica REPORT «pendiente de las etapas devops, verify y review»; conviene actualizarlo al cerrar G2. No afecta al código ni a la trazabilidad.
 
 ## Operación (solo si aplica)
 
@@ -159,3 +172,4 @@ Aplica: Feature, con nuevas variables de entorno, migración Flyway `V4` y artef
 ## Historial
 
 - it.1 (2026-12-25): verificación OK — gates 1-8, 11-13 cumplidos; 520 tests en verde; cobertura nueva 98.4 %; duplicación 0.8 %; 0 hallazgos abiertos.
+- it.2 (2026-12-25): revisión OK — recomendación **Aprobado**; 11/11 gates aplicables ✅ (9 y 10 n.a.), 0 hallazgos abiertos, 7 riesgos mitigados, sin excepciones ni desviaciones; trazabilidad completa; pendiente revisor técnico en PR #8 (sin asignar) y decisión G2.
