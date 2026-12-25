@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (1-8, 11, 12, 13 ✅; 9-10 n.a.) · hallazgos abiertos: C/A/M/B = 0/0/2/1 |
 | **Debes mirar tú** | 1) Registrar en la PR #10 tu revisión técnica (GitHub `reviewRequests=[]`, `reviews=[]`, sin comentarios); con un solo miembro humano se acepta como distinta de los agentes que generaron el cambio, pero es requisito de Done/merge. 2) Riesgos RSK-129 (Media) y RSK-130 (Baja): aceptados en G1 y mitigados; confirmar su aceptación en G2. 3) Sin excepciones a estándar pendientes. 4) Aceptar como observaciones con acción planificada REV-012 (formato de commits, Media), REV-014 (revisión técnica no registrada en la PR, Media) y REV-013 (`.sonar/` sin ignorar, Baja). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona responsable de G2 (persona que responde) · 2026-12-25 · distinta de quien generó el cambio: **Sí** (agentes dev/architect) · **Aprobado con observaciones** (acepta riesgos RSK-129/RSK-130 y observaciones REV-012, REV-014 y REV-013 con acción planificada; la revisión técnica debe constar en la PR #10 antes del merge) |
 
 ## Metadatos
 
