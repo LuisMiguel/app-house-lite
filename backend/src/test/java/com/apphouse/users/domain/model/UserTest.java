@@ -262,4 +262,26 @@ class UserTest {
                     .isInstanceOf(InvalidStateTransitionException.class);
         }
     }
+
+    @Test
+    void withLastAccessUpdatesDatePreservingAllOtherFieldsAndVersion() {
+        Instant lastAccess = Instant.parse("2026-12-25T09:00:00Z");
+        User original = user(UserStatus.APPROVED, 8L, CREATED_AT);
+
+        User updated = original.withLastAccess(lastAccess);
+
+        assertThat(updated.lastAccessAt()).isEqualTo(lastAccess);
+        assertThat(updated.id()).isEqualTo(original.id());
+        assertThat(updated.email()).isEqualTo(original.email());
+        assertThat(updated.firstName()).isEqualTo(original.firstName());
+        assertThat(updated.lastName()).isEqualTo(original.lastName());
+        assertThat(updated.status()).isEqualTo(original.status());
+        assertThat(updated.groupId()).isEqualTo(original.groupId());
+        assertThat(updated.createdAt()).isEqualTo(original.createdAt());
+        assertThat(updated.approvedAt()).isEqualTo(original.approvedAt());
+        assertThat(updated.version()).isEqualTo(original.version());
+        assertThatThrownBy(() -> original.withLastAccess(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Last access");
+    }
 }

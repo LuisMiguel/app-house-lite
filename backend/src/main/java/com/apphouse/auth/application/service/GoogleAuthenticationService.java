@@ -4,6 +4,7 @@ import com.apphouse.auth.domain.model.AccessDenialReason;
 import com.apphouse.auth.domain.model.AccessEvent;
 import com.apphouse.auth.domain.model.AccessEventOutcome;
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
@@ -30,7 +31,8 @@ import java.util.stream.Collectors;
  *
  * <p>No abre transacción: el alta {@code PENDING} se guarda mediante el repositorio y permanece
  * persistida aunque después se deniegue el acceso. El motivo del rechazo solo viaja en el evento
- * de dominio y en la excepción interna; nunca se registra ni se expone.</p>
+ * de dominio y en la excepción interna; nunca se registra ni se expone. Un fallo del publicador
+ * de eventos no impide completar el login ni la denegación.</p>
  */
 public class GoogleAuthenticationService implements GoogleAuthenticationUseCase {
 
@@ -64,27 +66,27 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
     }
 
     @Override
-    public User login(GoogleIdentity identity) {
+    public User login(GoogleIdentity identity, ClientRequestInfo requestInfo) {
         Instant now = clock.instant();
         String rawEmail = identity == null ? "" : safeEmail(identity.email());
         if (identity == null || !identity.emailVerified()) {
-            return deny(rawEmail, AccessDenialReason.EMAIL_NOT_VERIFIED, now);
+            return deny(rawEmail, AccessDenialReason.EMAIL_NOT_VERIFIED, now, requestInfo);
         }
 
         String normalizedEmail;
         try {
             normalizedEmail = User.normalizeEmail(identity.email());
         } catch (InvalidEmailException ex) {
-            return deny(rawEmail, AccessDenialReason.DOMAIN_NOT_ALLOWED, now);
+            return deny(rawEmail, AccessDenialReason.DOMAIN_NOT_ALLOWED, now, requestInfo);
         }
 
         String domain = domainOf(normalizedEmail);
         if (domain == null || !allowedEmailDomains.contains(domain)) {
-            return deny(normalizedEmail, AccessDenialReason.DOMAIN_NOT_ALLOWED, now);
+            return deny(normalizedEmail, AccessDenialReason.DOMAIN_NOT_ALLOWED, now, requestInfo);
         }
 
         if (isBlank(identity.firstName()) || isBlank(identity.lastName())) {
-            return deny(normalizedEmail, AccessDenialReason.PROFILE_INCOMPLETE, now);
+            return deny(normalizedEmail, AccessDenialReason.PROFILE_INCOMPLETE, now, requestInfo);
         }
 
         Optional<User> existing = userRepository.findByEmail(normalizedEmail);
@@ -101,16 +103,18 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
                     null);
             User savedPending = userRepository.save(pending);
             notifyPendingUser(savedPending);
-            return deny(normalizedEmail, AccessDenialReason.USER_PENDING, now);
+            return deny(normalizedEmail, AccessDenialReason.USER_PENDING, now, requestInfo);
         }
 
         User user = existing.get();
         if (user.status() == UserStatus.APPROVED) {
-            accessEventPublisher.publish(new AccessEvent(
-                    normalizedEmail, AccessEventOutcome.SUCCESS, null, now));
-            return user;
+            User updated = userRepository.save(user.withLastAccess(now));
+            publishSafely(new AccessEvent(
+                    normalizedEmail, AccessEventOutcome.SUCCESS, null, now,
+                    ipOf(requestInfo), userAgentOf(requestInfo)));
+            return updated;
         }
-        return deny(normalizedEmail, reasonFor(user.status()), now);
+        return deny(normalizedEmail, reasonFor(user.status()), now, requestInfo);
     }
 
     private void notifyPendingUser(User pending) {
@@ -132,10 +136,31 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
         }
     }
 
-    private User deny(String email, AccessDenialReason reason, Instant now) {
-        accessEventPublisher.publish(new AccessEvent(
-                email, AccessEventOutcome.DENIED, reason, now));
+    private User deny(
+            String email,
+            AccessDenialReason reason,
+            Instant now,
+            ClientRequestInfo requestInfo) {
+        publishSafely(new AccessEvent(
+                email, AccessEventOutcome.DENIED, reason, now,
+                ipOf(requestInfo), userAgentOf(requestInfo)));
         throw new AuthAccessDeniedException(reason);
+    }
+
+    private void publishSafely(AccessEvent event) {
+        try {
+            accessEventPublisher.publish(event);
+        } catch (RuntimeException ignored) {
+            // Un fallo del registro de accesos no impide completar ni denegar el login (CA6).
+        }
+    }
+
+    private static String ipOf(ClientRequestInfo requestInfo) {
+        return requestInfo == null ? null : requestInfo.ip();
+    }
+
+    private static String userAgentOf(ClientRequestInfo requestInfo) {
+        return requestInfo == null ? null : requestInfo.userAgent();
     }
 
     private static AccessDenialReason reasonFor(UserStatus status) {

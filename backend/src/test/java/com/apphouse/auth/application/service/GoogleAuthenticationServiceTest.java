@@ -14,6 +14,7 @@ import com.apphouse.auth.domain.model.AccessDenialReason;
 import com.apphouse.auth.domain.model.AccessEvent;
 import com.apphouse.auth.domain.model.AccessEventOutcome;
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.groups.domain.model.Group;
@@ -36,6 +37,8 @@ class GoogleAuthenticationServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-12-21T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+    private static final ClientRequestInfo INFO =
+            new ClientRequestInfo("203.0.113.5", "TestAgent/1.0");
 
     private UserRepository userRepository;
     private AccessEventPublisher publisher;
@@ -64,21 +67,77 @@ class GoogleAuthenticationServiceTest {
                 Instant.parse("2026-01-01T00:00:00Z"), null, null);
     }
 
+    private void stubSaveEchoesWithNextVersion() {
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            return new User(
+                    saved.id(),
+                    saved.email(),
+                    saved.firstName(),
+                    saved.lastName(),
+                    saved.status(),
+                    saved.groupId(),
+                    saved.createdAt(),
+                    saved.approvedAt(),
+                    saved.lastAccessAt(),
+                    saved.version() + 1);
+        });
+    }
+
     @Test
-    void approvedUserCompletesLoginAndPublishesSuccessEvent() {
+    void approvedUserCompletesLoginUpdatesLastAccessAndPublishesSuccessEvent() {
         User approved = user("ada@gmail.com", UserStatus.APPROVED);
         when(userRepository.findByEmail("ada@gmail.com")).thenReturn(Optional.of(approved));
+        stubSaveEchoesWithNextVersion();
 
-        User result = service(List.of("gmail.com")).login(identity("ada@gmail.com"));
+        User result = service(List.of("gmail.com")).login(identity("ada@gmail.com"), INFO);
 
-        assertThat(result).isSameAs(approved);
-        verify(userRepository, never()).save(any());
+        assertThat(result.lastAccessAt()).isEqualTo(NOW);
+        assertThat(result.version()).isEqualTo(1);
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().lastAccessAt()).isEqualTo(NOW);
+        assertThat(saved.getValue().version()).isZero();
         ArgumentCaptor<AccessEvent> event = ArgumentCaptor.forClass(AccessEvent.class);
         verify(publisher).publish(event.capture());
         assertThat(event.getValue().email()).isEqualTo("ada@gmail.com");
         assertThat(event.getValue().outcome()).isEqualTo(AccessEventOutcome.SUCCESS);
         assertThat(event.getValue().reason()).isNull();
         assertThat(event.getValue().occurredAt()).isEqualTo(NOW);
+        assertThat(event.getValue().ip()).isEqualTo("203.0.113.5");
+        assertThat(event.getValue().userAgent()).isEqualTo("TestAgent/1.0");
+        InOrder order = inOrder(userRepository, publisher);
+        order.verify(userRepository).save(any(User.class));
+        order.verify(publisher).publish(any(AccessEvent.class));
+    }
+
+    @Test
+    void approvedUserLoginSucceedsEvenWhenPublisherFails() {
+        User approved = user("ada@gmail.com", UserStatus.APPROVED);
+        when(userRepository.findByEmail("ada@gmail.com")).thenReturn(Optional.of(approved));
+        stubSaveEchoesWithNextVersion();
+        org.mockito.Mockito.doThrow(new RuntimeException("log store down"))
+                .when(publisher).publish(any());
+
+        User result = service(List.of("gmail.com")).login(identity("ada@gmail.com"), INFO);
+
+        assertThat(result.lastAccessAt()).isEqualTo(NOW);
+        verify(userRepository).save(any(User.class));
+        verify(publisher).publish(any(AccessEvent.class));
+    }
+
+    @Test
+    void approvedUserLoginWithNullRequestInfoLeavesNetworkFieldsNull() {
+        User approved = user("ada@gmail.com", UserStatus.APPROVED);
+        when(userRepository.findByEmail("ada@gmail.com")).thenReturn(Optional.of(approved));
+        stubSaveEchoesWithNextVersion();
+
+        service(List.of("gmail.com")).login(identity("ada@gmail.com"), null);
+
+        ArgumentCaptor<AccessEvent> event = ArgumentCaptor.forClass(AccessEvent.class);
+        verify(publisher).publish(event.capture());
+        assertThat(event.getValue().ip()).isNull();
+        assertThat(event.getValue().userAgent()).isNull();
     }
 
     @Test
@@ -87,7 +146,8 @@ class GoogleAuthenticationServiceTest {
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThatThrownBy(() -> service(List.of("gmail.com")).login(
-                new GoogleIdentity(" New@Gmail.com ", " Ada ", " Lovelace ", true, "sub-2")))
+                new GoogleIdentity(" New@Gmail.com ", " Ada ", " Lovelace ", true, "sub-2"),
+                INFO))
                 .isInstanceOf(AuthAccessDeniedException.class)
                 .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
                 .isEqualTo(AccessDenialReason.USER_PENDING);
@@ -111,6 +171,8 @@ class GoogleAuthenticationServiceTest {
         verify(publisher).publish(event.capture());
         assertThat(event.getValue().outcome()).isEqualTo(AccessEventOutcome.DENIED);
         assertThat(event.getValue().reason()).isEqualTo(AccessDenialReason.USER_PENDING);
+        assertThat(event.getValue().ip()).isEqualTo("203.0.113.5");
+        assertThat(event.getValue().userAgent()).isEqualTo("TestAgent/1.0");
     }
 
     @Test
@@ -151,7 +213,7 @@ class GoogleAuthenticationServiceTest {
 
     @Test
     void nullIdentityIsDeniedAsUnverified() {
-        assertThatThrownBy(() -> service(List.of("gmail.com")).login(null))
+        assertThatThrownBy(() -> service(List.of("gmail.com")).login(null, INFO))
                 .isInstanceOf(AuthAccessDeniedException.class)
                 .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
                 .isEqualTo(AccessDenialReason.EMAIL_NOT_VERIFIED);
@@ -169,9 +231,10 @@ class GoogleAuthenticationServiceTest {
     void configuredDomainsAreNormalizedAndComparedCaseInsensitively() {
         when(userRepository.findByEmail("ada@example.com"))
                 .thenReturn(Optional.of(user("ada@example.com", UserStatus.APPROVED)));
+        stubSaveEchoesWithNextVersion();
 
         User result = service(List.of(" Example.COM ", "example.com", "OTHER.org"))
-                .login(identity(" Ada@EXAMPLE.com "));
+                .login(identity(" Ada@EXAMPLE.com "), INFO);
 
         assertThat(result.email()).isEqualTo("ada@example.com");
         verify(publisher).publish(any(AccessEvent.class));
@@ -210,7 +273,7 @@ class GoogleAuthenticationServiceTest {
 
     @Test
     void emptyConfiguredDomainSetDeniesAllDomains() {
-        assertThatThrownBy(() -> service(List.of()).login(identity("ada@gmail.com")))
+        assertThatThrownBy(() -> service(List.of()).login(identity("ada@gmail.com"), INFO))
                 .isInstanceOf(AuthAccessDeniedException.class)
                 .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
                 .isEqualTo(AccessDenialReason.DOMAIN_NOT_ALLOWED);
@@ -221,6 +284,18 @@ class GoogleAuthenticationServiceTest {
         assertThat(event.getValue().reason()).isEqualTo(AccessDenialReason.DOMAIN_NOT_ALLOWED);
         assertThat(event.getValue().occurredAt()).isEqualTo(NOW);
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void deniedLoginSucceedsEvenWhenPublisherFails() {
+        org.mockito.Mockito.doThrow(new RuntimeException("log store down"))
+                .when(publisher).publish(any());
+
+        assertThatThrownBy(() -> service(List.of("gmail.com"))
+                .login(identity("ada@example.com"), INFO))
+                .isInstanceOf(AuthAccessDeniedException.class)
+                .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
+                .isEqualTo(AccessDenialReason.DOMAIN_NOT_ALLOWED);
     }
 
     @Test
@@ -236,9 +311,9 @@ class GoogleAuthenticationServiceTest {
         assertDenied(identity("new@gmail.com"), AccessDenialReason.USER_PENDING, "new@gmail.com");
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        org.mockito.Mockito.verify(userRepository).save(saved.capture());
+        verify(userRepository).save(saved.capture());
         ArgumentCaptor<User> notified = ArgumentCaptor.forClass(User.class);
-        org.mockito.Mockito.verify(notificationPort)
+        verify(notificationPort)
                 .sendPendingUserNotice(notified.capture(), org.mockito.ArgumentMatchers.eq(
                         List.of(admin)));
         assertThat(notified.getValue().email()).isEqualTo("new@gmail.com");
@@ -290,7 +365,7 @@ class GoogleAuthenticationServiceTest {
     }
 
     private void assertDenied(GoogleIdentity identity, AccessDenialReason expected, String email) {
-        assertThatThrownBy(() -> service(List.of("gmail.com")).login(identity))
+        assertThatThrownBy(() -> service(List.of("gmail.com")).login(identity, INFO))
                 .isInstanceOf(AuthAccessDeniedException.class)
                 .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
                 .isEqualTo(expected);
@@ -300,5 +375,7 @@ class GoogleAuthenticationServiceTest {
         assertThat(event.getValue().outcome()).isEqualTo(AccessEventOutcome.DENIED);
         assertThat(event.getValue().reason()).isEqualTo(expected);
         assertThat(event.getValue().occurredAt()).isEqualTo(NOW);
+        assertThat(event.getValue().ip()).isEqualTo("203.0.113.5");
+        assertThat(event.getValue().userAgent()).isEqualTo("TestAgent/1.0");
     }
 }

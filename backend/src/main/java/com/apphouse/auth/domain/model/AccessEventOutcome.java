@@ -5,5 +5,7 @@ package com.apphouse.auth.domain.model;
  */
 public enum AccessEventOutcome {
     SUCCESS,
-    DENIED
+    DENIED,
+    FAILED,
+    LOGOUT
 }

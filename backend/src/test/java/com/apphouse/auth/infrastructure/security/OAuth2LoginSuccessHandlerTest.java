@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.apphouse.auth.domain.model.AccessDenialReason;
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.users.domain.model.User;
@@ -79,16 +80,22 @@ class OAuth2LoginSuccessHandlerTest {
 
     @Test
     void approvedUserSavesEmailPrincipalInSessionAndRedirects() throws Exception {
-        when(useCase.login(any())).thenReturn(new User(
+        when(useCase.login(any(), any())).thenReturn(new User(
                 5L, "ada@gmail.com", "Ada", "Lovelace", UserStatus.APPROVED, null,
                 Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"), null));
         MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("198.51.100.7");
+        request.addHeader("User-Agent", "TestAgent/2.0");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         handler.onAuthenticationSuccess(request, response, oidcAuthentication());
 
         ArgumentCaptor<GoogleIdentity> identity = ArgumentCaptor.forClass(GoogleIdentity.class);
-        verify(useCase).login(identity.capture());
+        ArgumentCaptor<ClientRequestInfo> requestInfo =
+                ArgumentCaptor.forClass(ClientRequestInfo.class);
+        verify(useCase).login(identity.capture(), requestInfo.capture());
+        assertThat(requestInfo.getValue().ip()).isEqualTo("198.51.100.7");
+        assertThat(requestInfo.getValue().userAgent()).isEqualTo("TestAgent/2.0");
         assertThat(identity.getValue().email()).isEqualTo("ada@gmail.com");
         assertThat(identity.getValue().firstName()).isEqualTo("Ada");
         assertThat(identity.getValue().lastName()).isEqualTo("Lovelace");
@@ -112,7 +119,7 @@ class OAuth2LoginSuccessHandlerTest {
 
     @Test
     void oauth2UserWithoutOidcWrapperUsesAttributes() throws Exception {
-        when(useCase.login(any())).thenReturn(new User(
+        when(useCase.login(any(), any())).thenReturn(new User(
                 5L, "ada@gmail.com", "Ada", "Lovelace", UserStatus.APPROVED, null,
                 Instant.parse("2026-01-01T00:00:00Z"), null, null));
         DefaultOAuth2User oauth2User = new DefaultOAuth2User(
@@ -131,14 +138,14 @@ class OAuth2LoginSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication);
 
         ArgumentCaptor<GoogleIdentity> identity = ArgumentCaptor.forClass(GoogleIdentity.class);
-        verify(useCase).login(identity.capture());
+        verify(useCase).login(identity.capture(), any());
         assertThat(identity.getValue().emailVerified()).isTrue();
         assertThat(response.getRedirectedUrl()).isEqualTo("/home");
     }
 
     @Test
     void nonOAuthPrincipalIsMappedToEmptyIdentity() throws Exception {
-        when(useCase.login(any())).thenReturn(new User(
+        when(useCase.login(any(), any())).thenReturn(new User(
                 5L, "ada@gmail.com", "Ada", "Lovelace", UserStatus.APPROVED, null,
                 Instant.parse("2026-01-01T00:00:00Z"), null, null));
         Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(
@@ -149,14 +156,14 @@ class OAuth2LoginSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication);
 
         ArgumentCaptor<GoogleIdentity> identity = ArgumentCaptor.forClass(GoogleIdentity.class);
-        verify(useCase).login(identity.capture());
+        verify(useCase).login(identity.capture(), any());
         assertThat(identity.getValue().email()).isNull();
         assertThat(identity.getValue().emailVerified()).isFalse();
     }
 
     @Test
     void rejectedLoginClearsContextInvalidatesSessionAndDelegates403() throws Exception {
-        when(useCase.login(any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
+        when(useCase.login(any(), any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = (MockHttpSession) request.getSession(true);
         SecurityContextHolder.getContext().setAuthentication(
@@ -180,7 +187,7 @@ class OAuth2LoginSuccessHandlerTest {
 
     @Test
     void rejectedLoginWithoutSessionDoesNotFail() throws Exception {
-        when(useCase.login(any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
+        when(useCase.login(any(), any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
 

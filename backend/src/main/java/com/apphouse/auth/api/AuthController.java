@@ -2,7 +2,9 @@ package com.apphouse.auth.api;
 
 import com.apphouse.auth.api.dto.MeResponse;
 import com.apphouse.auth.api.mapper.AuthResponseMapper;
+import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.port.in.AuthMeUseCase;
+import com.apphouse.auth.domain.port.in.LogoutUseCase;
 import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
 import com.apphouse.shared.api.error.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,10 +39,15 @@ public class AuthController {
     private static final String JSESSIONID = "JSESSIONID";
 
     private final AuthMeUseCase authMeUseCase;
+    private final LogoutUseCase logoutUseCase;
     private final AuthResponseMapper responseMapper;
 
-    public AuthController(AuthMeUseCase authMeUseCase, AuthResponseMapper responseMapper) {
+    public AuthController(
+            AuthMeUseCase authMeUseCase,
+            LogoutUseCase logoutUseCase,
+            AuthResponseMapper responseMapper) {
         this.authMeUseCase = authMeUseCase;
+        this.logoutUseCase = logoutUseCase;
         this.responseMapper = responseMapper;
     }
 
@@ -98,6 +105,11 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(HttpServletRequest request, HttpServletResponse response) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String email = authentication == null ? null : authentication.getName();
+        logoutUseCase.logout(
+                email,
+                new ClientRequestInfo(
+                        request.getRemoteAddr(), request.getHeader("User-Agent")));
         new SecurityContextLogoutHandler().logout(request, response, authentication);
 
         Cookie cookie = new Cookie(JSESSIONID, "");

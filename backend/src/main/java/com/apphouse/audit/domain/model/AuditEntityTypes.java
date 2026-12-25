@@ -1,0 +1,11 @@
+package com.apphouse.audit.domain.model;
+
+/**
+ * Tipos de entidad auditados inicialmente.
+ */
+public interface AuditEntityTypes {
+
+    String USER = "USER";
+    String GROUP = "GROUP";
+    String MODULE = "MODULE";
+}
