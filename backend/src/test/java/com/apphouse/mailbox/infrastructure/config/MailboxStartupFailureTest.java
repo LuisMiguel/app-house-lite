@@ -7,16 +7,22 @@ import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.auth.infrastructure.config.AuthSettings;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.persistence.MailMessageSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.persistence.MailSyncStateSpringDataRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Verifica que el arranque del módulo {@code mailbox} falla con un mensaje explícito si faltan o
- * son inválidas la clave de cifrado o la URL de retorno, sin mostrar los valores.
+ * son inválidas la clave de cifrado, la URL de retorno o la fecha de inicio de sincronización, sin
+ * mostrar los valores.
  */
 class MailboxStartupFailureTest {
 
@@ -28,6 +34,14 @@ class MailboxStartupFailureTest {
                 .withUserConfiguration(MailboxConfiguration.class)
                 .withBean(MailAccountSpringDataRepository.class,
                         () -> mock(MailAccountSpringDataRepository.class))
+                .withBean(MailMessageSpringDataRepository.class,
+                        () -> mock(MailMessageSpringDataRepository.class))
+                .withBean(MailAttachmentSpringDataRepository.class,
+                        () -> mock(MailAttachmentSpringDataRepository.class))
+                .withBean(MailSyncStateSpringDataRepository.class,
+                        () -> mock(MailSyncStateSpringDataRepository.class))
+                .withBean(LockProvider.class, () -> mock(LockProvider.class))
+                .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
                 .withBean(AuditLogRecorder.class, () -> mock(AuditLogRecorder.class))
                 .withBean(AuthorizationUseCase.class, () -> mock(AuthorizationUseCase.class))
                 .withBean(AuthSettings.class,
@@ -47,6 +61,7 @@ class MailboxStartupFailureTest {
             assertThat(context).hasNotFailed();
             assertThat(context.getBean(MailboxSettings.class).redirectUri())
                     .isEqualTo("http://localhost:8080/api/v1/mailbox/oauth/callback");
+            assertThat(context.getBean(MailboxSettings.class).syncStartDate()).isNull();
         });
     }
 
@@ -86,6 +101,19 @@ class MailboxStartupFailureTest {
                     assertThat(causeMessages(context.getStartupFailure()))
                             .anyMatch(message ->
                                     message.contains("APP_MAILBOX_OAUTH_REDIRECT_URI"));
+                });
+    }
+
+    @Test
+    void startupFailsWhenSyncStartDateIsInvalidWithoutShowingValue() {
+        runner()
+                .withPropertyValues("app.mailbox.sync.start-date=not-a-date-value")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(causeMessages(context.getStartupFailure()))
+                            .anyMatch(message ->
+                                    message.contains("APP_MAILBOX_SYNC_START_DATE")
+                                            && !message.contains("not-a-date-value"));
                 });
     }
 

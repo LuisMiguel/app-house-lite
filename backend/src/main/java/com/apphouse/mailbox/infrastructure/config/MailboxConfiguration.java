@@ -5,11 +5,19 @@ import com.apphouse.auth.infrastructure.config.AuthSettings;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.mailbox.application.service.MailAccountOAuthService;
 import com.apphouse.mailbox.application.service.MailAccountService;
+import com.apphouse.mailbox.application.service.MailMessageService;
+import com.apphouse.mailbox.application.service.MailSyncService;
 import com.apphouse.mailbox.domain.port.in.MailAccountOAuthUseCase;
 import com.apphouse.mailbox.domain.port.in.MailAccountUseCase;
+import com.apphouse.mailbox.domain.port.in.MailMessageUseCase;
+import com.apphouse.mailbox.domain.port.in.MailSyncUseCase;
 import com.apphouse.mailbox.domain.port.out.GoogleOAuthPort;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAccountUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
+import com.apphouse.mailbox.domain.port.out.MailSyncLockPort;
+import com.apphouse.mailbox.domain.port.out.MailSyncStateRepository;
 import com.apphouse.mailbox.domain.port.out.MailboxGateway;
 import com.apphouse.mailbox.domain.port.out.OAuthRedirectPort;
 import com.apphouse.mailbox.domain.port.out.OAuthStateSession;
@@ -23,24 +31,47 @@ import com.apphouse.mailbox.infrastructure.persistence.MailAccountMapper;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountPersistenceAdapter;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountSpringDataRepository;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountUsageAdapter;
+import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentMapper;
+import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.persistence.MailMessageMapper;
+import com.apphouse.mailbox.infrastructure.persistence.MailMessagePersistenceAdapter;
+import com.apphouse.mailbox.infrastructure.persistence.MailMessageSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.persistence.MailSyncStateMapper;
+import com.apphouse.mailbox.infrastructure.persistence.MailSyncStatePersistenceAdapter;
+import com.apphouse.mailbox.infrastructure.persistence.MailSyncStateSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.scheduler.MailSyncScheduler;
+import com.apphouse.mailbox.infrastructure.scheduling.MailSyncAsyncExecutorAdapter;
+import com.apphouse.mailbox.infrastructure.scheduling.MailSyncLockAdapter;
 import java.net.http.HttpClient;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import net.javacrumbs.shedlock.core.LockProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.client.RestClient;
 
 /**
  * Wiring de beans del módulo {@code mailbox} (constructor injection, sin anotaciones en dominio).
- * {@code MailboxSettings} valida las variables de Google, redirect URI, clave y TTL al arrancar.
+ * {@code MailboxSettings} valida las variables de Google, redirect URI, clave, TTL y fecha de
+ * inicio al arrancar.
  */
 @Configuration
 public class MailboxConfiguration {
 
     private static final Duration GOOGLE_CONNECT_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration GOOGLE_READ_TIMEOUT = Duration.ofSeconds(10);
+    private static final int MAIL_SYNC_CORE_POOL_SIZE = 2;
+    private static final int MAIL_SYNC_MAX_POOL_SIZE = 2;
+    private static final int MAIL_SYNC_QUEUE_CAPACITY = 50;
+    private static final Pattern SHORT_DURATION =
+            Pattern.compile("^(\\d+)(ms|s|m|h|d)$");
 
     @Bean
     public MailboxSettings mailboxSettings(
@@ -48,9 +79,11 @@ public class MailboxConfiguration {
             @Value("${app.mailbox.google.client-secret:}") String clientSecret,
             @Value("${app.mailbox.google.redirect-uri:}") String redirectUri,
             @Value("${app.mailbox.token-encryption-key:}") String tokenEncryptionKey,
-            @Value("${app.mailbox.oauth.state-ttl:10m}") String oauthStateTtl) {
+            @Value("${app.mailbox.oauth.state-ttl:10m}") String oauthStateTtl,
+            @Value("${app.mailbox.sync.start-date:}") String syncStartDate) {
         return MailboxSettings.from(
-                clientId, clientSecret, redirectUri, tokenEncryptionKey, oauthStateTtl);
+                clientId, clientSecret, redirectUri, tokenEncryptionKey, oauthStateTtl,
+                syncStartDate);
     }
 
     @Bean
@@ -71,14 +104,46 @@ public class MailboxConfiguration {
     }
 
     @Bean
+    public MailMessageMapper mailMessageMapper() {
+        return new MailMessageMapper();
+    }
+
+    @Bean
+    public MailAttachmentMapper mailAttachmentMapper() {
+        return new MailAttachmentMapper();
+    }
+
+    @Bean
+    public MailSyncStateMapper mailSyncStateMapper() {
+        return new MailSyncStateMapper();
+    }
+
+    @Bean
     public MailAccountRepository mailAccountRepository(
             MailAccountSpringDataRepository repository, MailAccountMapper mapper) {
         return new MailAccountPersistenceAdapter(repository, mapper);
     }
 
     @Bean
-    public MailAccountUsagePort mailAccountUsagePort() {
-        return new MailAccountUsageAdapter();
+    public MailMessageRepository mailMessageRepository(
+            MailMessageSpringDataRepository messageRepository,
+            MailAttachmentSpringDataRepository attachmentRepository,
+            MailMessageMapper messageMapper,
+            MailAttachmentMapper attachmentMapper) {
+        return new MailMessagePersistenceAdapter(
+                messageRepository, attachmentRepository, messageMapper, attachmentMapper);
+    }
+
+    @Bean
+    public MailSyncStateRepository mailSyncStateRepository(
+            MailSyncStateSpringDataRepository repository, MailSyncStateMapper mapper) {
+        return new MailSyncStatePersistenceAdapter(repository, mapper);
+    }
+
+    @Bean
+    public MailAccountUsagePort mailAccountUsagePort(
+            MailMessageRepository mailMessageRepository) {
+        return new MailAccountUsageAdapter(mailMessageRepository);
     }
 
     @Bean
@@ -105,6 +170,68 @@ public class MailboxConfiguration {
     @Bean
     public MailboxGateway mailboxGateway(RestClient googleRestClient) {
         return new GmailMailboxGateway(googleRestClient);
+    }
+
+    @Bean
+    public MailSyncLockPort mailSyncLockPort(
+            LockProvider lockProvider,
+            JdbcTemplate jdbcTemplate,
+            @Value("${app.scheduling.mail-sync.lock-at-most-for:30m}")
+                    String lockAtMostForRaw,
+            @Value("${app.scheduling.mail-sync.lock-at-least-for:0s}")
+                    String lockAtLeastForRaw) {
+        Duration lockAtMostFor = parseDurationProperty(
+                lockAtMostForRaw, "30m",
+                "app.scheduling.mail-sync.lock-at-most-for "
+                        + "(APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR)");
+        Duration lockAtLeastFor = parseDurationProperty(
+                lockAtLeastForRaw, "0s",
+                "app.scheduling.mail-sync.lock-at-least-for "
+                        + "(APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR)");
+        return new MailSyncLockAdapter(
+                lockProvider, jdbcTemplate, lockAtMostFor, lockAtLeastFor);
+    }
+
+    private static Duration parseDurationProperty(
+            String rawValue, String defaultValue, String propertyName) {
+        String value = rawValue == null || rawValue.isBlank() ? defaultValue : rawValue.trim();
+        try {
+            Matcher matcher = SHORT_DURATION.matcher(value);
+            if (matcher.matches()) {
+                long amount = Long.parseLong(matcher.group(1));
+                return switch (matcher.group(2)) {
+                    case "ms" -> Duration.ofMillis(amount);
+                    case "s" -> Duration.ofSeconds(amount);
+                    case "m" -> Duration.ofMinutes(amount);
+                    case "h" -> Duration.ofHours(amount);
+                    case "d" -> Duration.ofDays(amount);
+                    default -> throw invalidDuration(propertyName);
+                };
+            }
+            return Duration.parse(value);
+        } catch (RuntimeException ex) {
+            throw invalidDuration(propertyName);
+        }
+    }
+
+    private static IllegalStateException invalidDuration(String propertyName) {
+        return new IllegalStateException(propertyName + " must be a valid duration");
+    }
+
+    @Bean(name = "mailSyncThreadPoolTaskExecutor")
+    public ThreadPoolTaskExecutor mailSyncThreadPoolTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(MAIL_SYNC_CORE_POOL_SIZE);
+        executor.setMaxPoolSize(MAIL_SYNC_MAX_POOL_SIZE);
+        executor.setQueueCapacity(MAIL_SYNC_QUEUE_CAPACITY);
+        executor.setThreadNamePrefix("mail-sync-");
+        return executor;
+    }
+
+    @Bean
+    public MailSyncAsyncExecutor mailSyncAsyncExecutor(
+            @Qualifier("mailSyncThreadPoolTaskExecutor") ThreadPoolTaskExecutor executor) {
+        return new MailSyncAsyncExecutorAdapter(executor);
     }
 
     @Bean
@@ -143,5 +270,45 @@ public class MailboxConfiguration {
                 authorizationUseCase,
                 auditLogRecorder,
                 Clock.systemUTC());
+    }
+
+    @Bean
+    public MailSyncUseCase mailSyncUseCase(
+            MailAccountRepository mailAccountRepository,
+            MailMessageRepository mailMessageRepository,
+            MailSyncStateRepository mailSyncStateRepository,
+            MailSyncLockPort mailSyncLockPort,
+            MailSyncAsyncExecutor mailSyncAsyncExecutor,
+            TokenCipher tokenCipher,
+            GoogleOAuthPort googleOAuthPort,
+            MailboxGateway mailboxGateway,
+            AuthorizationUseCase authorizationUseCase,
+            MailboxSettings settings) {
+        return new MailSyncService(
+                mailAccountRepository,
+                mailMessageRepository,
+                mailSyncStateRepository,
+                mailSyncLockPort,
+                mailSyncAsyncExecutor,
+                tokenCipher,
+                googleOAuthPort,
+                mailboxGateway,
+                authorizationUseCase,
+                Clock.systemUTC(),
+                settings.syncStartDate());
+    }
+
+    @Bean
+    public MailMessageUseCase mailMessageUseCase(
+            MailMessageRepository mailMessageRepository,
+            MailAccountRepository mailAccountRepository,
+            AuthorizationUseCase authorizationUseCase) {
+        return new MailMessageService(
+                mailMessageRepository, mailAccountRepository, authorizationUseCase);
+    }
+
+    @Bean
+    public MailSyncScheduler mailSyncScheduler(MailSyncUseCase mailSyncUseCase) {
+        return new MailSyncScheduler(mailSyncUseCase);
     }
 }

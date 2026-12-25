@@ -1,0 +1,327 @@
+package com.apphouse.mailbox.infrastructure.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.mailbox.domain.model.MailAccount;
+import com.apphouse.mailbox.domain.model.MailAccountStatus;
+import com.apphouse.mailbox.domain.model.MailAttachmentRecord;
+import com.apphouse.mailbox.domain.model.MailAttachmentStatus;
+import com.apphouse.mailbox.domain.model.MailMessageFilter;
+import com.apphouse.mailbox.domain.model.MailMessagePage;
+import com.apphouse.mailbox.domain.model.MailMessageRecord;
+import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.MailAccountUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.support.PostgresTestSupport;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+@SpringBootTest(properties = {
+        "app.initial-admin-email=mail-persist-admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
+class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
+
+    private static final Instant NOW = Instant.parse("2026-12-25T10:00:00Z");
+    private static final Instant D1 = Instant.parse("2026-12-20T10:00:00Z");
+    private static final Instant D2 = Instant.parse("2026-12-21T10:00:00Z");
+    private static final Instant D3 = Instant.parse("2026-12-22T10:00:00Z");
+
+    @Autowired
+    private MailMessageRepository mailMessageRepository;
+
+    @Autowired
+    private MailAccountRepository mailAccountRepository;
+
+    @Autowired
+    private MailAccountUsagePort mailAccountUsagePort;
+
+    @Autowired
+    private GroupRepository groupRepository;
+
+    @Autowired
+    private DataSource dataSource;
+
+    private JdbcTemplate jdbcTemplate;
+    private Group root;
+    private Group team;
+
+    @BeforeEach
+    void setUp() {
+        jdbcTemplate = new JdbcTemplate(dataSource);
+        cleanTestData();
+        root = groupRepository.findRoot().orElseThrow();
+        team = saveGroup("mail-msg-it-team", root.id());
+    }
+
+    @AfterEach
+    void tearDown() {
+        cleanTestData();
+    }
+
+    @Test
+    void persistsMessageAndAttachmentsAtomicallyWithDefaults() {
+        MailAccount account = saveAccount("mail-msg-it-account-1");
+        MailMessageRecord message = new MailMessageRecord(
+                null, account.id(), "g-1", "thread-1", "Sender <sender@example.com>",
+                List.of("to@example.com", "cc@example.com"), "Subject", D1, NOW, true,
+                "snippet");
+        List<MailAttachmentRecord> attachments = List.of(
+                new MailAttachmentRecord(
+                        null, null, "1.2", "att-1", "doc.pdf", "application/pdf", 42L,
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null),
+                new MailAttachmentRecord(
+                        null, null, "1.3", null, null, "text/plain", 0L,
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null));
+
+        MailMessageRecord saved =
+                mailMessageRepository.saveMessageWithAttachments(message, attachments);
+
+        assertThat(saved.id()).isNotNull();
+        assertThat(saved.accountId()).isEqualTo(account.id());
+        assertThat(saved.gmailMessageId()).isEqualTo("g-1");
+        assertThat(saved.threadId()).isEqualTo("thread-1");
+        assertThat(saved.sender()).isEqualTo("Sender <sender@example.com>");
+        assertThat(saved.recipients()).containsExactly("to@example.com", "cc@example.com");
+        assertThat(saved.subject()).isEqualTo("Subject");
+        assertThat(saved.receivedAt()).isEqualTo(D1);
+        assertThat(saved.readAt()).isEqualTo(NOW);
+        assertThat(saved.hasAttachments()).isTrue();
+        assertThat(saved.snippet()).isEqualTo("snippet");
+
+        assertThat(mailMessageRepository.findById(saved.id())).contains(saved);
+        assertThat(mailMessageRepository.findById(Long.MAX_VALUE)).isEmpty();
+        assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(account.id(), "g-1"))
+                .isTrue();
+        assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(account.id(), "other"))
+                .isFalse();
+        assertThat(mailMessageRepository.existsByAccountId(account.id())).isTrue();
+        assertThat(mailMessageRepository.existsByAccountId(Long.MAX_VALUE)).isFalse();
+
+        List<MailAttachmentRecord> loaded =
+                mailMessageRepository.findAttachmentsByMessageId(saved.id());
+        assertThat(loaded).hasSize(2);
+        MailAttachmentRecord first = loaded.get(0);
+        assertThat(first.id()).isNotNull().isGreaterThan(0L);
+        assertThat(first.messageId()).isEqualTo(saved.id());
+        assertThat(first.partId()).isEqualTo("1.2");
+        assertThat(first.gmailAttachmentId()).isEqualTo("att-1");
+        assertThat(first.filename()).isEqualTo("doc.pdf");
+        assertThat(first.mimeType()).isEqualTo("application/pdf");
+        assertThat(first.sizeBytes()).isEqualTo(42L);
+        assertThat(first.sha256()).isNull();
+        assertThat(first.localPath()).isNull();
+        assertThat(first.status()).isEqualTo(MailAttachmentStatus.NOT_DOWNLOADED);
+        assertThat(first.downloadedAt()).isNull();
+        assertThat(loaded.get(1).id()).isGreaterThan(first.id());
+        assertThat(loaded.get(1).partId()).isEqualTo("1.3");
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT recipients, has_attachments FROM mail_message WHERE id = ?", saved.id());
+        assertThat(row.get("recipients")).isEqualTo("to@example.com, cc@example.com");
+        assertThat(row.get("has_attachments")).isEqualTo(true);
+    }
+
+    @Test
+    void rejectsDuplicateGmailMessagePerAccountButAllowsSameIdInOtherAccount() {
+        MailAccount first = saveAccount("mail-msg-it-account-dup-1");
+        MailAccount second = saveAccount("mail-msg-it-account-dup-2");
+        mailMessageRepository.saveMessageWithAttachments(message(first.id(), "same-gmail", D1),
+                List.of());
+
+        assertThatThrownBy(() -> mailMessageRepository.saveMessageWithAttachments(
+                message(first.id(), "same-gmail", D2), List.of()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        MailMessageRecord otherAccount =
+                mailMessageRepository.saveMessageWithAttachments(
+                        message(second.id(), "same-gmail", D2), List.of());
+        assertThat(otherAccount.id()).isNotNull();
+        assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(first.id(), "same-gmail"))
+                .isTrue();
+        assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(second.id(), "same-gmail"))
+                .isTrue();
+    }
+
+    @Test
+    void enforcesConstraintsCascadesAttachmentsAndRestrictsAccountDeletion() {
+        MailAccount account = saveAccount("mail-msg-it-account-constraints");
+        MailMessageRecord saved = mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "constraints-1", D1),
+                List.of(new MailAttachmentRecord(
+                        null, null, "1.2", "att-1", "doc.pdf", "application/pdf", 42L,
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null)));
+
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO mail_attachment (message_id, part_id, size_bytes, status) "
+                        + "VALUES (?, ?, ?, ?)",
+                saved.id(), "x", -1L, "NOT_DOWNLOADED"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO mail_attachment (message_id, part_id, size_bytes, status) "
+                        + "VALUES (?, ?, ?, ?)",
+                saved.id(), "y", 0L, "UNKNOWN"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO mail_message (account_id, gmail_message_id, received_at, read_at) "
+                        + "VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                999999L, "orphan"))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "duplicate-part", D2),
+                List.of(
+                        new MailAttachmentRecord(
+                                null, null, "p1", null, "a.pdf", "application/pdf", 1L,
+                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null),
+                        new MailAttachmentRecord(
+                                null, null, "p1", null, "b.pdf", "application/pdf", 1L,
+                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null))))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(account.id(),
+                "duplicate-part")).isFalse();
+
+        assertThatThrownBy(() -> mailAccountRepository.deleteById(account.id()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(mailAccountRepository.findById(account.id())).isPresent();
+
+        jdbcTemplate.update("DELETE FROM mail_message WHERE id = ?", saved.id());
+        assertThat(mailMessageRepository.findById(saved.id())).isEmpty();
+        assertThat(mailMessageRepository.findAttachmentsByMessageId(saved.id())).isEmpty();
+        mailAccountRepository.deleteById(account.id());
+        assertThat(mailAccountRepository.findById(account.id())).isEmpty();
+    }
+
+    @Test
+    void findPageFiltersWildcardsEscapedAppliesInclusiveDateRangeAndOrderPagination() {
+        MailAccount account = saveAccount("mail-msg-it-account-page");
+        MailAccount other = saveAccount("mail-msg-it-account-page-other");
+        mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "a1", D1, "Alice <alice@example.com>",
+                        "Invoice 100% done"), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "a2", D2, "bob_ops@example.com", "Weekly report"),
+                List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "a3", D3, "Alice <alice@example.com>",
+                        "Invoice 1000 done"), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                message(account.id(), "a4", D3, "bobXops@example.com", "Other"), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                message(other.id(), "b1", D3, "Alice <alice@example.com>",
+                        "Invoice 100% done"), List.of());
+
+        MailMessagePage all = mailMessageRepository.findPage(
+                account.id(), MailMessageFilter.empty(), 0, 20);
+        assertThat(all.totalElements()).isEqualTo(4);
+        assertThat(all.totalPages()).isEqualTo(1);
+        assertThat(all.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a4", "a3", "a2", "a1");
+
+        MailMessagePage firstPage = mailMessageRepository.findPage(
+                account.id(), MailMessageFilter.empty(), 0, 2);
+        assertThat(firstPage.page()).isZero();
+        assertThat(firstPage.size()).isEqualTo(2);
+        assertThat(firstPage.totalElements()).isEqualTo(4);
+        assertThat(firstPage.totalPages()).isEqualTo(2);
+        assertThat(firstPage.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a4", "a3");
+        MailMessagePage secondPage = mailMessageRepository.findPage(
+                account.id(), MailMessageFilter.empty(), 1, 2);
+        assertThat(secondPage.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a2", "a1");
+        MailMessagePage beyond = mailMessageRepository.findPage(
+                account.id(), MailMessageFilter.empty(), 5, 2);
+        assertThat(beyond.content()).isEmpty();
+        assertThat(beyond.totalElements()).isEqualTo(4);
+
+        MailMessagePage alice = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter("ALICE", null, null, null), 0, 20);
+        assertThat(alice.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a3", "a1");
+
+        MailMessagePage literalPercent = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter(null, "100%", null, null), 0, 20);
+        assertThat(literalPercent.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a1");
+
+        MailMessagePage literalUnderscore = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter("bob_", null, null, null), 0, 20);
+        assertThat(literalUnderscore.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a2");
+
+        MailMessagePage literalBackslash = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter("\\", null, null, null), 0, 20);
+        assertThat(literalBackslash.content()).isEmpty();
+
+        MailMessagePage range = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter(null, null, D2, D3), 0, 20);
+        assertThat(range.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a4", "a3", "a2");
+
+        MailMessagePage combined = mailMessageRepository.findPage(
+                account.id(), new MailMessageFilter("alice", "invoice", D2, D3), 0, 20);
+        assertThat(combined.content()).extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("a3");
+        assertThat(combined.totalElements()).isEqualTo(1);
+    }
+
+    @Test
+    void usageAdapterReportsDataOnlyForAccountWithMessages() {
+        MailAccount withMessages = saveAccount("mail-msg-it-account-usage-1");
+        MailAccount empty = saveAccount("mail-msg-it-account-usage-2");
+
+        assertThat(mailAccountUsagePort.hasData(withMessages.id())).isFalse();
+        assertThat(mailAccountUsagePort.hasData(empty.id())).isFalse();
+
+        mailMessageRepository.saveMessageWithAttachments(
+                message(withMessages.id(), "usage-1", D1), List.of());
+
+        assertThat(mailAccountUsagePort.hasData(withMessages.id())).isTrue();
+        assertThat(mailAccountUsagePort.hasData(empty.id())).isFalse();
+    }
+
+    private MailAccount saveAccount(String name) {
+        return mailAccountRepository.save(new MailAccount(
+                null, name, null, team.id(), MailAccountStatus.PENDING_AUTH, null, null, null,
+                null, NOW, 0));
+    }
+
+    private static MailMessageRecord message(Long accountId, String gmailMessageId, Instant date) {
+        return message(accountId, gmailMessageId, date, "sender@example.com", "Subject");
+    }
+
+    private static MailMessageRecord message(
+            Long accountId, String gmailMessageId, Instant date, String sender, String subject) {
+        return new MailMessageRecord(
+                null, accountId, gmailMessageId, "thread-" + gmailMessageId, sender,
+                List.of("to@example.com"), subject, date, NOW, false, "snippet");
+    }
+
+    private Group saveGroup(String name, Long parentId) {
+        return groupRepository.save(new Group(null, name, "desc " + name, parentId, NOW));
+    }
+
+    private void cleanTestData() {
+        jdbcTemplate.update("DELETE FROM mail_message WHERE account_id IN "
+                + "(SELECT id FROM mail_account WHERE name LIKE 'mail-msg-it-%')");
+        jdbcTemplate.update("DELETE FROM mail_account WHERE name LIKE 'mail-msg-it-%'");
+        int deleted;
+        do {
+            deleted = jdbcTemplate.update("DELETE FROM app_group WHERE name LIKE 'mail-msg-it-%' "
+                    + "AND NOT EXISTS (SELECT 1 FROM app_group child "
+                    + "WHERE child.parent_id = app_group.id)");
+        } while (deleted > 0);
+    }
+}

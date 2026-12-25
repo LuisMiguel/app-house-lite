@@ -135,11 +135,15 @@ class MailAccountPersistenceAdapterTest {
     }
 
     @Test
-    void usageAdapterReportsNoDataUntilLaterHistories() {
-        MailAccountUsageAdapter usage = new MailAccountUsageAdapter();
+    void usageAdapterReportsExistingMessages() {
+        com.apphouse.mailbox.domain.port.out.MailMessageRepository mailMessageRepository =
+                mock(com.apphouse.mailbox.domain.port.out.MailMessageRepository.class);
+        given(mailMessageRepository.existsByAccountId(1L)).willReturn(true);
+        given(mailMessageRepository.existsByAccountId(2L)).willReturn(false);
+        MailAccountUsageAdapter usage = new MailAccountUsageAdapter(mailMessageRepository);
 
-        assertThat(usage.hasData(1L)).isFalse();
-        assertThat(usage.hasData(null)).isFalse();
+        assertThat(usage.hasData(1L)).isTrue();
+        assertThat(usage.hasData(2L)).isFalse();
     }
 
     @Test

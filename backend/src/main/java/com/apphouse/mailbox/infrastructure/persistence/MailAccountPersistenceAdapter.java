@@ -4,6 +4,7 @@ import com.apphouse.authorization.infrastructure.persistence.GroupScopeSpecifica
 import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountEmailDuplicatedException;
 import com.apphouse.mailbox.domain.model.MailAccountPage;
+import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +53,13 @@ public class MailAccountPersistenceAdapter implements MailAccountRepository {
     @Override
     public Optional<MailAccount> findByEmailIgnoreCase(String email) {
         return repository.findByEmailIgnoreCase(email).map(mapper::toDomain);
+    }
+
+    @Override
+    public List<MailAccount> findByStatus(MailAccountStatus status) {
+        return repository.findByStatusOrderByIdAsc(status).stream()
+                .map(mapper::toDomain)
+                .toList();
     }
 
     @Override

@@ -3,7 +3,7 @@ package com.apphouse.mailbox.infrastructure.google;
 import com.apphouse.mailbox.domain.model.GoogleAuthRejectedException;
 import com.apphouse.mailbox.domain.model.MailAttachment;
 import com.apphouse.mailbox.domain.model.MailMessage;
-import com.apphouse.mailbox.domain.model.MailMessagePage;
+import com.apphouse.mailbox.domain.model.MailboxMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessagePart;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
 import com.apphouse.mailbox.domain.model.MailMessageSummary;
@@ -40,7 +40,7 @@ public class GmailMailboxGateway implements MailboxGateway {
     }
 
     @Override
-    public MailMessagePage listMessages(String accessToken, MailMessageQuery query) {
+    public MailboxMessagePage listMessages(String accessToken, MailMessageQuery query) {
         if (query == null) {
             throw new IllegalArgumentException("Mail message query is required");
         }
@@ -67,7 +67,7 @@ public class GmailMailboxGateway implements MailboxGateway {
                 messages.add(toSummary(metadata, ref));
             }
         }
-        return new MailMessagePage(messages, blankToNull(response.nextPageToken()));
+        return new MailboxMessagePage(messages, blankToNull(response.nextPageToken()));
     }
 
     @Override

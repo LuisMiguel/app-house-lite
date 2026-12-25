@@ -2,6 +2,8 @@ package com.apphouse.mailbox.domain.port.out;
 
 import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountPage;
+import com.apphouse.mailbox.domain.model.MailAccountStatus;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -15,6 +17,8 @@ public interface MailAccountRepository {
     Optional<MailAccount> findById(Long id);
 
     Optional<MailAccount> findByEmailIgnoreCase(String email);
+
+    List<MailAccount> findByStatus(MailAccountStatus status);
 
     MailAccountPage findVisiblePage(Set<Long> visibleGroupIds, int page, int size);
 

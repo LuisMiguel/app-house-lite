@@ -78,6 +78,9 @@ app:
     token-encryption-key: ${APP_MAILBOX_TOKEN_ENCRYPTION_KEY:}
     oauth:
       state-ttl: ${APP_MAILBOX_OAUTH_STATE_TTL:10m}
+    sync:
+      cron: "${APP_MAILBOX_SYNC_CRON:0 0 4 * * *}"
+      start-date: ${APP_MAILBOX_SYNC_START_DATE:}
   logs:
     retention-months: ${APP_LOGS_RETENTION_MONTHS:12}
     retention-cron: "${APP_LOGS_RETENTION_CRON:0 0 3 * * *}"
@@ -85,3 +88,6 @@ app:
     log-retention:
       lock-at-most-for: ${APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR:10m}
       lock-at-least-for: ${APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR:1m}
+    mail-sync:
+      lock-at-most-for: ${APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR:30m}
+      lock-at-least-for: ${APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR:0s}

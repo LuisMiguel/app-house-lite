@@ -276,6 +276,10 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_LOGS_RETENTION_CRON` → `app.logs.retention-cron` | `0 0 3 * * *` | cron de Spring de la purga programada (diaria a las 03:00 UTC por defecto) |
 | `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR` → `app.scheduling.log-retention.lock-at-most-for` | `10m` | duración máxima del bloqueo ShedLock de la retención; opcional, debe superar la duración esperada de la tarea |
 | `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR` → `app.scheduling.log-retention.lock-at-least-for` | `1m` | duración mínima del bloqueo ShedLock de la retención; opcional, evita disparos repetidos entre instancias |
+| `APP_MAILBOX_SYNC_CRON` → `app.mailbox.sync.cron` | `0 0 4 * * *` | cron de Spring (UTC) de la sincronización programada de correos; opcional |
+| `APP_MAILBOX_SYNC_START_DATE` → `app.mailbox.sync.start-date` | vacío | fecha de inicio de la primera carga de cada cuenta; vacío = sin límite; admite `yyyy-MM-dd` (inicio del día UTC) o instante ISO-8601; si es inválida el arranque falla sin mostrar el valor |
+| `APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR` → `app.scheduling.mail-sync.lock-at-most-for` | `30m` | duración máxima del bloqueo ShedLock por cuenta (`mail-sync-<accountId>`) durante la sincronización; opcional; debe ser positiva |
+| `APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR` → `app.scheduling.mail-sync.lock-at-least-for` | `0s` | duración mínima del bloqueo por cuenta; opcional; no negativa |
 
 Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
 administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
@@ -307,6 +311,12 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V8__create_mail_account.sql`: crea `mail_account` con FK `group_id` a `app_group`
   (`ON DELETE RESTRICT`), check de `status` (`PENDING_AUTH`, `CONNECTED`, `ERROR`, `DISABLED`),
   índice por `group_id` e índice único parcial `lower(email)` para emails no nulos.
+- `V9__create_mail_sync_tables.sql`: crea `mail_message`, `mail_attachment` y `mail_sync_state`
+  con sus FK (`mail_message.account_id` → `mail_account.id` `ON DELETE RESTRICT`;
+  `mail_attachment.message_id` → `mail_message.id` `ON DELETE CASCADE`;
+  `mail_sync_state.account_id` → `mail_account.id` `ON DELETE CASCADE`), checks de estado, tamaño
+  y contador de nuevos, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e
+  índices de listado (`account_id, received_at DESC, id DESC`) y de adjuntos (`message_id`).
 
 Tablas:
 
@@ -320,6 +330,9 @@ Tablas:
 | `audit_log` | `id` identity PK; `actor_id`, `action`, `entity_type`, `entity_id`, `group_id`, `previous_value` y `new_value` `JSONB`, `occurred_at` `TIMESTAMPTZ`; índices `(occurred_at DESC, id DESC)`, `actor_id`, `action`, `group_id` y `(entity_type, entity_id)`. Append-only y sin FK. |
 | `shedlock` | `name` `VARCHAR(64)` PK; `lock_until`, `locked_at` `TIMESTAMP` y `locked_by` `VARCHAR(255)`, todos obligatorios. Almacena los bloqueos distribuidos de las tareas programadas. |
 | `mail_account` | `id` identity PK; `name` (`VARCHAR(120)`); `email` (`VARCHAR(320)`, nulo hasta conectar) con índice único parcial sobre `lower(email)` para emails no nulos; `group_id` FK a `app_group` (`ON DELETE RESTRICT`); `status` con CHECK `PENDING_AUTH | CONNECTED | ERROR | DISABLED`; `refresh_token_encrypted` `TEXT` (AES-256-GCM, nunca texto plano); `connected_at`, `last_error_at` `TIMESTAMPTZ`; `last_error_message` `VARCHAR(500)` con un código estable de motivo; `created_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
+| `mail_message` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `gmail_message_id` `VARCHAR(255)`; `thread_id`; `sender` (`VARCHAR(1000)`); `recipients` `TEXT` con la lista unida por `, `; `subject` (`VARCHAR(1000)`); `received_at` y `read_at` `TIMESTAMPTZ` obligatorios; `has_attachments` booleano (falso por defecto); `snippet` (`VARCHAR(1000)`); nunca guarda el cuerpo; único `(account_id, gmail_message_id)` e índice `(account_id, received_at DESC, id DESC)`. |
+| `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` y `downloaded_at` nulos hasta descargar; `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)` e índice en `message_id`. |
+| `mail_sync_state` | `account_id` PK y FK a `mail_account` (`ON DELETE CASCADE`); `watermark` `TIMESTAMPTZ` opcional; `last_sync_at` `TIMESTAMPTZ` obligatorio; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; `new_messages_count` entero con CHECK `>= 0`. Una fila por cuenta, creada/actualizada al sincronizar. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
@@ -577,9 +590,9 @@ Puertos y adaptadores:
 - `MailAccountRepository` → `MailAccountPersistenceAdapter` (JPA, `saveAndFlush`, bloqueo
   optimista con `@Version` y traducción del índice único de email a
   `MailAccountEmailDuplicatedException`).
-- `MailAccountUsagePort` → `MailAccountUsageAdapter`, que devuelve `false` hasta que existan
-  `mail_message`/`mail_filter` (HIST-020/021 implementarán la comprobación real; RSK-131). Las
-  pruebas inyectan un doble con `true`/`false`.
+- `MailAccountUsagePort` → `MailAccountUsageAdapter`, que comprueba `mail_message`
+  (`existsByAccountId`) desde HIST-020: devuelve `true` si la cuenta tiene correos sincronizados
+  y `false` si no; los filtros (`mail_filter`) se incorporarán en HIST-021 (RSK-131).
 - `TokenCipher` → `AesGcmTokenCipher`: AES-256-GCM con IV aleatorio de 12 bytes por cifrado y tag
   de 128 bits, almacenado como `Base64(iv || ciphertext+tag)`. La clave se lee solo de
   `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`; si falta o no es Base64 de 32 bytes el arranque falla sin
@@ -664,10 +677,11 @@ producción»** (con verificación de Google si se distribuye a usuarios externo
 modo **«Testing»**, Google caduca los refresh tokens a los 7 días y la cuenta pasa a `ERROR` con
 `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` hasta reconectar (RSK-132).
 
-Eliminación de cuentas: `DELETE` comprueba `MailAccountUsagePort.hasData`; si devuelve `true`
-responde `409 MAIL_ACCOUNT_HAS_DATA` sin tocar cuenta ni token. Si está vacía y tiene token,
-descifra el refresh token y llama a `revokeToken` en modo best-effort (cualquier fallo se registra
-en log sin token y no impide borrar); después borra y audita `MAIL_ACCOUNT_DELETED`.
+Eliminación de cuentas: `DELETE` comprueba `MailAccountUsagePort.hasData` (correos sincronizados
+en `mail_message` desde HIST-020); si devuelve `true` responde `409 MAIL_ACCOUNT_HAS_DATA` sin
+tocar cuenta ni token. Si está vacía y tiene token, descifra el refresh token y llama a
+`revokeToken` en modo best-effort (cualquier fallo se registra en log sin token y no impide
+borrar); después borra y audita `MAIL_ACCOUNT_DELETED`.
 
 Auditoría (`docs/api/audit-actions.md`): entidad `MAIL_ACCOUNT` con acciones
 `MAIL_ACCOUNT_CREATED` (`{name, groupId, status}`), `MAIL_ACCOUNT_UPDATED` (`{name, status}`),
@@ -678,7 +692,74 @@ cuenta. Nunca incluyen email, token ni contenido; un fallo de auditoría no revi
 
 La API OpenAPI (`/v3/api-docs`, perfil `local`) incluye los endpoints y DTOs de `mailbox` con el
 esquema `sessionCookie`, la cabecera CSRF en operaciones mutantes y `ErrorResponse`; los errores
-nuevos son `409 MAIL_ACCOUNT_HAS_DATA` y `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`.
+nuevos son `409 MAIL_ACCOUNT_HAS_DATA` y `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` (y
+`409 SYNC_IN_PROGRESS` en HIST-020).
+
+### Sincronización diaria y manual de correo (HIST-020)
+
+Sincroniza **metadatos y lista de adjuntos** (nunca cuerpos ni binarios) de las cuentas Gmail
+`CONNECTED` hacia las tablas `mail_message`, `mail_attachment` y `mail_sync_state` (`V9`). La
+aplicación solo hace lecturas en Gmail (`GET`): no elimina, mueve, etiqueta ni marca como leído
+ningún correo. Dominio y aplicación siguen siendo Java puro; la infraestructura aporta JPA,
+ShedLock y el ejecutor acotado.
+
+- **Programación**: `MailSyncScheduler` ejecuta `syncConnectedAccounts()` con
+  `@Scheduled(cron = "${app.mailbox.sync.cron:0 0 4 * * *}", zone = "UTC")`; el cron se
+  configura con `APP_MAILBOX_SYNC_CRON` (por defecto diaria a las 04:00 UTC). Itera solo cuentas
+  `CONNECTED` (`PENDING_AUTH`, `ERROR` y `DISABLED` se omiten) y aísla los fallos por cuenta: se
+  registran en log y las demás siguen. Un fallo del método programado también se registra sin
+  propagarse.
+- **Bloqueo por cuenta**: `MailSyncLockAdapter` usa `LockProvider` (ShedLock JDBC con
+  `usingDbTime()`) y un nombre `mail-sync-<accountId>` (≤64 caracteres). `tryLock` adquiere de
+  forma inmediata y no bloqueante; `isLocked` consulta `shedlock` con
+  `lock_until > CURRENT_TIMESTAMP`. Duraciones configurables
+  `app.scheduling.mail-sync.lock-at-most-for` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR`, `30m`)
+  y `app.scheduling.mail-sync.lock-at-least-for` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR`,
+  `0s`). El bloqueo se libera siempre en `finally`; `close()` es idempotente.
+- **Sincronización manual**: `POST /api/v1/mailbox/accounts/{id}/sync` (rol `ADMIN`, sesión y
+  CSRF) comprueba `authorizeModule` (401/404) → cuenta existente (404) → alcance (404) → rol de
+  escritura (403) → estado `CONNECTED` (si no, `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`) →
+  bloqueo (si ocupado, `409 SYNC_IN_PROGRESS`). Adquiere el bloqueo en la petición, encola la
+  tarea en el `ThreadPoolTaskExecutor` acotado (`mail-sync-`, 2 hilos, cola 50) y responde `202`
+  sin esperar el resultado; la tarea libera el bloqueo en `finally` y `getSyncState`/log exponen
+  el resultado. Si el despacho falla, libera el bloqueo y propaga el error.
+- **Algoritmo y marca de agua**: si existe marca de agua previa consulta a Gmail con
+  `after:<epochSeconds de la marca>`, de forma incremental; en la primera carga usa
+  `APP_MAILBOX_SYNC_START_DATE` (`yyyy-MM-dd` = inicio del día UTC o instante ISO-8601; vacío =
+  sin límite) si está definida. Pagina con `maxResults=500` hasta token nulo/vacío o repetido.
+  Filtra localmente (`receivedAt > marca` en incremental; `receivedAt >= fecha de inicio` en la
+  primera carga) y ordena por `receivedAt` ascendente y `gmailMessageId` como desempate. Por
+  cada correo comprueba `existsByAccountIdAndGmailMessageId` (idempotente: no duplica ni vuelve
+  a guardar) y guarda mensaje y adjuntos de forma atómica. Extrae como adjunto toda parte del
+  árbol con nombre o `attachmentId` y `partId` obligatorio (si falta `partId` se omite con
+  aviso); todos nacen `NOT_DOWNLOADED`, con `sha256`, `localPath` y `downloadedAt` nulos.
+- **Fallos parciales y estado**: un fallo al guardar un correo se registra con `accountId`,
+  `gmailMessageId` y clase de excepción (nunca asunto, remitente, snippet ni adjunto) y no
+  detiene los demás; el resultado queda `PARTIAL`. La marca de agua solo avanza, en orden y sin
+  huecos, hasta el último correo guardado con éxito antes del primer fallo de la ejecución; los
+  posteriores se guardan pero no avanzan la marca (se deduplicarán en la siguiente). Fallo de
+  token ausente/descifrado, `refreshAccessToken` o listado deja `result=FAILED` sin cambiar la
+  cuenta; `GoogleAuthRejectedException` (`invalid_grant`/401/403) al refrescar o listar pasa la
+  cuenta a `ERROR` con `last_error_message=MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` y estado `FAILED`.
+  Sin fallos el resultado es `SUCCESS`. `GET .../sync-state` devuelve la última marca de agua,
+  fecha, resultado y correos nuevos, o campos nulos y `newMessagesCount=0` si nunca se sincronizó,
+  con `inProgress` derivado del bloqueo; el bloqueo puede permanecer activo hasta expirar tras un
+  cierre brusco (RSK-140).
+- **Consultas**: `GET /api/v1/mailbox/accounts/{id}/messages` (rol `READER`/`ADMIN`, alcance de
+  la cuenta) aplica filtros `sender`/`subject` (contienen, sin distinguir mayúsculas, con
+  `%`, `_` y `\\` escapados), `from`/`to` ISO-8601 inclusivos sobre `received_at` y paginación
+  `page` (`>= 0`, defecto `0`), `size` (`1..100`, defecto `20`), orden `received_at DESC, id DESC`.
+  `GET /api/v1/mailbox/messages/{id}` devuelve el correo y sus adjuntos (`partId`, `filename`,
+  `mimeType`, `sizeBytes`, `sha256`, `status`, `downloadedAt`) si la cuenta propietaria está en
+  alcance; si no existe o está fuera de alcance, `404 RESOURCE_NOT_FOUND`. Las respuestas nunca
+  exponen `gmailMessageId`, `gmailAttachmentId` ni `localPath`. `from > to` responde
+  `400 VALIDATION_ERROR`.
+- **Seguridad y logs**: los logs de sincronización no incluyen cuerpos, asuntos, remitentes,
+  destinatarios, snippets ni contenido de adjuntos; solo `accountId`, `gmailMessageId`, contadores,
+  resultados y clase de excepción. La sincronización no genera acciones de auditoría nuevas.
+- **Errores**: `409 SYNC_IN_PROGRESS` (ya hay una sincronización en curso),
+  `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` (cuenta no `CONNECTED`) y `404 RESOURCE_NOT_FOUND`;
+  catálogo en `docs/api/error-codes.md`.
 
 ## Errores, códigos estables y bloqueo optimista
 
@@ -713,7 +794,8 @@ en ese documento.
 | Reducción del propio rol en el módulo `users` | `409` | `SELF_ROLE_REDUCTION_FORBIDDEN` |
 | Operación que dejaría `users` sin administradores aprobados | `409` | `LAST_ADMIN_PROTECTED` |
 | Eliminar una cuenta de correo con datos sincronizados o filtros | `409` | `MAIL_ACCOUNT_HAS_DATA` |
-| Transición de estado de cuenta de correo no permitida (manual o autorizar `DISABLED`) | `409` | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
+| Transición de estado de cuenta de correo no permitida (manual, autorizar `DISABLED` o sincronizar una cuenta no `CONNECTED`) | `409` | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
+| Ya hay una sincronización de correo en curso para la cuenta | `409` | `SYNC_IN_PROGRESS` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -800,6 +882,8 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `AesGcmTokenCipherTest`, `HttpSessionOAuthStateStoreTest`, `MailboxFrontendRedirectsTest`, `MailboxSettingsTest`, `MailboxStartupFailureTest`, `MailboxConfigurationTest` | Unitarias de infraestructura: cifrado AES-GCM (IV aleatorio, manipulación, clave inválida, sin token en errores), `state` en sesión (un solo uso, otra sesión, caducidad, poda), redirección fija, validación de configuración y arranque fallido |
 | `GoogleOAuthClientTest`, `GmailMailboxGatewayTest` | Adaptadores REST con `MockRestServiceServer`: autorización/token/perfil/revocación, listado y paginación, metadatos, partes, mensaje, adjunto Base64 URL-safe, errores y solo `GET` |
 | `MailAccountPersistenceAdapterTest`, `MailAccountPersistenceIntegrationTest`, `MailboxApiIntegrationTest` | Adaptador JPA, persistencia PostgreSQL (tabla V8, FK, email único case-insensitive, emails nulos múltiples, versión optimista, alcance y paginación) e integración MockMvc del flujo completo crear → authorize → callback → `CONNECTED`, denegación, `state` inválido, duplicado, mismatch, revocación, roles/alcance, CSRF, borrado con/sin datos, OpenAPI y ausencia del token en respuestas/auditoría |
+| `MailSyncDomainModelTest`, `MailMessageServiceTest`, `MailSyncServiceTest`, `MailSyncSchedulerTest`, `MailSyncLockAdapterIntegrationTest` | Dominio de mensajes/adjuntos/sincronización; caso de uso de consultas (filtros, paginación, alcance, detalle, 404); sincronización (primera carga con/sin fecha de inicio, incremental por marca de agua, idempotencia, paginación, fallos parciales, marca de agua sin huecos, descifrado/listado fallidos, `invalid_grant` → cuenta `ERROR`, bloqueo, sincronización manual y `getSyncState`, logs redactados); scheduler (cron configurable y tolerancia a fallos); bloqueo ShedLock por cuenta (exclusión mutua, `isLocked`, liberación idempotente, expiración, validaciones) |
+| `MailMessagePersistenceIntegrationTest`, `MailSyncStatePersistenceIntegrationTest`, `MailSyncApiIntegrationTest` | Persistencia PostgreSQL (`V9`, `ddl-auto=validate`, únicos, checks, FK/cascada/restricción, filtros con comodines escapados, rango inclusivo, orden y paginación, adjuntos por `partId`, `MailAccountUsageAdapter` real, estados de sincronización); integración MockMvc de `POST sync` (202/409/403/401/404/CSRF), `GET sync-state`, `GET messages` con filtros y paginación, `GET messages/{id}` con adjuntos y estados, cuenta `ERROR` por `invalid_grant`, OpenAPI y catálogo de errores, con Gmail simulado y ejecutor síncrono de pruebas |
 | `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api`, `users.api` y `mailbox`) |
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
@@ -923,6 +1007,15 @@ Las pruebas **no contactan con Google**: simulan el proveedor con dobles de `Goo
 clave de cifrado de `src/test/resources/application.properties` son ficticias). La suite de
 integración usa el daemon `dind` de Testcontainers.
 
+HIST-020 añade pruebas de dominio, `MailMessageService`, `MailSyncService`, `MailSyncScheduler`,
+persistencia PostgreSQL (`mail_message`, `mail_attachment`, `mail_sync_state`, `V9`,
+`ddl-auto=validate`, filtros escapados, orden/paginación, cascadas y checks, `MailAccountUsageAdapter`
+real), bloqueo ShedLock por cuenta (`MailSyncLockAdapterIntegrationTest`) e integración MockMvc de
+sincronización manual, estado, listado, detalle, cuenta `ERROR` por `invalid_grant` y OpenAPI. Las
+pruebas no contactan con Google ni con Gmail: usan dobles de `GoogleOAuthPort` y `MailboxGateway`
+y un ejecutor síncrono de pruebas (`MailSyncAsyncExecutor`); la suite usa PostgreSQL efímero en
+`dind`.
+
 HIST-018 añade pruebas de dominio y arranque para `mailbox`/`mail-filters` (`DeclaredModuleTest`,
 `ModuleCatalogVerifierTest`, `ModuleCatalogStartupFailureTest`), `FlywayMigrationsIntegrationTest`
 (V5-V7 sobre esquemas dedicados con Flyway programático), `InitialAdminIntegrationTest` y
@@ -978,6 +1071,10 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `PUT /api/v1/mailbox/accounts/{id}` | `200` con la cuenta y nueva `version`; cuerpo `{name, status?, version}`; aplica las transiciones de estado de la tabla de `mailbox`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `DELETE /api/v1/mailbox/accounts/{id}` | `204` sin cuerpo; si la cuenta tiene datos devuelve `409 MAIL_ACCOUNT_HAS_DATA`; si está vacía revoca el token en Google best-effort y borra; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
 | `POST /api/v1/mailbox/accounts/{id}/authorize` | `200` con `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` (scope único `gmail.readonly`, `access_type=offline`, `prompt=consent`, `state` en sesión); cuenta `DISABLED` → `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `POST /api/v1/mailbox/accounts/{id}/sync` | `202` sin cuerpo; encola sincronización asíncrona de metadatos y adjuntos de una cuenta `CONNECTED`; si ya hay una en curso `409 SYNC_IN_PROGRESS`, si la cuenta no está `CONNECTED` `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `GET /api/v1/mailbox/accounts/{id}/sync-state` | `200` con `MailSyncStateResponse` (`accountId`, `watermark`, `lastSyncAt`, `result`, `newMessagesCount`, `inProgress`); campos nulos y `newMessagesCount=0` si nunca se sincronizó; requiere rol `READER`/`ADMIN` y alcance; `401`/`404` |
+| `GET /api/v1/mailbox/accounts/{id}/messages` | `200` con `MailMessagePageResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenado por `receivedAt DESC, id DESC`; filtros opcionales `sender`, `subject`, `from`, `to` y paginación `page`/`size`; requiere rol `READER`/`ADMIN` y alcance; `400`/`401`/`404` |
+| `GET /api/v1/mailbox/messages/{id}` | `200` con `MailMessageDetailResponse` y sus adjuntos (`partId`, `filename`, `mimeType`, `sizeBytes`, `sha256`, `status`, `downloadedAt`); sin `gmailMessageId`, `gmailAttachmentId` ni `localPath`; `404` si no existe o la cuenta propietaria está fuera de alcance; requiere rol `READER`/`ADMIN`; `401`/`404` |
 | `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
@@ -1014,6 +1111,14 @@ HIST-019 añade las operaciones de `/api/v1/mailbox/accounts` (`POST`, `GET`, `G
 (no en el callback `GET`) y los esquemas `MailAccountResponse`, `MailAccountPageResponse`,
 `CreateMailAccountRequest`, `UpdateMailAccountRequest` y `AuthorizationUrlResponse`; el callback
 documenta la respuesta `302` al frontend.
+HIST-020 añade al contrato `POST /api/v1/mailbox/accounts/{id}/sync`,
+`GET /api/v1/mailbox/accounts/{id}/sync-state`,
+`GET /api/v1/mailbox/accounts/{id}/messages` y `GET /api/v1/mailbox/messages/{id}` con
+`sessionCookie`, respuestas `ErrorResponse` (400/401/403/404/409 según la operación) y los
+esquemas `MailSyncStateResponse`, `MailMessagePageResponse`, `MailMessageResponse`,
+`MailMessageDetailResponse` y `MailMessageAttachmentResponse`, sin `gmailMessageId`,
+`gmailAttachmentId` ni `localPath`; la operación de sincronización manual es mutante (`POST`) y
+lleva la cabecera CSRF.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1081,6 +1186,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-020): sincronización diaria y manual de metadatos y lista de adjuntos de cuentas Gmail `CONNECTED`; migración `V9__create_mail_sync_tables.sql` (`mail_message`, `mail_attachment`, `mail_sync_state` con FK `RESTRICT`/`CASCADE`, checks, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e índices); dominio/puertos/servicios `MailSyncService` (marca de agua incremental con `after:<epoch>`, fecha de inicio configurable `APP_MAILBOX_SYNC_START_DATE`, paginación 500, idempotencia por id de Gmail, adjuntos `NOT_DOWNLOADED` con `partId`, fallos parciales `PARTIAL`, marca de agua sin huecos, `FAILED` y paso a `ERROR` con `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` por `invalid_grant`) y `MailMessageService` (listado filtrado `sender`/`subject` con comodines escapados, rango `from`/`to` inclusivo, orden y paginación, detalle con adjuntos y alcance); `MailSyncLockAdapter` ShedLock por cuenta `mail-sync-<accountId>` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR`/`AT_LEAST_FOR`), `MailSyncScheduler` con cron configurable `APP_MAILBOX_SYNC_CRON`, ejecutor acotado `mail-sync-`; API REST `POST .../sync` (202/409 `SYNC_IN_PROGRESS`/409 no `CONNECTED`), `GET .../sync-state`, `GET .../messages`, `GET .../messages/{id}` sin `gmailMessageId`/`gmailAttachmentId`/`localPath`; `MailAccountUsageAdapter` real sobre `mail_message`; `ErrorCode.SYNC_IN_PROGRESS`, `docs/api/error-codes.md`, `.env.example`, `docker-compose.yml` y README; pruebas unitarias, persistencia PostgreSQL (`V9`, `ddl-auto=validate`), bloqueo, scheduler, API/OpenAPI sin contacto con Google y cobertura JaCoCo |
 | 2026-12-25 | Development Backend (HIST-019): módulo `mailbox` (dominio/aplicación Java puro, persistencia JPA, API REST y adaptadores REST con `RestClient`); migración `V8__create_mail_account.sql` (`mail_account` con FK a `app_group`, check de estado, índice de grupo e índice único parcial `lower(email)`); CRUD y estados con autorización HIST-015, bloqueo optimista y auditoría (`MAIL_ACCOUNT_*`, entidad `MAIL_ACCOUNT`); flujo OAuth2 propio con Google (`gmail.readonly`, `access_type=offline`, `prompt=consent`), `state` de un solo uso en sesión (`HttpSessionOAuthStateStore`, TTL configurable, máximo 5 entradas), cifrado AES-256-GCM del refresh token (`AesGcmTokenCipher`, clave por entorno), `GoogleOAuthClient`, `GmailMailboxGateway` (solo lecturas), `MailboxFrontendRedirects` y callback público `/api/v1/mailbox/oauth/callback`; `MailAccountUsagePort` devuelve `false` hasta HIST-020/021; códigos `MAIL_ACCOUNT_HAS_DATA` y `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` y códigos de motivo de último error; OpenAPI, `docs/api/error-codes.md`, `docs/api/audit-actions.md`, `.env.example`, `docker-compose.yml` y README actualizados; pruebas unitarias, de adaptadores (`MockRestServiceServer`), de dominio, configuración/arranque, persistencia PostgreSQL e integración MockMvc sin contacto con Google; ArchUnit ampliado |
 | 2026-12-25 | Development Backend (HIST-018): migraciones Flyway `V5__add_mailbox_and_mail_filters_modules.sql` (alta idempotente de los módulos de negocio `mailbox` y `mail-filters`, activos), `V6__grant_admin_roles_for_new_modules.sql` (`ADMIN` en ambos módulos para usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles) y `V7__create_shedlock_table.sql` (tabla `shedlock`); `DeclaredModule` ampliado con `MAILBOX` y `MAIL_FILTERS` no sistema; ShedLock 7.12.0 (`shedlock-spring`, `shedlock-provider-jdbc-template`), `shared.scheduling.SchedulingConfiguration` (`@EnableScheduling`, `@EnableSchedulerLock` y `LockProvider` JDBC con `usingDbTime()`), retirada de `@EnableScheduling` de `AuditConfiguration` y `@SchedulerLock` en `LogRetentionScheduler` con duraciones por tarea (`app.scheduling.log-retention.lock-at-most-for`/`lock-at-least-for`, variables opcionales); pruebas unitarias, integración PostgreSQL (migraciones, visibilidad, administrador inicial, exclusión mutua y override) y ArchUnit; `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-017): redirecciones fijas del login con Google al frontend (`APP_FRONTEND_URL` → `app.auth.frontend-url`, obligatoria fuera de `local` y `http://localhost:4200` por defecto en `local`, validada como URL http/https absoluta sin credenciales/query/fragmento; `FrontendRedirects` con códigos `PENDING`/`REJECTED`/`DISABLED`/`DOMAIN_NOT_ALLOWED`/`EMAIL_NOT_VERIFIED`/`ERROR` e ignorando parámetros de la petición); `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` redirigen `302`, limpian contexto/sesión y caducan `JSESSIONID`; cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` configurable (`APP_SESSION_COOKIE_SECURE`, `true` por defecto salvo `local`) y plazo `APP_SESSION_TIMEOUT` (`30m`); CSRF por cookie `XSRF-TOKEN` legible y cabecera `X-XSRF-TOKEN` plana solo en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` (`GET` exenta) con `ErrorCode.CSRF_TOKEN_INVALID` y handler en `GlobalExceptionHandler`; sin CORS (mismo origen); nombres vacíos admitidos en el par completo de `User`, administrador inicial con nombres vacíos y `withNamesIfMissing` aplicado en el primer login `APPROVED` desde Google; OpenAPI con cabecera CSRF en operaciones mutantes, cookie de sesión, redirecciones del callback y sin 401/403 en el callback; pruebas unitarias, MockMvc/integración, arranque y cobertura; `docs/api/error-codes.md` y README actualizados |

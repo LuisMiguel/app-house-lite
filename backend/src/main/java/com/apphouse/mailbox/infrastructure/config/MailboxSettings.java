@@ -3,6 +3,10 @@ package com.apphouse.mailbox.infrastructure.config;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -17,7 +21,8 @@ public record MailboxSettings(
         String clientSecret,
         String redirectUri,
         byte[] tokenEncryptionKey,
-        Duration oauthStateTtl) {
+        Duration oauthStateTtl,
+        Instant syncStartDate) {
 
     private static final Pattern SHORT_DURATION =
             Pattern.compile("^(\\d+)(ms|s|m|h|d)$");
@@ -43,6 +48,30 @@ public record MailboxSettings(
         tokenEncryptionKey = tokenEncryptionKey.clone();
     }
 
+    public MailboxSettings(
+            String clientId,
+            String clientSecret,
+            String redirectUri,
+            byte[] tokenEncryptionKey,
+            Duration oauthStateTtl) {
+        this(clientId, clientSecret, redirectUri, tokenEncryptionKey, oauthStateTtl, null);
+    }
+
+    /**
+     * Construye y valida los ajustes a partir de los valores en bruto de la configuración, sin
+     * fecha de inicio de primera carga.
+     */
+    public static MailboxSettings from(
+            String rawClientId,
+            String rawClientSecret,
+            String rawRedirectUri,
+            String rawTokenEncryptionKeyBase64,
+            String rawOAuthStateTtl) {
+        return from(
+                rawClientId, rawClientSecret, rawRedirectUri, rawTokenEncryptionKeyBase64,
+                rawOAuthStateTtl, null);
+    }
+
     /**
      * Construye y valida los ajustes a partir de los valores en bruto de la configuración.
      */
@@ -51,13 +80,15 @@ public record MailboxSettings(
             String rawClientSecret,
             String rawRedirectUri,
             String rawTokenEncryptionKeyBase64,
-            String rawOAuthStateTtl) {
+            String rawOAuthStateTtl,
+            String rawSyncStartDate) {
         return new MailboxSettings(
                 rawClientId == null ? null : rawClientId.trim(),
                 rawClientSecret == null ? null : rawClientSecret.trim(),
                 rawRedirectUri,
                 decodeEncryptionKey(rawTokenEncryptionKeyBase64),
-                parseDuration(rawOAuthStateTtl));
+                parseDuration(rawOAuthStateTtl),
+                parseSyncStartDate(rawSyncStartDate));
     }
 
     @Override
@@ -68,7 +99,8 @@ public record MailboxSettings(
     @Override
     public String toString() {
         return "MailboxSettings[clientId=***, clientSecret=***, redirectUri=" + redirectUri
-                + ", tokenEncryptionKey=***, oauthStateTtl=" + oauthStateTtl + "]";
+                + ", tokenEncryptionKey=***, oauthStateTtl=" + oauthStateTtl
+                + ", syncStartDate=" + syncStartDate + "]";
     }
 
     private static byte[] decodeEncryptionKey(String rawKey) {
@@ -131,6 +163,25 @@ public record MailboxSettings(
         return new IllegalStateException(
                 "app.mailbox.oauth.state-ttl (APP_MAILBOX_OAUTH_STATE_TTL) "
                         + "must be a positive duration");
+    }
+
+    private static Instant parseSyncStartDate(String rawStartDate) {
+        if (rawStartDate == null || rawStartDate.isBlank()) {
+            return null;
+        }
+        String trimmed = rawStartDate.trim();
+        try {
+            return LocalDate.parse(trimmed).atStartOfDay(ZoneOffset.UTC).toInstant();
+        } catch (DateTimeParseException ignored) {
+            // Intenta ISO-8601 instantáneo.
+        }
+        try {
+            return Instant.parse(trimmed);
+        } catch (DateTimeParseException ignored) {
+            throw new IllegalStateException(
+                    "app.mailbox.sync.start-date (APP_MAILBOX_SYNC_START_DATE) must be a date "
+                            + "yyyy-MM-dd or an ISO-8601 instant");
+        }
     }
 
     private static String normalizeRedirectUri(String rawRedirectUri) {
