@@ -1,9 +1,12 @@
 package com.apphouse.users.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -110,6 +113,58 @@ class MeModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void exposesMailboxAndMailFiltersAccordingToRoleAndActiveState() throws Exception {
+        User actor = saveUser("catalog-it-me-mail@example.com", UserStatus.APPROVED);
+        User hidden = saveUser("catalog-it-me-mail-hidden@example.com", UserStatus.APPROVED);
+        assignRole(actor, "mailbox", ModuleRole.ADMIN);
+        assignRole(actor, "mail-filters", ModuleRole.READER);
+        assignRole(hidden, "mailbox", ModuleRole.NO_ACCESS);
+
+        mockMvc.perform(get("/api/v1/me/modules").with(user(actor.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].code").value("mail-filters"))
+                .andExpect(jsonPath("$[0].role").value("READER"))
+                .andExpect(jsonPath("$[0].active").value(true))
+                .andExpect(jsonPath("$[1].code").value("mailbox"))
+                .andExpect(jsonPath("$[1].role").value("ADMIN"))
+                .andExpect(jsonPath("$[1].active").value(true));
+
+        mockMvc.perform(get("/api/v1/me/modules").with(user(hidden.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0))
+                .andExpect(content().string(not(containsString("mailbox"))));
+    }
+
+    @Test
+    void deactivatedBusinessModuleReturns200AndIsHiddenFromMeModules() throws Exception {
+        User actor = saveUser("catalog-it-me-deactivate@example.com", UserStatus.APPROVED);
+        assignRole(actor, "modules", ModuleRole.ADMIN);
+        assignRole(actor, "mailbox", ModuleRole.ADMIN);
+        Module mailbox = moduleRepository.findByCode("mailbox").orElseThrow();
+
+        try {
+            mockMvc.perform(put("/api/v1/modules/mailbox")
+                            .with(user(actor.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(updateBody("Mailbox", "Deactivated business module", false,
+                                    mailbox.version())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value("mailbox"))
+                    .andExpect(jsonPath("$.active").value(false));
+
+            mockMvc.perform(get("/api/v1/me/modules").with(user(actor.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(content().string(not(containsString("mailbox"))));
+        } finally {
+            Module current = moduleRepository.findByCode("mailbox").orElseThrow();
+            moduleRepository.save(current.withDetails(
+                    current.name(), current.description(), true, current.version()));
+        }
+    }
+
+    @Test
     void inactiveModuleWithAdminRoleIsHidden() throws Exception {
         User actor = saveUser("catalog-it-me-inactive@example.com", UserStatus.APPROVED);
         saveModule("catalog-it-hidden", "Hidden", false);
@@ -207,5 +262,10 @@ class MeModulesApiIntegrationTest extends PostgresTestSupport {
                 + "(SELECT id FROM app_module WHERE code LIKE 'catalog-it-%')");
         jdbcTemplate.update("DELETE FROM app_user WHERE email LIKE 'catalog-it-%'");
         jdbcTemplate.update("DELETE FROM app_module WHERE code LIKE 'catalog-it-%'");
+    }
+
+    private static String updateBody(String name, String description, boolean active, int version) {
+        return "{\"name\":\"" + name + "\",\"description\":\"" + description
+                + "\",\"active\":" + active + ",\"version\":" + version + "}";
     }
 }

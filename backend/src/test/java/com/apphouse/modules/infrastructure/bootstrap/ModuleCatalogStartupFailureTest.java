@@ -24,6 +24,22 @@ class ModuleCatalogStartupFailureTest {
     void startupFailsNamingMissingModulesDeclaredInCode() {
         ModuleRepository repository = fixedRepository(List.of(
                 new Module(1L, "users", "Users", null, true),
+                new Module(2L, "groups", "Groups", null, true),
+                new Module(3L, "modules", "Modules", null, true),
+                new Module(4L, "access-logs", "Access logs", null, true)));
+
+        Throwable thrown = catchThrowable(() -> startApplication(repository));
+
+        assertThat(thrown).isNotNull();
+        assertThat(causeMessages(thrown))
+                .anyMatch(message -> message.contains(
+                        "Missing modules declared in code: [mailbox, mail-filters]"));
+    }
+
+    @Test
+    void startupFailsNamingSystemAndBusinessModulesWhenAllMissing() {
+        ModuleRepository repository = fixedRepository(List.of(
+                new Module(1L, "users", "Users", null, true),
                 new Module(2L, "groups", "Groups", null, true)));
 
         Throwable thrown = catchThrowable(() -> startApplication(repository));
@@ -31,7 +47,8 @@ class ModuleCatalogStartupFailureTest {
         assertThat(thrown).isNotNull();
         assertThat(causeMessages(thrown))
                 .anyMatch(message -> message.contains(
-                        "Missing modules declared in code: [modules, access-logs]"));
+                        "Missing modules declared in code: "
+                                + "[modules, access-logs, mailbox, mail-filters]"));
     }
 
     @Test
@@ -40,7 +57,9 @@ class ModuleCatalogStartupFailureTest {
                 new Module(1L, "users", "Users", null, true),
                 new Module(2L, "groups", "Groups", null, true),
                 new Module(3L, "modules", "Modules", null, true),
-                new Module(4L, "access-logs", "Access logs", null, true)));
+                new Module(4L, "access-logs", "Access logs", null, true),
+                new Module(5L, "mailbox", "Mailbox", null, true),
+                new Module(6L, "mail-filters", "Mail filters", null, true)));
 
         try (ConfigurableApplicationContext context = startApplication(repository)) {
             assertThat(context.isActive()).isTrue();

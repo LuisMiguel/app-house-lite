@@ -37,7 +37,9 @@ class InitialAdminServiceTest {
             new Module(100L, "users", "Users", null, true),
             new Module(101L, "groups", "Groups", null, true),
             new Module(102L, "modules", "Modules", null, true),
-            new Module(103L, "access-logs", "Access logs", null, true));
+            new Module(103L, "access-logs", "Access logs", null, true),
+            new Module(104L, "mailbox", "Mailbox", null, true),
+            new Module(105L, "mail-filters", "Mail filters", null, true));
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final UserModuleRoleRepository roleRepository = mock(UserModuleRoleRepository.class);
@@ -170,11 +172,13 @@ class InitialAdminServiceTest {
 
         ArgumentCaptor<UserModuleRole> roleCaptor =
                 ArgumentCaptor.forClass(UserModuleRole.class);
-        verify(roleRepository, org.mockito.Mockito.times(4)).save(roleCaptor.capture());
+        verify(roleRepository, org.mockito.Mockito.times(6)).save(roleCaptor.capture());
         assertThat(roleCaptor.getAllValues()).containsExactlyInAnyOrder(
                 new UserModuleRole(55L, 100L, ModuleRole.ADMIN),
                 new UserModuleRole(55L, 101L, ModuleRole.ADMIN),
                 new UserModuleRole(55L, 102L, ModuleRole.ADMIN),
-                new UserModuleRole(55L, 103L, ModuleRole.ADMIN));
+                new UserModuleRole(55L, 103L, ModuleRole.ADMIN),
+                new UserModuleRole(55L, 104L, ModuleRole.ADMIN),
+                new UserModuleRole(55L, 105L, ModuleRole.ADMIN));
     }
 }

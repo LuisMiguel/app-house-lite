@@ -8,18 +8,26 @@ import org.junit.jupiter.api.Test;
 class DeclaredModuleTest {
 
     @Test
-    void declaresTheFourSystemModulesInCode() {
+    void declaresTheFourSystemModulesAndTwoBusinessModulesInCode() {
         assertThat(Arrays.stream(DeclaredModule.values()).map(DeclaredModule::code))
+                .containsExactly(
+                        "users", "groups", "modules", "access-logs", "mailbox", "mail-filters");
+        assertThat(Arrays.stream(DeclaredModule.values())
+                .filter(DeclaredModule::system)
+                .map(DeclaredModule::code))
                 .containsExactly("users", "groups", "modules", "access-logs");
-        assertThat(Arrays.stream(DeclaredModule.values()).allMatch(DeclaredModule::system))
-                .isTrue();
+        assertThat(DeclaredModule.MAILBOX.system()).isFalse();
+        assertThat(DeclaredModule.MAIL_FILTERS.system()).isFalse();
     }
 
     @Test
     void recognizesOnlyDeclaredSystemCodes() {
-        for (DeclaredModule declared : DeclaredModule.values()) {
-            assertThat(DeclaredModule.isSystemCode(declared.code())).isTrue();
-        }
+        assertThat(DeclaredModule.isSystemCode("users")).isTrue();
+        assertThat(DeclaredModule.isSystemCode("groups")).isTrue();
+        assertThat(DeclaredModule.isSystemCode("modules")).isTrue();
+        assertThat(DeclaredModule.isSystemCode("access-logs")).isTrue();
+        assertThat(DeclaredModule.isSystemCode("mailbox")).isFalse();
+        assertThat(DeclaredModule.isSystemCode("mail-filters")).isFalse();
         assertThat(DeclaredModule.isSystemCode("reports")).isFalse();
         assertThat(DeclaredModule.isSystemCode("")).isFalse();
         assertThat(DeclaredModule.isSystemCode(null)).isFalse();
