@@ -3,3 +3,13 @@ springdoc:
     enabled: true
   swagger-ui:
     enabled: true
+
+app:
+  auth:
+    frontend-url: ${APP_FRONTEND_URL:http://localhost:4200}
+
+server:
+  servlet:
+    session:
+      cookie:
+        secure: ${APP_SESSION_COOKIE_SECURE:false}

@@ -20,9 +20,10 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Configuración de seguridad: login OAuth2/OIDC con Google, sesión HTTP en servidor (ADR-006),
- * CSRF con cookie para futuros clientes, logout por defecto deshabilitado (se expone en
- * {@code AuthController}) y respuestas 401/403 uniformes vía el {@code @RestControllerAdvice}.
+ * Configuración de seguridad: login OAuth2/OIDC con Google, sesión HTTP en servidor (ADR-012),
+ * redirecciones fijas al frontend, CSRF por cookie/cabecera en las operaciones mutantes de
+ * {@code /api/v1/**} (sin CORS, mismo origen) y respuestas 401/403 uniformes vía el
+ * {@code @RestControllerAdvice}.
  */
 @Configuration
 public class SecurityConfiguration {
@@ -48,6 +49,11 @@ public class SecurityConfiguration {
     }
 
     @Bean
+    public FrontendRedirects frontendRedirects(AuthSettings authSettings) {
+        return new FrontendRedirects(authSettings.frontendUrl());
+    }
+
+    @Bean
     public AuthenticationEntryPoint authEntryPoint(
             @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver) {
         return new AuthEntryPoint(handlerExceptionResolver);
@@ -64,22 +70,20 @@ public class SecurityConfiguration {
             GoogleAuthenticationUseCase googleAuthenticationUseCase,
             GoogleIdentityMapper googleIdentityMapper,
             SecurityContextRepository securityContextRepository,
-            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver,
-            AuthSettings authSettings) {
+            FrontendRedirects frontendRedirects) {
         return new OAuth2LoginSuccessHandler(
                 googleAuthenticationUseCase,
                 googleIdentityMapper,
                 securityContextRepository,
-                handlerExceptionResolver,
-                authSettings.successRedirectUri());
+                frontendRedirects);
     }
 
     @Bean
     public OAuth2LoginFailureHandler oauth2LoginFailureHandler(
-            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver handlerExceptionResolver,
-            AccessEventPublisher accessEventPublisher) {
+            AccessEventPublisher accessEventPublisher,
+            FrontendRedirects frontendRedirects) {
         return new OAuth2LoginFailureHandler(
-                handlerExceptionResolver, accessEventPublisher, Clock.systemUTC());
+                accessEventPublisher, Clock.systemUTC(), frontendRedirects);
     }
 
     @Bean
@@ -100,8 +104,8 @@ public class SecurityConfiguration {
             ApprovedUserFilter approvedUserFilter)
             throws Exception {
         CsrfTokenRequestAttributeHandler csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
-        // Token CSRF plano en cookie XSRF-TOKEN y cabecera X-XSRF-TOKEN (sin ofuscación XOR),
-        // cargado en cada petición para que el cliente pueda leerlo de la cookie.
+        // Token CSRF plano en cookie XSRF-TOKEN (legible por JavaScript) y cabecera X-XSRF-TOKEN
+        // (sin ofuscación XOR), cargado en cada petición para que el cliente pueda leerlo.
         csrfRequestHandler.setCsrfRequestAttributeName(null);
         http
                 .authorizeHttpRequests(authorize -> authorize
@@ -112,6 +116,7 @@ public class SecurityConfiguration {
                         .successHandler(successHandler)
                         .failureHandler(failureHandler))
                 .csrf(csrf -> csrf
+                        .requireCsrfProtectionMatcher(new ApiCsrfProtectionMatcher())
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(csrfRequestHandler))
                 .logout(logout -> logout.disable())

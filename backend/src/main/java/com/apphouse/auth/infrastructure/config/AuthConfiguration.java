@@ -27,8 +27,8 @@ public class AuthConfiguration {
     public AuthSettings authSettings(
             @Value("${app.auth.allowed-email-domains:gmail.com,googlemail.com}")
                     String allowedEmailDomains,
-            @Value("${app.auth.success-redirect-uri:/}") String successRedirectUri) {
-        return AuthSettings.from(allowedEmailDomains, successRedirectUri);
+            @Value("${app.auth.frontend-url:}") String frontendUrl) {
+        return AuthSettings.from(allowedEmailDomains, frontendUrl);
     }
 
     @Bean

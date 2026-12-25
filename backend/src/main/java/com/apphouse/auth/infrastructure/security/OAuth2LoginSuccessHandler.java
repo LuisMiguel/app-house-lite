@@ -1,8 +1,8 @@
 package com.apphouse.auth.infrastructure.security;
 
+import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.model.ClientRequestInfo;
 import com.apphouse.auth.domain.model.GoogleIdentity;
-import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.users.domain.model.User;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,7 +11,6 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -21,13 +20,13 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Completa el login OAuth2/OIDC tras obtener la identidad de Google: valida y provisiona con el
  * caso de uso de dominio; si el usuario queda aprobado guarda la sesión con su email como
- * principal y redirige; si se rechaza limpia el contexto, invalida la sesión y delega el 403
- * uniforme en el {@code @RestControllerAdvice}.
+ * principal y redirige a la URL base del frontend; si se rechaza limpia el contexto, invalida la
+ * sesión existente, caduca la cookie {@code JSESSIONID} y redirige al frontend con el código de
+ * error correspondiente.
  */
 public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
 
@@ -36,20 +35,17 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final GoogleAuthenticationUseCase googleAuthenticationUseCase;
     private final GoogleIdentityMapper identityMapper;
     private final SecurityContextRepository securityContextRepository;
-    private final HandlerExceptionResolver handlerExceptionResolver;
-    private final String successRedirectUri;
+    private final FrontendRedirects frontendRedirects;
 
     public OAuth2LoginSuccessHandler(
             GoogleAuthenticationUseCase googleAuthenticationUseCase,
             GoogleIdentityMapper identityMapper,
             SecurityContextRepository securityContextRepository,
-            HandlerExceptionResolver handlerExceptionResolver,
-            String successRedirectUri) {
+            FrontendRedirects frontendRedirects) {
         this.googleAuthenticationUseCase = googleAuthenticationUseCase;
         this.identityMapper = identityMapper;
         this.securityContextRepository = securityContextRepository;
-        this.handlerExceptionResolver = handlerExceptionResolver;
-        this.successRedirectUri = successRedirectUri;
+        this.frontendRedirects = frontendRedirects;
     }
 
     @Override
@@ -68,15 +64,15 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
                     user.email(), null, List.of(new SimpleGrantedAuthority(ROLE_USER))));
             SecurityContextHolder.setContext(context);
             securityContextRepository.saveContext(context, request, response);
-            response.sendRedirect(successRedirectUri);
+            response.sendRedirect(frontendRedirects.successUrl());
         } catch (AuthAccessDeniedException ex) {
             SecurityContextHolder.clearContext();
             HttpSession session = request.getSession(false);
             if (session != null) {
                 session.invalidate();
             }
-            handlerExceptionResolver.resolveException(
-                    request, response, null, new AccessDeniedException("Access denied"));
+            SessionCookie.expire(request, response);
+            response.sendRedirect(frontendRedirects.deniedUrl(ex.reason()));
         }
     }
 

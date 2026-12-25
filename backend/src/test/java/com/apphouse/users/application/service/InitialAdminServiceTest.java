@@ -160,8 +160,8 @@ class InitialAdminServiceTest {
         User savedProposal = userCaptor.getValue();
         assertThat(savedProposal.id()).isNull();
         assertThat(savedProposal.email()).isEqualTo("admin@example.com");
-        assertThat(savedProposal.firstName()).isEqualTo("Administrador");
-        assertThat(savedProposal.lastName()).isEqualTo("Inicial");
+        assertThat(savedProposal.firstName()).isEmpty();
+        assertThat(savedProposal.lastName()).isEmpty();
         assertThat(savedProposal.status()).isEqualTo(UserStatus.APPROVED);
         assertThat(savedProposal.groupId()).isEqualTo(10L);
         assertThat(savedProposal.createdAt()).isEqualTo(NOW);

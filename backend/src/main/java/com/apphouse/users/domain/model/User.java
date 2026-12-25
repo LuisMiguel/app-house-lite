@@ -27,11 +27,19 @@ public record User(
 
     public User {
         email = normalizeEmail(email);
-        if (firstName == null || firstName.isBlank()) {
-            throw new IllegalArgumentException("User first name must not be blank");
-        }
-        if (lastName == null || lastName.isBlank()) {
-            throw new IllegalArgumentException("User last name must not be blank");
+        boolean firstNameBlank = firstName == null || firstName.isBlank();
+        boolean lastNameBlank = lastName == null || lastName.isBlank();
+        if (firstNameBlank && lastNameBlank) {
+            // Se admite el par completo vacío (usuarios heredados y administrador inicial).
+            firstName = "";
+            lastName = "";
+        } else {
+            if (firstNameBlank) {
+                throw new IllegalArgumentException("User first name must not be blank");
+            }
+            if (lastNameBlank) {
+                throw new IllegalArgumentException("User last name must not be blank");
+            }
         }
         if (status == null) {
             throw new IllegalArgumentException("User status must not be null");
@@ -208,6 +216,33 @@ public record User(
     }
 
     /**
+     * Completa nombre y apellidos si el par actual está vacío, recortando los recibidos; si ya
+     * estaban informados devuelve el usuario actual sin sobrescribirlos. Conserva el resto de
+     * campos y la versión actual.
+     */
+    public User withNamesIfMissing(String newFirstName, String newLastName) {
+        boolean namesMissing = isBlank(firstName) && isBlank(lastName);
+        if (!namesMissing) {
+            return this;
+        }
+        if (isBlank(newFirstName) || isBlank(newLastName)) {
+            throw new IllegalArgumentException(
+                    "First name and last name are required to complete missing names");
+        }
+        return new User(
+                id,
+                email,
+                newFirstName.trim(),
+                newLastName.trim(),
+                status,
+                groupId,
+                createdAt,
+                approvedAt,
+                lastAccessAt,
+                version);
+    }
+
+    /**
      * Actualiza la fecha de último acceso conservando el resto de campos y la versión actual.
      */
     public User withLastAccess(Instant lastAccessAt) {
@@ -241,5 +276,9 @@ public record User(
             throw new InvalidEmailException("Email format is not valid");
         }
         return normalized;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

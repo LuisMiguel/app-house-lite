@@ -19,7 +19,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
-@SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class GroupPersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired

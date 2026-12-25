@@ -50,7 +50,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(properties = "app.initial-admin-email=audit-persist-admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=audit-persist-admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class AuditPersistenceIntegrationTest extends PostgresTestSupport {
 
     private static final Instant NOW = Instant.parse("2026-12-24T10:00:00Z");

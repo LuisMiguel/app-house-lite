@@ -339,7 +339,7 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void updateModuleWithoutCsrfReturns403AndKeepsModule() throws Exception {
+    void updateModuleWithoutCsrfReturns403CsrfTokenInvalidAndKeepsModule() throws Exception {
         User admin = approvedUserWithRole(
                 "catalog-it-admin-csrf@example.com", "modules", ModuleRole.ADMIN);
         saveModule("catalog-it-csrf", "Csrf target", true);
@@ -349,7 +349,8 @@ class ModulesApiIntegrationTest extends PostgresTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(updateBody("Changed", "Desc", true, 0)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.message").value("Token CSRF inválido"));
 
         Module reloaded = moduleRepository.findByCode("catalog-it-csrf").orElseThrow();
         assertThat(reloaded.name()).isEqualTo("Csrf target");

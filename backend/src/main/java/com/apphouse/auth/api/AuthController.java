@@ -84,8 +84,8 @@ public class AuthController {
             description = "Invalida la sesión HTTP, limpia el contexto de seguridad y borra la "
                     + "cookie JSESSIONID. Requiere sesión autenticada y token CSRF válido: "
                     + "cabecera X-XSRF-TOKEN con el valor plano de la cookie XSRF-TOKEN. "
-                    + "Responde 204 con sesión y CSRF válido, 401 sin sesión y 403 sin CSRF "
-                    + "o con CSRF inválido.",
+                    + "Responde 204 con sesión y CSRF válido, 401 sin sesión y 403 con "
+                    + "CSRF_TOKEN_INVALID si el token falta o es inválido, conservando la sesión.",
             tags = "auth",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(responseCode = "204", description = "Sesión cerrada")
@@ -97,7 +97,7 @@ public class AuthController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Token CSRF ausente o inválido (CSRF_TOKEN_INVALID)",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
