@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 11/11 gates aplicables cumplidos (9 y 10 n.a., Loop Feature) · hallazgos abiertos: C/A/M/B = 0/0/2/0 |
 | **Debes mirar tú** | 1) SEC-010 (Media; Sonar lo etiqueta `CRITICAL`): aceptar la acción planificada (volver al matcher CSRF por defecto o marcar `java:S4502` como revisado/FP en Sonar; el Quality Gate está en `ERROR` por `new_violations=2`, sin superficie mutante afectada hoy). 2) REV-010 (Media): aceptar el plan de completar la descripción de la PR #9 y los campos PR de DESIGN/ADR; valorar que `78c364e` no cita HIST-017 (sin reescribir historia publicada). 3) Revisión técnica de la PR: **no existe todavía** revisión ni revisor asignado distinto del autor; es requisito de Done y debe hacerla una persona antes del merge. 4) Ratificar en G2 los riesgos aceptados RSK-124…RSK-128. 5) Excepciones: ninguna solicitada. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona que responde a G2 · 2026-12-25 · distinto de quien generó el cambio: Sí · **Aprobado con observaciones** (acepta SEC-010 y REV-010 con sus acciones planificadas y ratifica RSK-124…RSK-128) |
 
 ## Metadatos
 
@@ -52,11 +52,11 @@ Sin excepciones (`EXC-`) solicitadas. Riesgos formulados en `DESIGN-017` (§Ries
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
-| RSK-124 | Redirección abierta o manipulable si el destino dependiera de la petición o de una URL no validada. | Alta | `FrontendRedirects` solo concatena `APP_FRONTEND_URL` validada (http/https, host, sin usuario/contraseña, query ni fragmento) y códigos de enumeración cerrados; ignora parámetros, cabeceras y `Referer`; prueba con parámetros maliciosos (`AuthApiIntegrationTest.requestParametersCannotChangeRedirectDestination`). | Pendiente G2 |
-| RSK-125 | Ruptura de clientes/pruebas de HIST-010 que esperaban 403/`/` o `FORBIDDEN` para CSRF. | Media | El contrato HIST-017 prevalece; actualizados OpenAPI, README, catálogo de errores y pruebas de HIST-010 (`AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, etc.) sin perder cobertura. | Pendiente G2 |
-| RSK-126 | Tests `@SpringBootTest` no locales fallan al arrancar sin `APP_FRONTEND_URL`. | Media | Los contextos aportan `app.auth.frontend-url` o perfil `local`; `AuthFrontendUrlStartupFailureTest` verifica el fallo claro fuera de `local`. | Pendiente G2 |
-| RSK-127 | Permitir nombres vacíos debilita el invariante de `User`. | Media | Solo se admite el par completo vacío (uno vacío sigue fallando); solo se completa en login `APPROVED` con nombres no vacíos de Google y nunca se sobrescriben los informados; pruebas unitarias e integración. | Pendiente G2 |
-| RSK-128 | Cookie de sesión sin `Secure` en producción por configuración errónea. | Baja | Valor por defecto `true` en todos los perfiles salvo `local`; compose y `.env.example` alineados (`APP_SESSION_COOKIE_SECURE=true`); documentado y verificado en `dcb5246`. | Pendiente G2 |
+| RSK-124 | Redirección abierta o manipulable si el destino dependiera de la petición o de una URL no validada. | Alta | `FrontendRedirects` solo concatena `APP_FRONTEND_URL` validada (http/https, host, sin usuario/contraseña, query ni fragmento) y códigos de enumeración cerrados; ignora parámetros, cabeceras y `Referer`; prueba con parámetros maliciosos (`AuthApiIntegrationTest.requestParametersCannotChangeRedirectDestination`). | Aprobada por G2 (2026-12-25) |
+| RSK-125 | Ruptura de clientes/pruebas de HIST-010 que esperaban 403/`/` o `FORBIDDEN` para CSRF. | Media | El contrato HIST-017 prevalece; actualizados OpenAPI, README, catálogo de errores y pruebas de HIST-010 (`AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, etc.) sin perder cobertura. | Aprobada por G2 (2026-12-25) |
+| RSK-126 | Tests `@SpringBootTest` no locales fallan al arrancar sin `APP_FRONTEND_URL`. | Media | Los contextos aportan `app.auth.frontend-url` o perfil `local`; `AuthFrontendUrlStartupFailureTest` verifica el fallo claro fuera de `local`. | Aprobada por G2 (2026-12-25) |
+| RSK-127 | Permitir nombres vacíos debilita el invariante de `User`. | Media | Solo se admite el par completo vacío (uno vacío sigue fallando); solo se completa en login `APPROVED` con nombres no vacíos de Google y nunca se sobrescriben los informados; pruebas unitarias e integración. | Aprobada por G2 (2026-12-25) |
+| RSK-128 | Cookie de sesión sin `Secure` en producción por configuración errónea. | Baja | Valor por defecto `true` en todos los perfiles salvo `local`; compose y `.env.example` alineados (`APP_SESSION_COOKIE_SECURE=true`); documentado y verificado en `dcb5246`. | Aprobada por G2 (2026-12-25) |
 
 ## Desviaciones respecto al DESIGN
 
