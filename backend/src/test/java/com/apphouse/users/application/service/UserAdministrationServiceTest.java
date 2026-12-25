@@ -11,6 +11,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.apphouse.authorization.application.service.AuthorizationService;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.model.ScopeViolationException;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.model.Module;
@@ -23,10 +27,10 @@ import com.apphouse.users.domain.model.SelfDisableForbiddenException;
 import com.apphouse.users.domain.model.SelfRoleReductionForbiddenException;
 import com.apphouse.users.domain.model.UpdateUserCommand;
 import com.apphouse.users.domain.model.User;
-import com.apphouse.users.domain.model.UserAccessUnavailableException;
 import com.apphouse.users.domain.model.UserDetail;
 import com.apphouse.users.domain.model.UserModuleEntry;
 import com.apphouse.users.domain.model.UserModuleRole;
+import com.apphouse.users.domain.model.UserNotFoundException;
 import com.apphouse.users.domain.model.UserPage;
 import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.model.UserStatus;
@@ -63,7 +67,8 @@ class UserAdministrationServiceTest {
     private static final Group SCOPE = group(2L, "Scope", 1L);
     private static final Group CHILD = group(3L, "Child", 2L);
     private static final Group OUTSIDE = group(4L, "Outside", 1L);
-    private static final User ADMIN = user(100L, "admin@example.com", UserStatus.APPROVED, SCOPE.id());
+    private static final User ADMIN =
+            user(100L, "admin@example.com", UserStatus.APPROVED, ROOT.id());
     private static final User READER =
             user(101L, "reader@example.com", UserStatus.APPROVED, SCOPE.id());
     private static final User TARGET =
@@ -74,14 +79,15 @@ class UserAdministrationServiceTest {
     private final GroupRepository groupRepository = mock(GroupRepository.class);
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
     private final UserNotificationPort notificationPort = mock(UserNotificationPort.class);
-    private final UserAccessResolver accessResolver = mock(UserAccessResolver.class);
+    private final AuthorizationUseCase authorization = new AuthorizationService(
+            userRepository, moduleRepository, roleRepository, groupRepository);
     private final UserAdministrationService service = new UserAdministrationService(
             userRepository,
             roleRepository,
             groupRepository,
             moduleRepository,
             notificationPort,
-            accessResolver,
+            authorization,
             CLOCK);
 
     @BeforeEach
@@ -107,10 +113,37 @@ class UserAdministrationServiceTest {
         given(moduleRepository.findByCode("modules")).willReturn(Optional.of(MODULES_MODULE));
         given(moduleRepository.findByCode("reports")).willReturn(Optional.of(INACTIVE_MODULE));
         given(moduleRepository.findByCode("unknown")).willReturn(Optional.empty());
+
+        given(groupRepository.findRoot()).willReturn(Optional.of(ROOT));
+        given(groupRepository.findSubtreeIncludingSelf(ROOT.id()))
+                .willReturn(List.of(ROOT, SCOPE, CHILD));
+        given(groupRepository.findSubtreeIncludingSelf(SCOPE.id()))
+                .willReturn(List.of(SCOPE, CHILD));
+        given(groupRepository.findSubtreeIncludingSelf(CHILD.id()))
+                .willReturn(List.of(CHILD));
+        given(groupRepository.findById(any(Long.class))).willAnswer(invocation -> {
+            Long id = invocation.getArgument(0);
+            if (ROOT.id().equals(id)) {
+                return Optional.of(ROOT);
+            }
+            if (SCOPE.id().equals(id)) {
+                return Optional.of(SCOPE);
+            }
+            if (CHILD.id().equals(id)) {
+                return Optional.of(CHILD);
+            }
+            if (OUTSIDE.id().equals(id)) {
+                return Optional.of(OUTSIDE);
+            }
+            return Optional.empty();
+        });
+        given(userRepository.findByEmail(ADMIN.email())).willReturn(Optional.of(ADMIN));
+        given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
+                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
     }
 
     @Test
-    void listUsersValidatesPaginationBeforeAccess() {
+    void listUsersValidatesPaginationAfterAuthorization() {
         assertThatThrownBy(() -> service.listUsers(
                         ADMIN.email(), null, null, -1, 20))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -120,16 +153,13 @@ class UserAdministrationServiceTest {
         assertThatThrownBy(() -> service.listUsers(
                         ADMIN.email(), null, null, 0, 101))
                 .isInstanceOf(IllegalArgumentException.class);
-        verifyNoInteractions(accessResolver, userRepository);
+        verify(userRepository, never()).findVisible(any(), any(Integer.class), any(Integer.class));
     }
 
     @Test
     void listUsersFiltersByStatusAndVisibleGroupAndPaginates() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleGroup(context, CHILD.id())).willReturn(CHILD);
         UserQuery expected = new UserQuery(
-                UserStatus.APPROVED, Set.of(ROOT.id(), SCOPE.id(), CHILD.id()), false, CHILD.id());
+                UserStatus.APPROVED, Set.of(ROOT.id(), SCOPE.id(), CHILD.id()), true, CHILD.id());
         given(userRepository.findVisible(expected, 1, 2)).willReturn(List.of(TARGET));
         given(userRepository.countVisible(expected)).willReturn(3L);
 
@@ -145,8 +175,6 @@ class UserAdministrationServiceTest {
 
     @Test
     void listUsersWithoutGroupFilterDoesNotRequireVisibleGroupAndComputesEmptyPage() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.READER, true);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(context);
         UserQuery expected = new UserQuery(
                 null, Set.of(ROOT.id(), SCOPE.id(), CHILD.id()), true, null);
         given(userRepository.findVisible(expected, 0, 20)).willReturn(List.of());
@@ -157,14 +185,12 @@ class UserAdministrationServiceTest {
         assertThat(page.content()).isEmpty();
         assertThat(page.totalElements()).isZero();
         assertThat(page.totalPages()).isZero();
-        verify(accessResolver, never()).requireVisibleGroup(any(), any());
     }
 
     @Test
     void getUserReturnsDetailWithActiveModulesSortedAndRoles() {
-        UserAccessResolver.AccessContext context = context(READER, ModuleRole.READER, false);
-        given(accessResolver.resolveRead(READER.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        givenReaderActor();
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(roleRepository.findByUserId(TARGET.id())).willReturn(List.of(
                 new UserModuleRole(TARGET.id(), USERS_MODULE.id(), ModuleRole.ADMIN),
                 new UserModuleRole(TARGET.id(), GROUPS_MODULE.id(), ModuleRole.READER),
@@ -182,12 +208,10 @@ class UserAdministrationServiceTest {
 
     @Test
     void getUserForPendingOrRejectedReturnsAllNoAccessWithoutReadingRoles() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(context);
         User pending = user(300L, "pending@example.com", UserStatus.PENDING, null);
         User rejected = user(301L, "rejected@example.com", UserStatus.REJECTED, null);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(accessResolver.requireVisibleUser(context, rejected.id())).willReturn(rejected);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
+        given(userRepository.findById(rejected.id())).willReturn(Optional.of(rejected));
 
         UserDetail pendingDetail = service.getUser(ADMIN.email(), pending.id());
         UserDetail rejectedDetail = service.getUser(ADMIN.email(), rejected.id());
@@ -203,8 +227,6 @@ class UserAdministrationServiceTest {
 
     @Test
     void pendingCountCountsPendingUsersVisibleForActor() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.READER, true);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(context);
         UserQuery expected = new UserQuery(
                 UserStatus.PENDING, Set.of(ROOT.id(), SCOPE.id(), CHILD.id()), true, null);
         given(userRepository.countVisible(expected)).willReturn(4L);
@@ -214,9 +236,7 @@ class UserAdministrationServiceTest {
 
     @Test
     void updateUserPatchesOnlyProvidedFieldsWithExpectedVersion() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         UserDetail firstOnly = service.updateUser(
                 ADMIN.email(), TARGET.id(), new UpdateUserCommand("Janet", null, 0));
@@ -235,9 +255,7 @@ class UserAdministrationServiceTest {
 
     @Test
     void updateUserValidatesCommandFields() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         List<UpdateUserCommand> invalid = List.of(
                 new UpdateUserCommand("A", "B", null),
                 new UpdateUserCommand("A", "B", -1),
@@ -259,9 +277,7 @@ class UserAdministrationServiceTest {
 
     @Test
     void updateUserPropagatesOptimisticLockConflict() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(userRepository.save(any(User.class)))
                 .willThrow(new OptimisticLockingFailureException("stale"));
 
@@ -272,12 +288,9 @@ class UserAdministrationServiceTest {
 
     @Test
     void changeGroupChangesApprovedAndDisabledUsersWithinVisibleGroup() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
-        given(accessResolver.requireVisibleGroup(context, SCOPE.id())).willReturn(SCOPE);
         User disabled = user(205L, "disabled@example.com", UserStatus.DISABLED, CHILD.id());
-        given(accessResolver.requireVisibleUser(context, disabled.id())).willReturn(disabled);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
+        given(userRepository.findById(disabled.id())).willReturn(Optional.of(disabled));
 
         UserDetail changed = service.changeGroup(
                 ADMIN.email(), TARGET.id(), SCOPE.id(), 0);
@@ -292,34 +305,28 @@ class UserAdministrationServiceTest {
 
     @Test
     void changeGroupRejectsStateVersionGroupAndVisibilityErrors() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
         User pending = user(300L, "pending@example.com", UserStatus.PENDING, null);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
-        given(accessResolver.requireVisibleGroup(context, OUTSIDE.id()))
-                .willThrow(new UserAccessUnavailableException("outside"));
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         assertThatThrownBy(() -> service.changeGroup(
                         ADMIN.email(), pending.id(), ROOT.id(), 0))
                 .isInstanceOf(InvalidStateTransitionException.class);
         assertThatThrownBy(() -> service.changeGroup(
                         ADMIN.email(), TARGET.id(), null, 0))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.changeGroup(
                         ADMIN.email(), TARGET.id(), SCOPE.id(), -1))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.changeGroup(
                         ADMIN.email(), TARGET.id(), OUTSIDE.id(), 0))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(userRepository, never()).save(any());
     }
 
     @Test
     void changeModuleRoleUpsertsNonNoAccessAndDeletesNoAccess() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
                 new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN),
                 new UserModuleRole(ADMIN.id(), GROUPS_MODULE.id(), ModuleRole.ADMIN)));
@@ -340,29 +347,24 @@ class UserAdministrationServiceTest {
 
     @Test
     void changeModuleRoleValidatesRoleModuleStateAndTopeAndProtections() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         assertThatThrownBy(() -> service.changeModuleRole(
                         ADMIN.email(), TARGET.id(), "groups", null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.changeModuleRole(
                         ADMIN.email(), TARGET.id(), "unknown", ModuleRole.READER))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
         assertThatThrownBy(() -> service.changeModuleRole(
                         ADMIN.email(), TARGET.id(), "reports", ModuleRole.READER))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
 
-        UserAccessResolver.AccessContext rootContext = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(rootContext);
         User pending = user(300L, "pending@example.com", UserStatus.PENDING, null);
-        given(accessResolver.requireVisibleUser(rootContext, pending.id())).willReturn(pending);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
         assertThatThrownBy(() -> service.changeModuleRole(
                         ADMIN.email(), pending.id(), "users", ModuleRole.READER))
                 .isInstanceOf(InvalidStateTransitionException.class);
 
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
         given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
                 new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN),
                 new UserModuleRole(ADMIN.id(), GROUPS_MODULE.id(), ModuleRole.READER)));
@@ -379,19 +381,13 @@ class UserAdministrationServiceTest {
 
     @Test
     void changeModuleRoleProtectsOwnUsersRoleAndLastAdmin() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, ADMIN.id())).willReturn(ADMIN);
-        given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
-                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
+        given(userRepository.findById(ADMIN.id())).willReturn(Optional.of(ADMIN));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         assertThatThrownBy(() -> service.changeModuleRole(
                         ADMIN.email(), ADMIN.id(), "users", ModuleRole.READER))
                 .isInstanceOf(SelfRoleReductionForbiddenException.class);
 
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
-        given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
-                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
         given(roleRepository.findByUserId(TARGET.id())).willReturn(List.of(
                 new UserModuleRole(TARGET.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
         given(roleRepository.existsApprovedAdminForModuleExcluding("users", TARGET.id()))
@@ -407,14 +403,10 @@ class UserAdministrationServiceTest {
     @Test
     void approveUserAssignsGroupAndRolesAndNotifies() {
         User pending = user(200L, "target@example.com", UserStatus.PENDING, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(accessResolver.requireVisibleGroup(context, CHILD.id())).willReturn(CHILD);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
         given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
                 new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN),
                 new UserModuleRole(ADMIN.id(), GROUPS_MODULE.id(), ModuleRole.ADMIN)));
-        given(roleRepository.findByUserId(pending.id())).willReturn(List.of());
         Map<String, ModuleRole> modules = new LinkedHashMap<>();
         modules.put("users", ModuleRole.ADMIN);
         modules.put("groups", ModuleRole.READER);
@@ -442,11 +434,7 @@ class UserAdministrationServiceTest {
     @Test
     void approveUserWithoutModulesClearsRolesAndNotifies() {
         User pending = user(201L, "target2@example.com", UserStatus.PENDING, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(accessResolver.requireVisibleGroup(context, CHILD.id())).willReturn(CHILD);
-        given(roleRepository.findByUserId(pending.id())).willReturn(List.of());
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
 
         UserDetail detail = service.approveUser(
                 ADMIN.email(), pending.id(), CHILD.id(), null);
@@ -460,21 +448,16 @@ class UserAdministrationServiceTest {
     @Test
     void approveUserRejectsInvalidGroupStateModulesAndTope() {
         User pending = user(202L, "target3@example.com", UserStatus.PENDING, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         assertThatThrownBy(() -> service.approveUser(
                         ADMIN.email(), pending.id(), null, null))
-                .isInstanceOf(IllegalArgumentException.class);
-        given(accessResolver.requireVisibleGroup(context, CHILD.id()))
-                .willThrow(new UserAccessUnavailableException("Group not visible"));
+                .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.approveUser(
-                        ADMIN.email(), pending.id(), CHILD.id(), null))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                        ADMIN.email(), pending.id(), OUTSIDE.id(), null))
+                .isInstanceOf(ScopeViolationException.class);
 
-        org.mockito.Mockito.doReturn(CHILD).when(accessResolver)
-                .requireVisibleGroup(context, CHILD.id());
         Map<String, ModuleRole> nullValue = new HashMap<>();
         nullValue.put("users", null);
         assertThatThrownBy(() -> service.approveUser(
@@ -483,20 +466,20 @@ class UserAdministrationServiceTest {
         assertThatThrownBy(() -> service.approveUser(
                         ADMIN.email(), pending.id(), CHILD.id(),
                         Map.of("unknown", ModuleRole.READER)))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
         assertThatThrownBy(() -> service.approveUser(
                         ADMIN.email(), pending.id(), CHILD.id(),
                         Map.of("reports", ModuleRole.READER)))
-                .isInstanceOf(UserAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
 
         given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
-                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.READER)));
+                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN),
+                new UserModuleRole(ADMIN.id(), GROUPS_MODULE.id(), ModuleRole.READER)));
         assertThatThrownBy(() -> service.approveUser(
                         ADMIN.email(), pending.id(), CHILD.id(),
-                        Map.of("users", ModuleRole.ADMIN)))
+                        Map.of("groups", ModuleRole.ADMIN)))
                 .isInstanceOf(RoleExceedsOwnException.class);
 
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
         assertThatThrownBy(() -> service.approveUser(
                         ADMIN.email(), TARGET.id(), CHILD.id(), null))
                 .isInstanceOf(InvalidStateTransitionException.class);
@@ -506,11 +489,7 @@ class UserAdministrationServiceTest {
     @Test
     void approveUserSwallowsNotificationFailure() {
         User pending = user(203L, "target4@example.com", UserStatus.PENDING, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(accessResolver.requireVisibleGroup(context, CHILD.id())).willReturn(CHILD);
-        given(roleRepository.findByUserId(pending.id())).willReturn(List.of());
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
         org.mockito.Mockito.doThrow(new RuntimeException("smtp down"))
                 .when(notificationPort).sendApprovalNotice(any(User.class));
 
@@ -524,10 +503,8 @@ class UserAdministrationServiceTest {
     @Test
     void rejectUserClearsGroupAndRolesAndRejectsOtherStates() {
         User pending = user(204L, "pending2@example.com", UserStatus.PENDING, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, pending.id())).willReturn(pending);
-        given(roleRepository.findByUserId(pending.id())).willReturn(List.of());
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         UserDetail rejected = service.rejectUser(ADMIN.email(), pending.id());
 
@@ -537,7 +514,6 @@ class UserAdministrationServiceTest {
         verify(roleRepository).deleteByUserId(pending.id());
         verifyNoInteractions(notificationPort);
 
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
         assertThatThrownBy(() -> service.rejectUser(ADMIN.email(), TARGET.id()))
                 .isInstanceOf(InvalidStateTransitionException.class);
     }
@@ -545,13 +521,10 @@ class UserAdministrationServiceTest {
     @Test
     void reopenUserClearsRolesAndNotifiesRootAdmins() {
         User rejected = user(206L, "rejected@example.com", UserStatus.REJECTED, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, rejected.id())).willReturn(rejected);
-        given(groupRepository.findRoot()).willReturn(Optional.of(ROOT));
+        given(userRepository.findById(rejected.id())).willReturn(Optional.of(rejected));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(userRepository.findApprovedAdminsForModuleInGroup("users", ROOT.id()))
                 .willReturn(List.of(ADMIN));
-        given(roleRepository.findByUserId(rejected.id())).willReturn(List.of());
 
         UserDetail reopened = service.reopenUser(ADMIN.email(), rejected.id());
 
@@ -563,44 +536,26 @@ class UserAdministrationServiceTest {
                 argThatUser(user -> user.status() == UserStatus.PENDING),
                 eq(List.of(ADMIN)));
 
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
         assertThatThrownBy(() -> service.reopenUser(ADMIN.email(), TARGET.id()))
                 .isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test
-    void reopenUserSkipsNoticeWithoutRootOrAdmins() {
+    void reopenUserSkipsNoticeWithoutAdmins() {
         User rejected = user(207L, "rejected2@example.com", UserStatus.REJECTED, null);
-        User rejected2 = user(208L, "rejected3@example.com", UserStatus.REJECTED, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, rejected.id())).willReturn(rejected);
-        given(accessResolver.requireVisibleUser(context, rejected2.id())).willReturn(rejected2);
-        given(roleRepository.findByUserId(any())).willReturn(List.of());
-        given(groupRepository.findRoot())
-                .willReturn(Optional.empty())
-                .willReturn(Optional.of(ROOT));
+        given(userRepository.findById(rejected.id())).willReturn(Optional.of(rejected));
         given(userRepository.findApprovedAdminsForModuleInGroup("users", ROOT.id()))
                 .willReturn(List.of());
 
         service.reopenUser(ADMIN.email(), rejected.id());
-        service.reopenUser(ADMIN.email(), rejected2.id());
 
         verifyNoInteractions(notificationPort);
     }
 
     @Test
-    void reopenUserSwallowsResolutionAndNotificationFailures() {
+    void reopenUserSwallowsNotificationFailures() {
         User rejected = user(209L, "rejected4@example.com", UserStatus.REJECTED, null);
-        User rejected2 = user(210L, "rejected5@example.com", UserStatus.REJECTED, null);
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, rejected.id())).willReturn(rejected);
-        given(accessResolver.requireVisibleUser(context, rejected2.id())).willReturn(rejected2);
-        given(roleRepository.findByUserId(any())).willReturn(List.of());
-        given(groupRepository.findRoot())
-                .willThrow(new RuntimeException("db down"))
-                .willReturn(Optional.of(ROOT));
+        given(userRepository.findById(rejected.id())).willReturn(Optional.of(rejected));
         given(userRepository.findApprovedAdminsForModuleInGroup("users", ROOT.id()))
                 .willReturn(List.of(ADMIN));
         org.mockito.Mockito.doThrow(new RuntimeException("smtp down"))
@@ -608,15 +563,11 @@ class UserAdministrationServiceTest {
 
         assertThat(service.reopenUser(ADMIN.email(), rejected.id()).user().status())
                 .isEqualTo(UserStatus.PENDING);
-        assertThat(service.reopenUser(ADMIN.email(), rejected2.id()).user().status())
-                .isEqualTo(UserStatus.PENDING);
     }
 
     @Test
     void disableUserDisablesNonSelfAndProtectsSelfAndLastAdmin() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(roleRepository.findByUserId(TARGET.id())).willReturn(List.of());
 
         UserDetail disabled = service.disableUser(ADMIN.email(), TARGET.id());
@@ -625,16 +576,13 @@ class UserAdministrationServiceTest {
         assertThat(disabled.user().groupId()).isEqualTo(TARGET.groupId());
         assertThat(disabled.user().approvedAt()).isEqualTo(TARGET.approvedAt());
 
-        given(accessResolver.requireVisibleUser(context, ADMIN.id())).willReturn(ADMIN);
-        given(roleRepository.findByUserId(ADMIN.id())).willReturn(List.of(
-                new UserModuleRole(ADMIN.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
+        given(userRepository.findById(ADMIN.id())).willReturn(Optional.of(ADMIN));
         assertThatThrownBy(() -> service.disableUser(ADMIN.email(), ADMIN.id()))
                 .isInstanceOf(SelfDisableForbiddenException.class);
 
         User otherAdmin = user(211L, "other-admin@example.com",
                 UserStatus.APPROVED, SCOPE.id());
-        given(accessResolver.requireVisibleUser(context, otherAdmin.id()))
-                .willReturn(otherAdmin);
+        given(userRepository.findById(otherAdmin.id())).willReturn(Optional.of(otherAdmin));
         given(roleRepository.findByUserId(otherAdmin.id())).willReturn(List.of(
                 new UserModuleRole(otherAdmin.id(), USERS_MODULE.id(), ModuleRole.ADMIN)));
         given(roleRepository.existsApprovedAdminForModuleExcluding("users", otherAdmin.id()))
@@ -643,10 +591,7 @@ class UserAdministrationServiceTest {
                 .isInstanceOf(LastAdminProtectedException.class);
 
         User pending = user(212L, "pending@example.com", UserStatus.PENDING, null);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(
-                context(ADMIN, ModuleRole.ADMIN, true));
-        given(accessResolver.requireVisibleUser(any(), eq(pending.id())))
-                .willReturn(pending);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
         assertThatThrownBy(() -> service.disableUser(ADMIN.email(), pending.id()))
                 .isInstanceOf(InvalidStateTransitionException.class);
     }
@@ -654,10 +599,8 @@ class UserAdministrationServiceTest {
     @Test
     void enableUserEnablesDisabledAndRejectsOtherStates() {
         User disabled = user(213L, "disabled@example.com", UserStatus.DISABLED, CHILD.id());
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveWrite(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, disabled.id())).willReturn(disabled);
-        given(roleRepository.findByUserId(disabled.id())).willReturn(List.of());
+        given(userRepository.findById(disabled.id())).willReturn(Optional.of(disabled));
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
 
         UserDetail enabled = service.enableUser(ADMIN.email(), disabled.id());
 
@@ -665,41 +608,35 @@ class UserAdministrationServiceTest {
         assertThat(enabled.user().groupId()).isEqualTo(CHILD.id());
         assertThat(enabled.user().approvedAt()).isEqualTo(disabled.approvedAt());
 
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
         assertThatThrownBy(() -> service.enableUser(ADMIN.email(), TARGET.id()))
                 .isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test
     void detailNormalizesNullModulesAndRejectsNullUser() {
-        UserAccessResolver.AccessContext context = context(ADMIN, ModuleRole.ADMIN, false);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(context);
-        given(accessResolver.requireVisibleUser(context, TARGET.id())).willReturn(TARGET);
+        given(userRepository.findById(TARGET.id())).willReturn(Optional.of(TARGET));
         given(roleRepository.findByUserId(TARGET.id())).willReturn(List.of());
 
         UserDetail detail = service.getUser(ADMIN.email(), TARGET.id());
 
         assertThat(detail.modules()).hasSize(3);
 
-        UserAccessResolver.AccessContext rootContext = context(ADMIN, ModuleRole.ADMIN, true);
-        given(accessResolver.resolveRead(ADMIN.email())).willReturn(rootContext);
         User pending = user(214L, "pending-detail@example.com", UserStatus.PENDING, null);
-        given(accessResolver.requireVisibleUser(rootContext, pending.id())).willReturn(pending);
+        given(userRepository.findById(pending.id())).willReturn(Optional.of(pending));
         assertThat(service.getUser(ADMIN.email(), pending.id()).modules()).hasSize(3);
+
+        assertThatThrownBy(() -> service.getUser(ADMIN.email(), null))
+                .isInstanceOf(UserNotFoundException.class);
+    }
+
+    private void givenReaderActor() {
+        given(userRepository.findByEmail(READER.email())).willReturn(Optional.of(READER));
+        given(roleRepository.findByUserId(READER.id())).willReturn(List.of(
+                new UserModuleRole(READER.id(), USERS_MODULE.id(), ModuleRole.READER)));
     }
 
     private static User argThatUser(java.util.function.Predicate<User> predicate) {
         return org.mockito.ArgumentMatchers.<User>argThat(user -> predicate.test(user));
-    }
-
-    private static UserAccessResolver.AccessContext context(
-            User actor, ModuleRole role, boolean includesRoot) {
-        return new UserAccessResolver.AccessContext(
-                actor,
-                role,
-                List.of(ROOT, SCOPE, CHILD),
-                Set.of(ROOT.id(), SCOPE.id(), CHILD.id()),
-                includesRoot);
     }
 
     private static Group group(Long id, String name, Long parentId) {

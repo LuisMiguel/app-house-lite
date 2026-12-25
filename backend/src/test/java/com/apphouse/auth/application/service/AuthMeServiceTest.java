@@ -8,15 +8,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.apphouse.auth.domain.model.AccessDenialReason;
-import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.authorization.domain.model.AccessScope;
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.AuthorizationContext;
+import com.apphouse.authorization.domain.model.ScopeType;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.auth.domain.model.CurrentUser;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
-import com.apphouse.users.domain.model.InvalidEmailException;
+import com.apphouse.users.domain.model.ModuleRole;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
-import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Instant;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,15 +28,15 @@ class AuthMeServiceTest {
 
     private static final Instant CREATED_AT = Instant.parse("2026-01-01T00:00:00Z");
 
-    private UserRepository userRepository;
+    private AuthorizationUseCase authorization;
     private GroupRepository groupRepository;
     private AuthMeService service;
 
     @BeforeEach
     void setUp() {
-        userRepository = mock(UserRepository.class);
+        authorization = mock(AuthorizationUseCase.class);
         groupRepository = mock(GroupRepository.class);
-        service = new AuthMeService(userRepository, groupRepository);
+        service = new AuthMeService(authorization, groupRepository);
     }
 
     private static User user(UserStatus status, Long groupId) {
@@ -42,10 +44,15 @@ class AuthMeServiceTest {
                 CREATED_AT, null, null);
     }
 
+    private static AuthorizationContext context(User user) {
+        return new AuthorizationContext(
+                user, ModuleRole.NO_ACCESS, ScopeType.GLOBAL, AccessScope.empty());
+    }
+
     @Test
     void approvedUserWithGroupReturnsCurrentUserWithGroup() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.APPROVED, 7L)));
+        when(authorization.authenticate("ADA@Gmail.com"))
+                .thenReturn(context(user(UserStatus.APPROVED, 7L)));
         when(groupRepository.findById(7L))
                 .thenReturn(Optional.of(new Group(7L, "Root", "Root group", null, CREATED_AT)));
 
@@ -57,8 +64,8 @@ class AuthMeServiceTest {
 
     @Test
     void propagatesUserAndGroupVersions() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(new User(1L, "ada@gmail.com", "Ada", "Lovelace",
+        when(authorization.authenticate("ada@gmail.com"))
+                .thenReturn(context(new User(1L, "ada@gmail.com", "Ada", "Lovelace",
                         UserStatus.APPROVED, 7L, CREATED_AT, null, null, 2)));
         when(groupRepository.findById(7L))
                 .thenReturn(Optional.of(
@@ -72,8 +79,8 @@ class AuthMeServiceTest {
 
     @Test
     void approvedUserWithoutGroupReturnsNullGroup() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.APPROVED, null)));
+        when(authorization.authenticate("ada@gmail.com"))
+                .thenReturn(context(user(UserStatus.APPROVED, null)));
 
         CurrentUser current = service.currentUser("ada@gmail.com");
 
@@ -84,8 +91,8 @@ class AuthMeServiceTest {
 
     @Test
     void approvedUserWhoseGroupNoLongerExistsReturnsNullGroup() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.APPROVED, 99L)));
+        when(authorization.authenticate("ada@gmail.com"))
+                .thenReturn(context(user(UserStatus.APPROVED, 99L)));
         when(groupRepository.findById(99L)).thenReturn(Optional.empty());
 
         CurrentUser current = service.currentUser("ada@gmail.com");
@@ -95,51 +102,30 @@ class AuthMeServiceTest {
     }
 
     @Test
-    void pendingUserIsDenied() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.PENDING, null)));
+    void nonApprovedOrMissingUserIsRejectedWithAuthenticationRequired() {
+        when(authorization.authenticate("pending@gmail.com"))
+                .thenThrow(new AuthenticationRequiredException("not approved"));
 
-        assertDenied("ada@gmail.com", AccessDenialReason.USER_PENDING);
+        assertThatThrownBy(() -> service.currentUser("pending@gmail.com"))
+                .isInstanceOf(AuthenticationRequiredException.class);
         verify(groupRepository, never()).findById(org.mockito.ArgumentMatchers.anyLong());
     }
 
     @Test
-    void rejectedUserIsDenied() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.REJECTED, null)));
+    void invalidBlankOrNullEmailIsRejectedWithoutQueryingGroup() {
+        when(authorization.authenticate(null))
+                .thenThrow(new AuthenticationRequiredException("required"));
+        when(authorization.authenticate("   "))
+                .thenThrow(new AuthenticationRequiredException("required"));
+        when(authorization.authenticate("bad"))
+                .thenThrow(new AuthenticationRequiredException("invalid"));
 
-        assertDenied("ada@gmail.com", AccessDenialReason.USER_REJECTED);
-    }
-
-    @Test
-    void disabledUserIsDenied() {
-        when(userRepository.findByEmail("ada@gmail.com"))
-                .thenReturn(Optional.of(user(UserStatus.DISABLED, null)));
-
-        assertDenied("ada@gmail.com", AccessDenialReason.USER_DISABLED);
-    }
-
-    @Test
-    void missingUserIsDenied() {
-        when(userRepository.findByEmail("missing@gmail.com")).thenReturn(Optional.empty());
-
-        assertDenied("missing@gmail.com", AccessDenialReason.USER_PENDING);
-    }
-
-    @Test
-    void nullBlankOrInvalidEmailIsDeniedWithoutQueryingGroup() {
-        assertDenied(null, AccessDenialReason.USER_PENDING);
-        assertDenied("   ", AccessDenialReason.USER_PENDING);
-
-        when(userRepository.findByEmail("bad")).thenThrow(new InvalidEmailException("bad"));
-        assertDenied("bad", AccessDenialReason.USER_PENDING);
+        assertThatThrownBy(() -> service.currentUser(null))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.currentUser("   "))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.currentUser("bad"))
+                .isInstanceOf(AuthenticationRequiredException.class);
         verifyNoInteractions(groupRepository);
-    }
-
-    private void assertDenied(String email, AccessDenialReason reason) {
-        assertThatThrownBy(() -> service.currentUser(email))
-                .isInstanceOf(AuthAccessDeniedException.class)
-                .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
-                .isEqualTo(reason);
     }
 }

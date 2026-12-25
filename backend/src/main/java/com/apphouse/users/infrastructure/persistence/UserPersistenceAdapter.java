@@ -1,5 +1,6 @@
 package com.apphouse.users.infrastructure.persistence;
 
+import com.apphouse.authorization.infrastructure.persistence.GroupScopeSpecification;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.port.out.UserRepository;
@@ -7,6 +8,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 
 /**
  * Adaptador JPA del puerto {@link UserRepository}.
@@ -55,12 +58,9 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public List<User> findVisible(UserQuery query, int page, int size) {
-        return repository.findVisible(
-                        query.status(),
-                        query.groupId(),
-                        query.visibleGroupIds(),
-                        query.includeWithoutGroup(),
-                        PageRequest.of(page, size))
+        PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
+        return repository.findAll(visibleSpecification(query), pageRequest)
+                .getContent()
                 .stream()
                 .map(mapper::toDomain)
                 .toList();
@@ -68,11 +68,7 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public long countVisible(UserQuery query) {
-        return repository.countVisible(
-                query.status(),
-                query.groupId(),
-                query.visibleGroupIds(),
-                query.includeWithoutGroup());
+        return repository.count(visibleSpecification(query));
     }
 
     @Override
@@ -85,6 +81,20 @@ public class UserPersistenceAdapter implements UserRepository {
     @Override
     public User save(User user) {
         return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(user)));
+    }
+
+    private static Specification<UserJpaEntity> visibleSpecification(UserQuery query) {
+        Specification<UserJpaEntity> specification = (root, cq, builder) -> builder.conjunction();
+        if (query.status() != null) {
+            specification = specification.and((root, cq, builder) ->
+                    builder.equal(root.get("status"), query.status()));
+        }
+        if (query.groupId() != null) {
+            specification = specification.and((root, cq, builder) ->
+                    builder.equal(root.get("groupId"), query.groupId()));
+        }
+        return specification.and(GroupScopeSpecification.withinScope(
+                "groupId", query.visibleGroupIds(), query.includeWithoutGroup()));
     }
 
     private static String normalize(String email) {

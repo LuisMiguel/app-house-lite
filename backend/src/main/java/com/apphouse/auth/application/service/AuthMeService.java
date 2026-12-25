@@ -1,15 +1,12 @@
 package com.apphouse.auth.application.service;
 
-import com.apphouse.auth.domain.model.AccessDenialReason;
-import com.apphouse.auth.domain.model.AuthAccessDeniedException;
+import com.apphouse.authorization.domain.model.AuthorizationContext;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.auth.domain.model.CurrentUser;
 import com.apphouse.auth.domain.port.in.AuthMeUseCase;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
-import com.apphouse.users.domain.model.InvalidEmailException;
 import com.apphouse.users.domain.model.User;
-import com.apphouse.users.domain.model.UserStatus;
-import com.apphouse.users.domain.port.out.UserRepository;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -19,30 +16,18 @@ import java.util.Optional;
  */
 public class AuthMeService implements AuthMeUseCase {
 
-    private final UserRepository userRepository;
+    private final AuthorizationUseCase authorization;
     private final GroupRepository groupRepository;
 
-    public AuthMeService(UserRepository userRepository, GroupRepository groupRepository) {
-        this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
+    public AuthMeService(AuthorizationUseCase authorization, GroupRepository groupRepository) {
+        this.authorization = Objects.requireNonNull(authorization, "authorization must not be null");
         this.groupRepository = Objects.requireNonNull(groupRepository, "groupRepository must not be null");
     }
 
     @Override
     public CurrentUser currentUser(String email) {
-        if (email == null || email.isBlank()) {
-            throw new AuthAccessDeniedException(AccessDenialReason.USER_PENDING);
-        }
-        User user;
-        try {
-            String normalizedEmail = User.normalizeEmail(email);
-            user = userRepository.findByEmail(normalizedEmail)
-                    .orElseThrow(() -> new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
-        } catch (InvalidEmailException ex) {
-            throw new AuthAccessDeniedException(AccessDenialReason.USER_PENDING);
-        }
-        if (user.status() != UserStatus.APPROVED) {
-            throw new AuthAccessDeniedException(reasonFor(user.status()));
-        }
+        AuthorizationContext context = authorization.authenticate(email);
+        User user = context.actor();
 
         Long resolvedGroupId = null;
         String resolvedGroupName = null;
@@ -58,14 +43,5 @@ public class AuthMeService implements AuthMeUseCase {
         return new CurrentUser(
                 user.email(), user.firstName(), user.lastName(), resolvedGroupId, resolvedGroupName,
                 user.version(), resolvedGroupVersion);
-    }
-
-    private static AccessDenialReason reasonFor(UserStatus status) {
-        return switch (status) {
-            case PENDING -> AccessDenialReason.USER_PENDING;
-            case REJECTED -> AccessDenialReason.USER_REJECTED;
-            case DISABLED -> AccessDenialReason.USER_DISABLED;
-            case APPROVED -> null;
-        };
     }
 }

@@ -1,9 +1,9 @@
 package com.apphouse.users.infrastructure.config;
 
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.application.service.InitialAdminService;
-import com.apphouse.users.application.service.UserAccessResolver;
 import com.apphouse.users.application.service.UserAdministrationService;
 import com.apphouse.users.application.service.UserVisibleModulesService;
 import com.apphouse.users.domain.port.in.InitialAdminUseCase;
@@ -69,11 +69,11 @@ public class UserConfiguration {
 
     @Bean
     public UserModulesUseCase userModulesUseCase(
-            UserRepository userRepository,
+            AuthorizationUseCase authorizationUseCase,
             UserModuleRoleRepository userModuleRoleRepository,
             ModuleRepository moduleRepository) {
         return new UserVisibleModulesService(
-                userRepository, userModuleRoleRepository, moduleRepository);
+                authorizationUseCase, userModuleRoleRepository, moduleRepository);
     }
 
     @Bean
@@ -84,30 +84,20 @@ public class UserConfiguration {
     }
 
     @Bean
-    public UserAccessResolver userAccessResolver(
-            GroupRepository groupRepository,
-            UserRepository userRepository,
-            UserModuleRoleRepository userModuleRoleRepository,
-            ModuleRepository moduleRepository) {
-        return new UserAccessResolver(
-                groupRepository, userRepository, userModuleRoleRepository, moduleRepository);
-    }
-
-    @Bean
     public UserAdministrationUseCase userAdministrationUseCase(
             UserRepository userRepository,
             UserModuleRoleRepository userModuleRoleRepository,
             GroupRepository groupRepository,
             ModuleRepository moduleRepository,
             UserNotificationPort userNotificationPort,
-            UserAccessResolver userAccessResolver) {
+            AuthorizationUseCase authorizationUseCase) {
         return new UserAdministrationService(
                 userRepository,
                 userModuleRoleRepository,
                 groupRepository,
                 moduleRepository,
                 userNotificationPort,
-                userAccessResolver,
+                authorizationUseCase,
                 Clock.systemUTC());
     }
 }

@@ -35,13 +35,13 @@ src/main/java/com/apphouse/
 │   │   │                                   UpdateGroupCommand, MoveGroupCommand,
 │   │   │                                   GroupUserSummary, GroupUserPage y excepciones
 │   │   │                                   de dominio (nombre duplicado, ciclo, raíz
-│   │   │                                   protegida, hijos, usuarios, alcance y acceso)
+│   │   │                                   protegida, hijos, usuarios y alcance)
 │   │   └── port/
 │   │       ├── in/                         GroupHierarchyUseCase, GroupManagementUseCase
 │   │       └── out/GroupRepository.java    puerto de persistencia
-│   ├── application/service/                GroupHierarchyService (moveGroup / findSubtree),
-│   │                                       GroupManagementService y GroupAccessResolver
-│   │                                       (autorización provisional ADR-015)
+│   ├── application/service/                GroupHierarchyService (moveGroup / findSubtree)
+│   │                                       y GroupManagementService (autorización con
+│   │                                       AuthorizationUseCase)
 │   ├── api/
 │   │   ├── GroupController.java            CRUD, árbol, mover y usuarios de /api/v1/groups
 │   │   ├── dto/                            CreateGroupRequest, UpdateGroupRequest,
@@ -54,12 +54,13 @@ src/main/java/com/apphouse/
 ├── modules/
 │   ├── domain/
 │   │   ├── model/                          Module, DeclaredModule, ModuleUpdateCommand,
-│   │   │                                   ModuleNotFoundException, ModuleAccessDeniedException,
+│   │   │                                   ModuleNotFoundException,
 │   │   │                                   SystemModuleProtectedException
 │   │   └── port/
 │   │       ├── in/ModuleCatalogUseCase.java   catálogo (listar, consultar, modificar)
 │   │       └── out/ModuleRepository.java      puerto de persistencia
-│   ├── application/service/ModuleCatalogService.java  roles provisionales, sistema y versión
+│   ├── application/service/ModuleCatalogService.java  catálogo con AuthorizationUseCase,
+│   │                                                   sistema y versión
 │   ├── api/
 │   │   ├── ModuleController.java           GET/PUT /api/v1/modules y GET /api/v1/modules/{code}
 │   │   ├── dto/                            ModuleResponse, UpdateModuleRequest
@@ -84,9 +85,23 @@ src/main/java/com/apphouse/
 │   └── infrastructure/
 │       ├── config/                         AuthConfiguration y AuthSettings
 │       ├── events/NoOpAccessEventPublisher.java
-│       └── security/                       SecurityConfiguration, OAuth2LoginSuccessHandler,
+│       └── security/                       SecurityConfiguration, ApprovedUserFilter,
+│                                           OAuth2LoginSuccessHandler,
 │                                           OAuth2LoginFailureHandler, GoogleIdentityMapper,
 │                                           AuthEntryPoint, AuthAccessDeniedHandler
+├── authorization/
+│   ├── domain/
+│   │   ├── model/                          ModuleOperation, ScopeType, AccessScope,
+│   │   │                                   AuthorizationContext, ModulePolicy, ScopeFilter y
+│   │   │                                   excepciones (AuthenticationRequiredException,
+│   │   │                                   ModuleInaccessibleException,
+│   │   │                                   ScopeViolationException,
+│   │   │                                   WriteOperationForbiddenException)
+│   │   └── port/in/AuthorizationUseCase.java  permisos efectivos, alcance y escritura
+│   ├── application/service/                AuthorizationService (motor sin caché)
+│   └── infrastructure/
+│       ├── config/AuthorizationConfiguration.java
+│       └── persistence/GroupScopeSpecification.java  filtro JPA reutilizable por subárbol
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User (transiciones de estado, withDetails,
@@ -99,9 +114,9 @@ src/main/java/com/apphouse/
 │   │       │                               UserAdministrationUseCase
 │   │       └── out/                        UserRepository, UserModuleRoleRepository,
 │   │                                       UserNotificationPort
-│   ├── application/service/                InitialAdminService, UserVisibleModulesService,
-│   │                                       UserAdministrationService y UserAccessResolver
-│   │                                       (autorización provisional ADR-016)
+│   ├── application/service/                InitialAdminService, UserVisibleModulesService y
+│   │                                       UserAdministrationService (autorización con
+│   │                                       AuthorizationUseCase)
 │   ├── api/
 │   │   ├── UserModulesController.java      GET /api/v1/me/modules
 │   │   ├── UserAdministrationController.java  administración de usuarios (/api/v1/users)
@@ -225,11 +240,12 @@ opcional) y `active` mediante `PUT` con la `version` leída previamente.
   `app_module`; si falta alguno el arranque falla con un mensaje que enumera los códigos ausentes
   (`Missing modules declared in code: [...]`). No modifica datos y es idempotente. Todo módulo
   futuro referenciado en código debe añadirse a `DeclaredModule` y a una migración.
-- **Roles (comprobación provisional, ADR-014, RSK-003 de DESIGN-012)**:
+- **Roles (motor de autorización, HIST-015)**:
   `GET /api/v1/modules` y `GET /api/v1/modules/{code}` requieren usuario `APPROVED` y rol `READER`
-  o `ADMIN` sobre el módulo `modules`; `PUT /api/v1/modules/{code}` exige `ADMIN`. La ausencia de
-  fila o `NO_ACCESS` equivale a acceso denegado (`403 FORBIDDEN` uniforme). La comprobación queda
-  aislada en `ModuleCatalogService` para que HIST-015 la sustituya sin tocar API ni persistencia.
+  o `ADMIN` sobre el módulo `modules`; `PUT /api/v1/modules/{code}` exige `ADMIN`. Usuario no
+  aprobado o inexistente responde `401 UNAUTHENTICATED`; ausencia de fila, `NO_ACCESS` o módulo
+  inactivo responde `404 RESOURCE_NOT_FOUND`. La comprobación delega en `AuthorizationUseCase`
+  (ver [Autorización](#autorización)).
 - **Módulos del sistema**: intentar desactivar (`active: false`) cualquiera de `users`, `groups`,
   `modules` o `access-logs` responde `409 SYSTEM_MODULE_PROTECTED`. Los módulos de negocio pueden
   desactivarse y reactivarse.
@@ -242,6 +258,38 @@ opcional) y `active` mediante `PUT` con la `version` leída previamente.
   `fieldErrors[].code = REQUIRED`), guarda con la versión recibida y devuelve la nueva versión;
   si está obsoleta responde `409 OPTIMISTIC_LOCK_CONFLICT`. El `PUT` requiere sesión y CSRF
   (`XSRF-TOKEN` + `X-XSRF-TOKEN`), como el resto de operaciones de escritura.
+
+## Autorización
+
+El módulo `authorization` (HIST-015, ADR-017) centraliza los permisos efectivos. `AuthorizationService`
+es Java puro y resuelve en **cada petición** desde los repositorios (usuario, módulo, roles y
+subárbol), sin caché: un cambio de rol, grupo o estado se aplica en la siguiente petición sin nuevo
+login. La precedencia es:
+
+1. **Sesión y usuario (401)**: sesión autenticada y usuario existente en estado `APPROVED`; si no,
+   `401 UNAUTHENTICATED` uniforme. `ApprovedUserFilter` revalida el usuario en cada petición no
+   pública (excluye `/api/v1/ping`, flujo OAuth2/login, `/actuator/health/**`, `/error`,
+   `/v3/api-docs/**` y `/swagger-ui/**`) y delega en el `@RestControllerAdvice`; no limpia la sesión,
+   de modo que un usuario rehabilitado recupera el acceso sin nuevo login.
+2. **Acceso al módulo (404)**: en operaciones por módulo, módulo inexistente o inactivo, sin fila de
+   rol o con `NO_ACCESS` → `404 RESOURCE_NOT_FOUND`.
+3. **Alcance del elemento o grupo (404)**: el grupo propietario debe estar en el subárbol visible del
+   actor; los elementos sin grupo solo son visibles si el alcance incluye la raíz (usuario sin
+   grupo o grupo inexistente → sin alcance). Se comprueba antes que el rol de escritura.
+4. **Rol de escritura (403)**: leer permite `READER`/`ADMIN`; escribir exige `ADMIN`. Un `READER`
+   escribiendo dentro de su alcance recibe `403 FORBIDDEN`.
+5. **Reglas de negocio propias**: validación, estado, versión y códigos `409` específicos (incluido
+   `GROUP_MOVE_OUT_OF_SCOPE` al mover un grupo a un destino existente fuera del subárbol).
+
+Regla por módulo y operación (`ModulePolicy`): `modules` tiene alcance `GLOBAL` (catálogo sin grupos);
+`users`, `groups`, `access-logs` y los módulos futuros tienen alcance `GROUP_SUBTREE`. El filtro de
+subárbol es reutilizable: `GroupScopeSpecification.withinScope(...)` para consultas JPA (usado por
+`UserSpringDataRepository`/`UserPersistenceAdapter`) y `ScopeFilter.byGroup(...)` en memoria; ambos
+aplican la misma condición (grupo visible, o sin grupo si el alcance incluye la raíz). Los
+controladores traducen las excepciones de autorización a las respuestas uniformes `401`/`404`/`403`.
+En `users`, `groups` y `modules` los códigos HTTP cambian respecto a versiones anteriores: no
+aprobado → `401` (antes `403`), sin rol/`NO_ACCESS`/módulo inactivo o fuera de alcance → `404`
+(antes `403` en lecturas), y `403` queda para escritura sin `ADMIN` en alcance, CSRF o login rechazado.
 
 ## Administrador inicial
 
@@ -301,9 +349,10 @@ Sesión, cookies y CSRF:
   `/api/v1/auth/me`, `/api/v1/auth/logout` y las APIs de negocio, requiere sesión autenticada.
 - `GET /api/v1/auth/me` responde `200` con
   `{"email","firstName","lastName","group":{"id","name","version"}|null,"version"}`;
-  revalida en cada llamada que el usuario exista y siga `APPROVED` y resuelve su grupo si existe
-  (`group: null` si no tiene grupo o el grupo ya no existe). Sin sesión devuelve `401`; si el
-  usuario dejó de estar aprobado, `403` uniforme.
+  revalida en cada llamada que el usuario exista y siga `APPROVED` (vía `AuthorizationUseCase` y
+  `ApprovedUserFilter`) y resuelve su grupo si existe (`group: null` si no tiene grupo o el grupo ya
+  no existe). Sin sesión, usuario inexistente o usuario no aprobado devuelve `401 UNAUTHENTICATED`
+  uniforme.
 - `POST /api/v1/auth/logout`: con sesión autenticada y CSRF válido (cookie `XSRF-TOKEN` +
   cabecera `X-XSRF-TOKEN` con el valor plano de la cookie) invalida la sesión, limpia el
   `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin sesión responde `401`
@@ -326,9 +375,9 @@ en ese documento.
 |---|---|---|
 | Validación de entrada (incluye `fieldErrors` con `field`, `code` y `message`) | `400` | `VALIDATION_ERROR` |
 | Petición mal formada o error de contenedor no de validación | `400` | `MALFORMED_REQUEST` |
-| Sin sesión autenticada | `401` | `UNAUTHENTICATED` |
-| Acceso denegado, login rechazado, `/me` no aprobado o CSRF inválido | `403` | `FORBIDDEN` |
-| Recurso o ruta inexistente | `404` | `RESOURCE_NOT_FOUND` |
+| Sin sesión, usuario inexistente o usuario no `APPROVED` (revalidado en cada petición) | `401` | `UNAUTHENTICATED` |
+| Escritura con rol distinto de `ADMIN` dentro del alcance, login rechazado o CSRF inválido | `403` | `FORBIDDEN` |
+| Ruta/recurso inexistente, módulo inaccesible (inactivo, sin fila o `NO_ACCESS`) o elemento/grupo fuera del alcance visible | `404` | `RESOURCE_NOT_FOUND` |
 | Verbo HTTP no permitido | `405` | `METHOD_NOT_ALLOWED` |
 | Conflicto de versión (bloqueo optimista) | `409` | `OPTIMISTIC_LOCK_CONFLICT` |
 | Intento de desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`) | `409` | `SYSTEM_MODULE_PROTECTED` |
@@ -414,7 +463,8 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `ErrorCodesCatalogTest` | Catálogo `docs/api/error-codes.md` sincronizado con `ErrorCode`/`FieldErrorCode` (incluye `SYSTEM_MODULE_PROTECTED`) |
 | `GroupPersistenceIntegrationTest`, `UserPersistenceIntegrationTest`, `UserModuleRolePersistenceIntegrationTest`, `ModulePersistenceIntegrationTest`, `InitialAdminIntegrationTest`, `PingApiIntegrationTest`, `ApiDocsDisabledByDefaultTest`, `AuthApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `GroupsApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` | `@SpringBootTest` + PostgreSQL efímero (Testcontainers) y/o MockMvc |
 | `UserNotificationIntegrationTest`, `UserNotificationFailureIntegrationTest` | Integración con servidor SMTP simulado `FakeSmtpServer` (éxito y fallo de envío) |
-| `UserAccessResolverTest`, `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de autorización, caso de uso, controlador, dominio, mapper y adaptador SMTP |
+| `AuthorizationServiceTest`, `ScopeFilterTest`, `ExampleResourceAuthorizationTest`, `ApprovedUserFilterTest` | Unitarias (JUnit 5 + Mockito) del motor de autorización, política por módulo/operación, árbol de tres niveles, alcance, precedencia 401/404/403, filtro de consultas en memoria, recurso de ejemplo en `src/test` y filtro de sesión `ApprovedUserFilter` |
+| `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de caso de uso, controlador, dominio, mapper y adaptador SMTP |
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
 | `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api` y `users.api`) |
 
@@ -470,7 +520,7 @@ versión, limpieza de datos de prueba y contrato OpenAPI.
 
 HIST-014 añade pruebas unitarias de dominio (`User` con todas las transiciones, `withDetails`,
 `changeGroup` y versión), `UserAccessResolver` (rol `users`, subárbol, usuarios sin grupo visibles
-solo con alcance sobre la raíz), `UserAdministrationService` (listado/filtros, detalle con módulos,
+solo con alcance sobre la raíz; sustituido por el motor en HIST-015), `UserAdministrationService` (listado/filtros, detalle con módulos,
 contador, modificación, grupo, rol, aprobar/rechazar/reabrir/deshabilitar/rehabilitar, tope de
 roles, protecciones propia y del último administrador y fallo de correo no revertido), adaptador
 SMTP, mapper y controlador. `UsersAdministrationApiIntegrationTest` cubre con MockMvc, sesión y CSRF
@@ -481,6 +531,24 @@ y `UserNotificationFailureIntegrationTest` usan `FakeSmtpServer` (puerto dinámi
 correo de bienvenida, aviso a administradores del grupo raíz al registrarse o reabrir y que un fallo
 SMTP no revierte la operación y queda en el log sin datos sensibles. Los datos de prueba se limpian
 tras cada test preservando raíz, módulos semilla y administrador inicial.
+
+HIST-015 añade el motor de autorización (`AuthorizationServiceTest` con 401 por email inválido,
+inexistente o no aprobado; 404 por módulo inexistente, inactivo, `NO_ACCESS` o sin fila; `READER`
+lectura y 403 en escritura; `ADMIN` lectura/escritura; `GLOBAL` para `modules` y `GROUP_SUBTREE`
+para `access-logs` y resto; árbol de tres niveles; usuario sin grupo; precedencia con 404 de alcance
+antes de 403; y dos lecturas seguidas sin caché), `ScopeFilterTest` (límites: alcance vacío,
+elementos sin grupo y raíz), el recurso de ejemplo solo en `src/test/java/com/apphouse/authorization/example`
+(dos módulos, tres roles, tres niveles, listado filtrado, acceso/creación fuera de alcance 404,
+`READER` escribiendo en alcance 403 y módulo inactivo/sin rol 404) y `ApprovedUserFilterTest`
+(rutas públicas, anónimo, aprobado, no aprobado/desconocido/email inválido → `InsufficientAuthenticationException`).
+`UserPersistenceIntegrationTest` verifica `GroupScopeSpecification` frente a `ScopeFilter` sobre un
+árbol de tres niveles y usuarios sin grupo. Las pruebas de integración existentes se actualizan a
+los nuevos códigos: no aprobado → `401 UNAUTHENTICATED`; `NO_ACCESS`, sin rol, módulo desactivado o
+fuera de alcance → `404 RESOURCE_NOT_FOUND` antes que `403`; `READER` escribiendo en alcance →
+`403 FORBIDDEN`; sin sesión → `401`; `/api/v1/ping` y login siguen públicos; `/api/v1/auth/me` no
+aprobado → `401`; se conservan `409` específicos (`GROUP_MOVE_OUT_OF_SCOPE`, etc.). El contrato
+`/v3/api-docs` y las descripciones OpenAPI alinean las respuestas: las lecturas ya no declaran
+`403`, mientras las escrituras conservan `403` para rol distinto de `ADMIN` en alcance o CSRF.
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -493,23 +561,23 @@ una cobertura `>= 80 %` (gate 3 del framework).
 |---|---|
 
 | `GET /api/v1/ping` | `200` con `{"status":"ok"}`; público |
-| `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`), ambos con `version`; `401`/`403` uniformes |
+| `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`), ambos con `version`; `401 UNAUTHENTICATED` uniforme si no hay sesión, el usuario no existe o no está `APPROVED` |
 | `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF; `401`/`403` uniformes |
-| `GET /api/v1/modules` | `200` con la lista de módulos (incluidos inactivos), ordenada por `code`; requiere rol `READER` o `ADMIN` sobre `modules`; `401`/`403` uniformes |
-| `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `404 RESOURCE_NOT_FOUND` si no existe; `401`/`403`/`404` |
+| `GET /api/v1/modules` | `200` con la lista de módulos (incluidos inactivos), ordenada por `code`; requiere rol `READER` o `ADMIN` sobre `modules`; `401`/`404` (sin rol, `NO_ACCESS` o inactivo) |
+| `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `401`/`404 RESOURCE_NOT_FOUND` si no existe, está inactivo o no hay rol/`NO_ACCESS` |
 | `PUT /api/v1/modules/{code}` | `200` con el módulo actualizado y la nueva `version`; cuerpo con `name`, `description`, `active` y `version`; `code` inmutable; requiere rol `ADMIN` sobre `modules`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 SYSTEM_MODULE_PROTECTED`/`409 OPTIMISTIC_LOCK_CONFLICT`. No hay `POST` ni `DELETE` (`405 METHOD_NOT_ALLOWED`) |
-| `GET /api/v1/me/modules` | `200` con los módulos activos del usuario autenticado `APPROVED` con rol `READER`/`ADMIN`, incluido su `role` y ordenados por `code`; los inactivos quedan ocultos; `401`/`403` uniformes |
+| `GET /api/v1/me/modules` | `200` con los módulos activos del usuario autenticado `APPROVED` con rol `READER`/`ADMIN`, incluido su `role` y ordenados por `code`; los inactivos quedan ocultos; `401` uniforme |
 | `POST /api/v1/groups` | `201` con el grupo creado (`id`, `name`, `description`, `parentId`, `createdAt`, `version`); cuerpo con `name` (obligatorio, máximo 120), `description` (máximo 500) y `parentId`; requiere rol `ADMIN` sobre `groups`, sesión y CSRF; `400`/`401`/`403`/`404` (padre inexistente o fuera del subárbol)/`409 GROUP_NAME_DUPLICATED` |
-| `GET /api/v1/groups` | `200` con la lista plana del subárbol visible ordenada por `id`; requiere rol `READER` o `ADMIN` sobre `groups`; `401`/`403`/`404` (sin rol, `NO_ACCESS` o sin grupo) |
-| `GET /api/v1/groups/tree` | `200` con el subárbol visible como árbol anidado (`children`); mismo alcance y rol que el listado; `401`/`403`/`404` |
-| `GET /api/v1/groups/{id}` | `200` con el grupo visible; `404 RESOURCE_NOT_FOUND` si no existe o queda fuera del subárbol; mismo rol que el listado; `401`/`403`/`404` |
+| `GET /api/v1/groups` | `200` con la lista plana del subárbol visible ordenada por `id`; requiere rol `READER` o `ADMIN` sobre `groups`; `401`/`404` (sin rol, `NO_ACCESS`, sin grupo o alcance vacío) |
+| `GET /api/v1/groups/tree` | `200` con el subárbol visible como árbol anidado (`children`); mismo alcance y rol que el listado; `401`/`404` |
+| `GET /api/v1/groups/{id}` | `200` con el grupo visible; `404 RESOURCE_NOT_FOUND` si no existe o queda fuera del subárbol; mismo rol que el listado; `401`/`404` |
 | `PUT /api/v1/groups/{id}` | `200` con el grupo modificado y nueva `version`; cuerpo con `name`, `description` y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 GROUP_NAME_DUPLICATED`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `DELETE /api/v1/groups/{id}` | `204` sin cuerpo; elimina un grupo vacío del subárbol visible; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_HAS_CHILDREN`/`409 GROUP_HAS_USERS` |
 | `PUT /api/v1/groups/{id}/parent` | `200` con el grupo movido y nueva `version`; cuerpo con `parentId` y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404` (grupo o destino inexistente)/`409 GROUP_ROOT_PROTECTED`/`409 GROUP_CYCLE`/`409 GROUP_MOVE_OUT_OF_SCOPE`/`409 GROUP_NAME_DUPLICATED`/`409 OPTIMISTIC_LOCK_CONFLICT` |
-| `GET /api/v1/groups/{id}/users` | `200` con la página de usuarios (`content`, `page`, `size`, `totalElements`, `totalPages`), orden ascendente por `id` y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); requiere rol `READER` o `ADMIN`; `400`/`401`/`403`/`404` |
-| `GET /api/v1/users` | `200` con la página de usuarios visibles del subárbol (`UserPageResponse`) ordenada por `id`; filtros opcionales `status`, `groupId`, `page` y `size`; requiere rol `READER` o `ADMIN` sobre `users`; usuarios sin grupo (`PENDING`/`REJECTED`) visibles solo con alcance sobre la raíz; `400`/`401`/`403`/`404` |
-| `GET /api/v1/users/pending-count` | `200` con `{"count": n}` de usuarios `PENDING` visibles; requiere rol `READER` o `ADMIN` sobre `users`; `401`/`403`/`404` |
-| `GET /api/v1/users/{id}` | `200` con `UserDetailResponse`: datos, `version` y todos los módulos activos con `code`, `name` y rol (`NO_ACCESS` si no hay fila o el usuario está `PENDING`/`REJECTED`); requiere rol `READER` o `ADMIN`; `401`/`403`/`404` (también si el usuario queda fuera del alcance) |
+| `GET /api/v1/groups/{id}/users` | `200` con la página de usuarios (`content`, `page`, `size`, `totalElements`, `totalPages`), orden ascendente por `id` y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); requiere rol `READER` o `ADMIN`; `400`/`401`/`404` |
+| `GET /api/v1/users` | `200` con la página de usuarios visibles del subárbol (`UserPageResponse`) ordenada por `id`; filtros opcionales `status`, `groupId`, `page` y `size`; requiere rol `READER` o `ADMIN` sobre `users`; usuarios sin grupo (`PENDING`/`REJECTED`) visibles solo con alcance sobre la raíz; `400`/`401`/`404` |
+| `GET /api/v1/users/pending-count` | `200` con `{"count": n}` de usuarios `PENDING` visibles; requiere rol `READER` o `ADMIN` sobre `users`; `401`/`404` |
+| `GET /api/v1/users/{id}` | `200` con `UserDetailResponse`: datos, `version` y todos los módulos activos con `code`, `name` y rol (`NO_ACCESS` si no hay fila o el usuario está `PENDING`/`REJECTED`); requiere rol `READER` o `ADMIN`; `401`/`404` (también si el usuario queda fuera del alcance) |
 | `PATCH /api/v1/users/{id}` | `200` con `UserDetailResponse`; cuerpo con `firstName`/`lastName` (al menos uno, no vacíos, máximos 120/200) y `version`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `PUT /api/v1/users/{id}/group` | `200` con `UserDetailResponse`; cuerpo con `groupId` y `version`; solo `APPROVED`/`DISABLED` y grupo del subárbol visible; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `PUT /api/v1/users/{id}/modules/{moduleCode}/role` | `200` con `UserDetailResponse`; cuerpo con `role` (`NO_ACCESS`/`READER`/`ADMIN`); módulo activo y usuario `APPROVED`/`DISABLED`; aplica tope de roles y protecciones de rol propio y último administrador; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403 ROLE_EXCEEDS_OWN`/`404`/`409` |
@@ -536,8 +604,12 @@ exige `version` igual que el resto de modificaciones. HIST-014 añade al contrat
 operaciones de `/api/v1/users` con `sessionCookie`, esquemas `UserResponse`, `UserDetailResponse`,
 `UserPageResponse`, `UserModuleResponse`, `PendingCountResponse`, `UpdateUserRequest`,
 `UpdateUserGroupRequest`, `UpdateUserModuleRoleRequest`, `ApproveUserRequest` y `ErrorResponse`.
-Las anotaciones conviven con un customizer en `OpenApiConfiguration`. Para consultarlo, arranca en
-perfil `local`:
+Las anotaciones conviven con un customizer en `OpenApiConfiguration`. HIST-015 alinea las
+descripciones de 401/403/404 con la precedencia del motor: las operaciones de lectura de
+`/api/v1/modules`, `/api/v1/groups`, `/api/v1/users`, `/api/v1/auth/me` y `/api/v1/me/modules`
+dejan de declarar `403` (solo `401` y, si procede, `404`), y las de escritura conservan `403` para
+rol distinto de `ADMIN` en alcance o token CSRF inválido. Para consultarlo, arranca en perfil
+`local`:
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
@@ -596,6 +668,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-015): motor de autorización transversal (`authorization.domain` con `ModuleOperation`, `ScopeType`, `AccessScope`, `AuthorizationContext`, `ModulePolicy`, `ScopeFilter` y excepciones; puerto `AuthorizationUseCase`; `AuthorizationService` Java puro sin caché que lee estado en cada petición; `AuthorizationConfiguration`); `ApprovedUserFilter` en la cadena de seguridad revalida que el usuario autenticado exista y siga `APPROVED` en toda petición no pública y devuelve `401 UNAUTHENTICATED` uniforme sin limpiar la sesión; precedencia sesión (401) → acceso al módulo (404) → alcance de elemento/grupo (404) → rol de escritura (403) → reglas de negocio; política `GLOBAL` para `modules` y `GROUP_SUBTREE` para `users`, `groups`, `access-logs` y futuros; `GroupScopeSpecification` JPA reutilizable y `UserSpringDataRepository`/`UserPersistenceAdapter` con `JpaSpecificationExecutor`; migrados `UserAdministrationService`, `GroupManagementService`, `ModuleCatalogService`, `AuthMeService`, `UserVisibleModulesService` y controladores (traducción uniforme 401/404/403), eliminados `UserAccessResolver`, `GroupAccessResolver` y excepciones provisionales; códigos actualizados (no aprobado 401; `NO_ACCESS`/sin rol/módulo inactivo/fuera de alcance 404; `READER` escribiendo en alcance 403; se conserva `409 GROUP_MOVE_OUT_OF_SCOPE`); anotaciones OpenAPI de lecturas sin 403 y descripciones de 401/403/404 alineadas; pruebas `AuthorizationServiceTest`, `ScopeFilterTest`, recurso de ejemplo en `src/test/java/com/apphouse/authorization/example` (dos módulos, tres roles, tres niveles, 404 fuera de alcance, 403 `READER` escribiendo, 404 sin rol/inactivo), `ApprovedUserFilterTest`, `UserPersistenceIntegrationTest` con `GroupScopeSpecification` y actualización de `AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` y `PingApiIntegrationTest`; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-24 | Development Backend (HIST-014): API REST de administración de usuarios bajo `/api/v1/users` (`GET` paginado con filtros, `GET /pending-count`, `GET /{id}`, `PATCH /{id}`, `PUT /{id}/group`, `PUT /{id}/modules/{moduleCode}/role`, `POST /{id}/approve`, `/reject`, `/reopen`, `/disable`, `/enable`); dominio `users` con transiciones de estado, `withDetails`/`changeGroup` con versión y modelos de listado/detalle; `UserAccessResolver` provisional por rol `users` y subárbol (ADR-016); `UserAdministrationService` con tope de roles, protecciones propias y del último administrador; puertos/adaptadores JPA nuevos; correo de bienvenida y aviso de nuevos pendientes por `UserNotificationPort` y `SmtpUserNotificationAdapter` configurado por variables de entorno; códigos `INVALID_STATE_TRANSITION`, `ROLE_EXCEEDS_OWN`, `SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN` y `LAST_ADMIN_PROTECTED`; DTOs/mappers/OpenAPI; `FakeSmtpServer` y pruebas unitarias, de integración y de fallo de correo; README, `.env.example` y `docker-compose.yml` actualizados |
 | 2026-12-24 | Development Backend (HIST-013): API REST de gestión de grupos bajo `/api/v1/groups` (`POST`, `GET`, `GET /tree`, `GET /{id}`, `PUT /{id}`, `DELETE /{id}`, `PUT /{id}/parent` y `GET /{id}/users` paginado); dominio ampliado (`withDetails`, `changeParent` con versión, comandos, resumen/página de usuarios y excepciones); `GroupManagementUseCase`/`GroupManagementService` y `GroupAccessResolver` (autorización provisional por rol `READER`/`ADMIN` y subárbol visible, 404 para grupos ajenos o sin rol, 403 para escritura de `READER` o usuario no aprobado); puertos/adaptadores JPA con unicidad de nombre entre hermanos, borrado con verificación y paginación de usuarios; errores nuevos (`GROUP_NAME_DUPLICATED`, `GROUP_CYCLE`, `GROUP_MOVE_OUT_OF_SCOPE`, `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS`, `GROUP_ROOT_PROTECTED`); DTOs/mappers/OpenAPI; `docs/api/error-codes.md`; pruebas unitarias, de integración, OpenAPI y ArchUnit; README actualizado |
 | 2026-12-23 | Development Backend (HIST-012): catálogo de módulos `GET/PUT /api/v1/modules`, `GET /api/v1/modules/{code}` y `GET /api/v1/me/modules`; `DeclaredModule` como fuente única en código (`users`, `groups`, `modules`, `access-logs`), `ModuleCatalogUseCase`/`ModuleCatalogService` y `UserModulesUseCase`/`UserVisibleModulesService`; `ModuleController`, `UserModulesController`, DTOs/mappers y OpenAPI; comprobación provisional de rol sobre `modules` (`READER`/`ADMIN` lectura, `ADMIN` edición); `code` inmutable, bloqueo optimista con `version`, `409 SYSTEM_MODULE_PROTECTED` y `ApiException` en `shared/api/error`; `ModuleCatalogVerifier` de arranque; inactivos visibles en `/api/v1/modules` y ocultos en `/api/v1/me/modules`; sin `POST`/`DELETE` (`405`); `docs/api/error-codes.md`, `docs/design/DESIGN-012.md` y `docs/adr/ADR-014.md`; pruebas unitarias, de integración, arranque y OpenAPI; README actualizado |

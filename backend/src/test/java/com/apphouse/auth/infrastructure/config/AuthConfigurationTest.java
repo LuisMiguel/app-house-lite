@@ -8,6 +8,7 @@ import com.apphouse.auth.application.service.AuthMeService;
 import com.apphouse.auth.application.service.GoogleAuthenticationService;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.auth.infrastructure.events.NoOpAccessEventPublisher;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
@@ -30,7 +31,7 @@ class AuthConfigurationTest {
         assertThat(configuration.googleAuthenticationUseCase(
                         userRepository, publisher, groupRepository, notificationPort, settings))
                 .isInstanceOf(GoogleAuthenticationService.class);
-        assertThat(configuration.authMeUseCase(userRepository, groupRepository))
+        assertThat(configuration.authMeUseCase(mock(AuthorizationUseCase.class), groupRepository))
                 .isInstanceOf(AuthMeService.class);
     }
 

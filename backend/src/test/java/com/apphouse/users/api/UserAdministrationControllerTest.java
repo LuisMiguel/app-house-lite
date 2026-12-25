@@ -7,6 +7,10 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.model.ScopeViolationException;
+import com.apphouse.authorization.domain.model.WriteOperationForbiddenException;
 import com.apphouse.shared.api.error.ApiException;
 import com.apphouse.shared.api.error.ErrorCode;
 import com.apphouse.users.api.dto.ApproveUserRequest;
@@ -25,8 +29,6 @@ import com.apphouse.users.domain.model.SelfDisableForbiddenException;
 import com.apphouse.users.domain.model.SelfRoleReductionForbiddenException;
 import com.apphouse.users.domain.model.UpdateUserCommand;
 import com.apphouse.users.domain.model.User;
-import com.apphouse.users.domain.model.UserAccessDeniedException;
-import com.apphouse.users.domain.model.UserAccessUnavailableException;
 import com.apphouse.users.domain.model.UserDetail;
 import com.apphouse.users.domain.model.UserModuleEntry;
 import com.apphouse.users.domain.model.UserNotFoundException;
@@ -39,6 +41,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 
 class UserAdministrationControllerTest {
@@ -66,13 +69,22 @@ class UserAdministrationControllerTest {
     @Test
     void translatesDomainExceptionsToHttpSemantics() {
         given(useCase.getUser(eq("actor@example.com"), eq(1L)))
-                .willThrow(new UserAccessDeniedException("denied"));
+                .willThrow(new AuthenticationRequiredException("unauthenticated"));
         assertThatThrownBy(() -> controller.get(1L, authentication))
-                .isInstanceOf(AccessDeniedException.class);
+                .isInstanceOf(InsufficientAuthenticationException.class);
 
         given(useCase.getUser(eq("actor@example.com"), eq(1L)))
-                .willThrow(new UserAccessUnavailableException("unavailable"));
+                .willThrow(new ModuleInaccessibleException("module"));
         assertApiCode(() -> controller.get(1L, authentication), ErrorCode.RESOURCE_NOT_FOUND);
+
+        given(useCase.getUser(eq("actor@example.com"), eq(1L)))
+                .willThrow(new ScopeViolationException("scope"));
+        assertApiCode(() -> controller.get(1L, authentication), ErrorCode.RESOURCE_NOT_FOUND);
+
+        given(useCase.getUser(eq("actor@example.com"), eq(1L)))
+                .willThrow(new WriteOperationForbiddenException("forbidden"));
+        assertThatThrownBy(() -> controller.get(1L, authentication))
+                .isInstanceOf(AccessDeniedException.class);
 
         given(useCase.getUser(eq("actor@example.com"), eq(1L)))
                 .willThrow(new UserNotFoundException("missing"));

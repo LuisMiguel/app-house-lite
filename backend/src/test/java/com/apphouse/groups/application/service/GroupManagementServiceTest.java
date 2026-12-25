@@ -10,10 +10,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.apphouse.authorization.application.service.AuthorizationService;
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.model.ScopeViolationException;
+import com.apphouse.authorization.domain.model.WriteOperationForbiddenException;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.model.CreateGroupCommand;
 import com.apphouse.groups.domain.model.Group;
-import com.apphouse.groups.domain.model.GroupAccessDeniedException;
-import com.apphouse.groups.domain.model.GroupAccessUnavailableException;
 import com.apphouse.groups.domain.model.GroupCycleException;
 import com.apphouse.groups.domain.model.GroupHasChildrenException;
 import com.apphouse.groups.domain.model.GroupHasUsersException;
@@ -61,11 +65,12 @@ class GroupManagementServiceTest {
     private final UserModuleRoleRepository userModuleRoleRepository =
             mock(UserModuleRoleRepository.class);
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
+    private final AuthorizationUseCase authorization = new AuthorizationService(
+            userRepository, moduleRepository, userModuleRoleRepository, groupRepository);
     private final GroupManagementService service = new GroupManagementService(
             groupRepository,
             userRepository,
-            userModuleRoleRepository,
-            moduleRepository,
+            authorization,
             CLOCK);
 
     private final User admin = user(100L, "admin@example.com", UserStatus.APPROVED, 2L);
@@ -120,13 +125,13 @@ class GroupManagementServiceTest {
 
         assertThatThrownBy(() -> service.createGroup(
                         admin.email(), new CreateGroupCommand("Orphan", null, 999L)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.createGroup(
                         admin.email(), new CreateGroupCommand("Outside child", null, 6L)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.createGroup(
                         admin.email(), new CreateGroupCommand("No parent", null, null)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(groupRepository, never()).existsByParentIdAndName(any(), any());
         verify(groupRepository, never()).save(any());
     }
@@ -171,9 +176,9 @@ class GroupManagementServiceTest {
         givenGroup(OUTSIDE);
 
         assertThatThrownBy(() -> service.getGroup(reader.email(), 6L))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.getGroup(reader.email(), 999L))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
     }
 
     @Test
@@ -181,36 +186,41 @@ class GroupManagementServiceTest {
         givenActor(admin, ModuleRole.NO_ACCESS, VISIBLE_SUBTREE);
 
         assertThatThrownBy(() -> service.listGroups(admin.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
 
         givenActor(admin, null, VISIBLE_SUBTREE);
 
         assertThatThrownBy(() -> service.listGroups(admin.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
 
         given(userRepository.findByEmail(admin.email())).willReturn(Optional.of(admin));
         given(moduleRepository.findByCode("groups")).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.listGroups(admin.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ModuleInaccessibleException.class);
     }
 
     @Test
     void readerCannotWrite() {
         givenActor(reader, ModuleRole.READER, VISIBLE_SUBTREE);
+        givenGroup(SCOPE);
+        givenGroup(CHILD);
+        givenGroup(GRANDCHILD);
 
         assertThatThrownBy(() -> service.createGroup(
                         reader.email(), new CreateGroupCommand("New", null, 2L)))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(WriteOperationForbiddenException.class);
         assertThatThrownBy(() -> service.updateGroup(
                         reader.email(), 3L, new UpdateGroupCommand("New", null, 0)))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(WriteOperationForbiddenException.class);
         assertThatThrownBy(() -> service.deleteGroup(reader.email(), 4L))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(WriteOperationForbiddenException.class);
         assertThatThrownBy(() -> service.moveGroup(
                         reader.email(), 4L, new MoveGroupCommand(2L, 0)))
-                .isInstanceOf(GroupAccessDeniedException.class);
-        verifyNoInteractions(groupRepository);
+                .isInstanceOf(WriteOperationForbiddenException.class);
+        verify(groupRepository, never()).save(any());
+        verify(groupRepository, never()).deleteById(any());
+        verify(groupRepository, never()).existsByParentIdAndName(any(), any());
     }
 
     @Test
@@ -219,19 +229,19 @@ class GroupManagementServiceTest {
         given(userRepository.findByEmail(pending.email())).willReturn(Optional.of(pending));
 
         assertThatThrownBy(() -> service.listGroups(pending.email()))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         verifyNoInteractions(moduleRepository);
 
         given(userRepository.findByEmail("ghost@example.com")).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.listGroups("ghost@example.com"))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.listGroups("not-an-email"))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.listGroups("  "))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.listGroups(null))
-                .isInstanceOf(GroupAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
     }
 
     @Test
@@ -244,19 +254,19 @@ class GroupManagementServiceTest {
                         noGroup.id(), GROUPS_MODULE.id(), ModuleRole.ADMIN)));
 
         assertThatThrownBy(() -> service.listGroups(noGroup.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
 
         User missingGroup = user(105L, "missing@example.com", UserStatus.APPROVED, 77L);
         givenActor(missingGroup, ModuleRole.ADMIN, List.of());
 
         assertThatThrownBy(() -> service.listGroups(missingGroup.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
 
         User inconsistentGroup = user(106L, "inconsistent@example.com", UserStatus.APPROVED, 78L);
         givenActor(inconsistentGroup, ModuleRole.ADMIN, List.of(SCOPE));
 
         assertThatThrownBy(() -> service.listGroups(inconsistentGroup.email()))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
     }
 
     @Test
@@ -325,7 +335,7 @@ class GroupManagementServiceTest {
 
         assertThatThrownBy(() -> service.updateGroup(
                         admin.email(), 6L, new UpdateGroupCommand("Renamed", null, 0)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(groupRepository, never()).save(any());
     }
 
@@ -378,6 +388,7 @@ class GroupManagementServiceTest {
     void moveRootGroupIsProtected() {
         givenActor(rootAdmin, ModuleRole.ADMIN, List.of(ROOT, SCOPE));
         givenGroup(ROOT);
+        givenGroup(SCOPE);
 
         assertThatThrownBy(() -> service.moveGroup(
                         rootAdmin.email(), 1L, new MoveGroupCommand(2L, 0)))
@@ -421,7 +432,7 @@ class GroupManagementServiceTest {
 
         assertThatThrownBy(() -> service.moveGroup(
                         admin.email(), 3L, new MoveGroupCommand(999L, 0)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(groupRepository, never()).save(any());
     }
 
@@ -444,7 +455,7 @@ class GroupManagementServiceTest {
 
         assertThatThrownBy(() -> service.moveGroup(
                         admin.email(), 3L, new MoveGroupCommand(null, 0)))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(groupRepository, never()).save(any());
     }
 
@@ -534,7 +545,7 @@ class GroupManagementServiceTest {
         givenGroup(OUTSIDE);
 
         assertThatThrownBy(() -> service.deleteGroup(admin.email(), 6L))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
         verify(groupRepository, never()).deleteById(any());
     }
 
@@ -598,7 +609,7 @@ class GroupManagementServiceTest {
         givenGroup(OUTSIDE);
 
         assertThatThrownBy(() -> service.listGroupUsers(admin.email(), 6L, -1, 0))
-                .isInstanceOf(GroupAccessUnavailableException.class);
+                .isInstanceOf(ScopeViolationException.class);
     }
 
     private void givenAdminScope() {

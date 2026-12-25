@@ -3,10 +3,10 @@ package com.apphouse.users.infrastructure.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.application.service.InitialAdminService;
-import com.apphouse.users.application.service.UserAccessResolver;
 import com.apphouse.users.application.service.UserAdministrationService;
 import com.apphouse.users.application.service.UserVisibleModulesService;
 import com.apphouse.users.domain.port.in.UserAdministrationUseCase;
@@ -38,6 +38,7 @@ class UserConfigurationTest {
 
         ModuleRepository moduleRepository = mock(ModuleRepository.class);
         GroupRepository groupRepository = mock(GroupRepository.class);
+        AuthorizationUseCase authorizationUseCase = mock(AuthorizationUseCase.class);
         assertThat(userMapper).isNotNull();
         assertThat(userRepository).isInstanceOf(UserPersistenceAdapter.class);
         assertThat(roleMapper).isNotNull();
@@ -49,22 +50,19 @@ class UserConfigurationTest {
                         moduleRepository))
                 .isInstanceOf(InitialAdminService.class);
         UserModulesUseCase userModulesUseCase = configuration.userModulesUseCase(
-                userRepository, roleRepository, moduleRepository);
+                authorizationUseCase, roleRepository, moduleRepository);
         assertThat(userModulesUseCase).isInstanceOf(UserVisibleModulesService.class);
 
         UserNotificationPort notificationPort = configuration.userNotificationPort(
                 mock(JavaMailSender.class), "no-reply@apphouse.local");
         assertThat(notificationPort).isInstanceOf(SmtpUserNotificationAdapter.class);
-        UserAccessResolver accessResolver = configuration.userAccessResolver(
-                groupRepository, userRepository, roleRepository, moduleRepository);
-        assertThat(accessResolver).isNotNull();
         UserAdministrationUseCase administrationUseCase = configuration.userAdministrationUseCase(
                 userRepository,
                 roleRepository,
                 groupRepository,
                 moduleRepository,
                 notificationPort,
-                accessResolver);
+                authorizationUseCase);
         assertThat(administrationUseCase).isInstanceOf(UserAdministrationService.class);
     }
 }

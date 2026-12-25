@@ -198,7 +198,7 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
     @Test
     void createGroupEnforcesRoleAndSubtreeVisibility() throws Exception {
         expectCreateStatus(reader.email(), 403, "FORBIDDEN");
-        expectCreateStatus(pending.email(), 403, "FORBIDDEN");
+        expectCreateStatus(pending.email(), 401, "UNAUTHENTICATED");
         expectCreateStatus(noAccess.email(), 404, "RESOURCE_NOT_FOUND");
         expectCreateStatus(noRole.email(), 404, "RESOURCE_NOT_FOUND");
         expectCreateStatus(noGroupAdmin.email(), 404, "RESOURCE_NOT_FOUND");
@@ -253,8 +253,8 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
         mockMvc.perform(get("/api/v1/groups").with(user(pending.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
@@ -291,8 +291,8 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
         mockMvc.perform(get("/api/v1/groups/" + child.id()).with(user(pending.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
@@ -618,8 +618,8 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
         mockMvc.perform(get("/api/v1/groups/" + usersGroup.id() + "/users")
                         .with(user(pending.email())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
         mockMvc.perform(get("/api/v1/groups/" + usersGroup.id() + "/users")
                         .with(user(noRole.email())))
                 .andExpect(status().isNotFound())
@@ -642,7 +642,8 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/groups'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups'].get.responses['401']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/groups'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/groups'].get.responses['403']")
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/groups'].get.responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups'].get.security[0].sessionCookie")
                         .exists())
@@ -652,7 +653,7 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/groups/tree'].get.responses['401']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/tree'].get.responses['403']")
-                        .exists())
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/tree'].get.responses['404']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/tree'].get"
@@ -663,7 +664,7 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}'].get.responses['401']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}'].get.responses['403']")
-                        .exists())
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}'].get.responses['404']")
                         .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}'].get"
@@ -719,7 +720,7 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}/users'].get"
                         + ".responses['401']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}/users'].get"
-                        + ".responses['403']").exists())
+                        + ".responses['403']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}/users'].get"
                         + ".responses['404']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/groups/{id}/users'].get"

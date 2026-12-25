@@ -15,7 +15,9 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 
 class UserPersistenceAdapterTest {
 
@@ -88,27 +90,31 @@ class UserPersistenceAdapterTest {
     }
 
     @Test
-    void findVisiblePassesQueryAndPaginationAndMapsResults() {
+    void findVisiblePassesSpecificationAndPaginationAndMapsResults() {
         UserQuery query = new UserQuery(
                 UserStatus.APPROVED, Set.of(4L, 5L), true, 5L);
-        given(repository.findVisible(
-                        UserStatus.APPROVED, 5L, Set.of(4L, 5L), true, PageRequest.of(1, 2)))
-                .willReturn(List.of(entity("user@example.com")));
+        PageRequest expectedPage = PageRequest.of(1, 2,
+                org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.ASC, "id"));
+        given(repository.findAll(any(Specification.class), any(PageRequest.class)))
+                .willReturn(new PageImpl<>(
+                        List.of(entity("user@example.com")), expectedPage, 1));
 
         List<User> users = adapter.findVisible(query, 1, 2);
 
         assertThat(users).extracting(User::email).containsExactly("user@example.com");
-        verify(repository).findVisible(
-                UserStatus.APPROVED, 5L, Set.of(4L, 5L), true, PageRequest.of(1, 2));
+        ArgumentCaptor<PageRequest> pageCaptor = ArgumentCaptor.forClass(PageRequest.class);
+        verify(repository).findAll(any(Specification.class), pageCaptor.capture());
+        assertThat(pageCaptor.getValue()).isEqualTo(expectedPage);
     }
 
     @Test
-    void countVisiblePassesQueryAndReturnsCount() {
+    void countVisiblePassesSpecificationAndReturnsCount() {
         UserQuery query = new UserQuery(UserStatus.PENDING, Set.of(4L), false, null);
-        given(repository.countVisible(UserStatus.PENDING, null, Set.of(4L), false))
-                .willReturn(7L);
+        given(repository.count(any(Specification.class))).willReturn(7L);
 
         assertThat(adapter.countVisible(query)).isEqualTo(7L);
+        verify(repository).count(any(Specification.class));
     }
 
     @Test

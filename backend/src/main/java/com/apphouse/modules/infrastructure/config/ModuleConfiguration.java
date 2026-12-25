@@ -1,10 +1,9 @@
 package com.apphouse.modules.infrastructure.config;
 
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.modules.application.service.ModuleCatalogService;
 import com.apphouse.modules.domain.port.in.ModuleCatalogUseCase;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
-import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
-import com.apphouse.users.domain.port.out.UserRepository;
 import com.apphouse.modules.infrastructure.bootstrap.ModuleCatalogVerifier;
 import com.apphouse.modules.infrastructure.persistence.ModuleMapper;
 import com.apphouse.modules.infrastructure.persistence.ModulePersistenceAdapter;
@@ -31,11 +30,9 @@ public class ModuleConfiguration {
 
     @Bean
     public ModuleCatalogUseCase moduleCatalogUseCase(
-            UserRepository userRepository,
-            UserModuleRoleRepository userModuleRoleRepository,
+            AuthorizationUseCase authorizationUseCase,
             ModuleRepository moduleRepository) {
-        return new ModuleCatalogService(
-                userRepository, userModuleRoleRepository, moduleRepository);
+        return new ModuleCatalogService(authorizationUseCase, moduleRepository);
     }
 
     @Bean

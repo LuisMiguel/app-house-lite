@@ -1,5 +1,9 @@
 package com.apphouse.groups.api;
 
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.model.ScopeViolationException;
+import com.apphouse.authorization.domain.model.WriteOperationForbiddenException;
 import com.apphouse.groups.api.dto.CreateGroupRequest;
 import com.apphouse.groups.api.dto.GroupResponse;
 import com.apphouse.groups.api.dto.GroupTreeNodeResponse;
@@ -9,8 +13,6 @@ import com.apphouse.groups.api.dto.UpdateGroupRequest;
 import com.apphouse.groups.api.mapper.GroupResponseMapper;
 import com.apphouse.groups.domain.model.CreateGroupCommand;
 import com.apphouse.groups.domain.model.Group;
-import com.apphouse.groups.domain.model.GroupAccessDeniedException;
-import com.apphouse.groups.domain.model.GroupAccessUnavailableException;
 import com.apphouse.groups.domain.model.GroupHasChildrenException;
 import com.apphouse.groups.domain.model.GroupHasUsersException;
 import com.apphouse.groups.domain.model.GroupMoveOutOfScopeException;
@@ -37,6 +39,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -93,13 +96,13 @@ public class GroupController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -144,19 +147,13 @@ public class GroupController {
                     array = @ArraySchema(schema = @Schema(implementation = GroupResponse.class))))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Sin rol o sin grupo visible",
+            description = "Sin rol, con NO_ACCESS o sin grupo visible",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -185,19 +182,13 @@ public class GroupController {
                             schema = @Schema(implementation = GroupTreeNodeResponse.class))))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Sin rol o sin grupo visible",
+            description = "Sin rol, con NO_ACCESS o sin grupo visible",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -226,19 +217,13 @@ public class GroupController {
                     schema = @Schema(implementation = GroupResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Grupo inexistente o fuera del subárbol visible",
+            description = "Grupo inexistente, fuera del subárbol visible o sin rol visible",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -275,13 +260,13 @@ public class GroupController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -327,13 +312,13 @@ public class GroupController {
     @ApiResponse(responseCode = "204", description = "Grupo eliminado")
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -381,13 +366,13 @@ public class GroupController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -443,19 +428,13 @@ public class GroupController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Grupo inexistente o fuera del subárbol visible",
+            description = "Grupo inexistente, fuera del subárbol visible o sin rol visible",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -475,11 +454,15 @@ public class GroupController {
     }
 
     private static RuntimeException translate(RuntimeException ex) {
-        if (ex instanceof GroupAccessDeniedException) {
-            return new AccessDeniedException("Access denied");
+        if (ex instanceof AuthenticationRequiredException) {
+            return new InsufficientAuthenticationException("Authentication required");
         }
-        if (ex instanceof GroupAccessUnavailableException || ex instanceof GroupNotFoundException) {
+        if (ex instanceof ModuleInaccessibleException || ex instanceof ScopeViolationException
+                || ex instanceof GroupNotFoundException) {
             return new ApiException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        if (ex instanceof WriteOperationForbiddenException) {
+            return new AccessDeniedException("Access denied");
         }
         if (ex instanceof GroupNameDuplicatedException) {
             return new ApiException(ErrorCode.GROUP_NAME_DUPLICATED);

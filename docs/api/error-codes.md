@@ -25,9 +25,9 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 |---|---|---|
 | `VALIDATION_ERROR` | 400 | La petición no supera la validación de entrada; `fieldErrors` detalla cada campo. |
 | `MALFORMED_REQUEST` | 400 | La petición está mal formada (JSON ilegible o error de contenedor no de validación). |
-| `UNAUTHENTICATED` | 401 | Falta sesión autenticada o el proveedor de identidad no autenticó la petición. |
-| `FORBIDDEN` | 403 | El usuario autenticado no tiene permiso, la cuenta no está aprobada o el token CSRF no es válido. |
-| `RESOURCE_NOT_FOUND` | 404 | El recurso o la ruta solicitados no existen. |
+| `UNAUTHENTICATED` | 401 | Falta sesión autenticada, el usuario no existe o no está `APPROVED` (la sesión se revalida en cada petición), o el proveedor de identidad no autenticó la petición. |
+| `FORBIDDEN` | 403 | El usuario tiene un rol distinto de `ADMIN` en una operación de escritura dentro de su alcance, la cuenta es rechazada en el login o el token CSRF no es válido. |
+| `RESOURCE_NOT_FOUND` | 404 | La ruta o el recurso no existen, el módulo es inaccesible (inexistente, inactivo, sin fila de rol o `NO_ACCESS`) o el elemento/grupo queda fuera del alcance visible. |
 | `METHOD_NOT_ALLOWED` | 405 | El verbo HTTP no está permitido en la ruta solicitada. |
 | `OPTIMISTIC_LOCK_CONFLICT` | 409 | La entidad fue modificada por otra operación desde la versión enviada; hay que recargar y reintentar. |
 | `SYSTEM_MODULE_PROTECTED` | 409 | No se puede desactivar un módulo del sistema (`users`, `groups`, `modules`, `access-logs`). |

@@ -1,6 +1,6 @@
 package com.apphouse.users.api;
 
-import com.apphouse.modules.domain.model.ModuleAccessDeniedException;
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
 import com.apphouse.shared.api.error.ErrorResponse;
 import com.apphouse.users.api.dto.MeModuleResponse;
 import com.apphouse.users.api.mapper.MeModuleResponseMapper;
@@ -13,7 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -40,7 +40,8 @@ public class UserModulesController {
     @Operation(
             summary = "Módulos visibles del usuario",
             description = "Devuelve solo los módulos activos sobre los que el usuario tiene rol "
-                    + "READER o ADMIN, junto con su rol. Los módulos inactivos quedan ocultos.",
+                    + "READER o ADMIN, junto con su rol. Los módulos inactivos quedan ocultos. "
+                    + "Requiere sesión de un usuario APPROVED.",
             tags = "users",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -52,13 +53,7 @@ public class UserModulesController {
                             schema = @Schema(implementation = MeModuleResponse.class))))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado: la cuenta no está aprobada",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -67,8 +62,8 @@ public class UserModulesController {
         try {
             return responseMapper.toResponses(
                     userModulesUseCase.visibleModules(authentication.getName()));
-        } catch (ModuleAccessDeniedException ex) {
-            throw new AccessDeniedException("Access denied");
+        } catch (AuthenticationRequiredException ex) {
+            throw new InsufficientAuthenticationException("Authentication required");
         }
     }
 }

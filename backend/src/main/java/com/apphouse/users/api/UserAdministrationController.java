@@ -1,5 +1,9 @@
 package com.apphouse.users.api;
 
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.model.ScopeViolationException;
+import com.apphouse.authorization.domain.model.WriteOperationForbiddenException;
 import com.apphouse.shared.api.error.ApiException;
 import com.apphouse.shared.api.error.ErrorCode;
 import com.apphouse.shared.api.error.ErrorResponse;
@@ -17,8 +21,6 @@ import com.apphouse.users.domain.model.RoleExceedsOwnException;
 import com.apphouse.users.domain.model.SelfDisableForbiddenException;
 import com.apphouse.users.domain.model.SelfRoleReductionForbiddenException;
 import com.apphouse.users.domain.model.UpdateUserCommand;
-import com.apphouse.users.domain.model.UserAccessDeniedException;
-import com.apphouse.users.domain.model.UserAccessUnavailableException;
 import com.apphouse.users.domain.model.UserNotFoundException;
 import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.in.UserAdministrationUseCase;
@@ -33,6 +35,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -88,13 +91,7 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -135,13 +132,7 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = PendingCountResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -176,19 +167,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = UserDetailResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = JSON,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "Usuario inexistente o fuera del alcance visible",
+            description = "Usuario inexistente, fuera del alcance visible o sin rol",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -222,13 +207,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -283,13 +268,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -342,7 +327,7 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -402,7 +387,7 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -454,13 +439,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = UserDetailResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -500,13 +485,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = UserDetailResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -547,13 +532,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = UserDetailResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -593,13 +578,13 @@ public class UserAdministrationController {
                     schema = @Schema(implementation = UserDetailResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(
             responseCode = "403",
-            description = "Acceso denegado o token CSRF inválido",
+            description = "Rol distinto de ADMIN en alcance o token CSRF inválido",
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -626,11 +611,15 @@ public class UserAdministrationController {
     }
 
     private static RuntimeException translate(RuntimeException ex) {
-        if (ex instanceof UserAccessDeniedException) {
-            return new AccessDeniedException("Access denied");
+        if (ex instanceof AuthenticationRequiredException) {
+            return new InsufficientAuthenticationException("Authentication required");
         }
-        if (ex instanceof UserAccessUnavailableException || ex instanceof UserNotFoundException) {
+        if (ex instanceof ModuleInaccessibleException || ex instanceof ScopeViolationException
+                || ex instanceof UserNotFoundException) {
             return new ApiException(ErrorCode.RESOURCE_NOT_FOUND);
+        }
+        if (ex instanceof WriteOperationForbiddenException) {
+            return new AccessDeniedException("Access denied");
         }
         if (ex instanceof InvalidStateTransitionException) {
             return new ApiException(ErrorCode.INVALID_STATE_TRANSITION);

@@ -8,13 +8,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.apphouse.support.PostgresTestSupport;
+import com.apphouse.users.domain.model.User;
+import com.apphouse.users.domain.model.UserStatus;
+import com.apphouse.users.domain.port.out.UserRepository;
+import java.time.Instant;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import com.apphouse.support.PostgresTestSupport;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
@@ -24,6 +31,18 @@ class PingApiIntegrationTest extends PostgresTestSupport {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @AfterEach
+    void cleanTestData() {
+        new JdbcTemplate(dataSource).update(
+                "DELETE FROM app_user WHERE email LIKE 'ping-it-%'");
+    }
 
     @Test
     void pingReturns200WithExactJson() throws Exception {
@@ -51,7 +70,12 @@ class PingApiIntegrationTest extends PostgresTestSupport {
 
     @Test
     void unknownRouteReturns404ResourceNotFound() throws Exception {
-        mockMvc.perform(get("/api/v1/inexistente").with(user("tester")))
+        Instant now = Instant.now();
+        User actor = userRepository.save(new User(
+                null, "ping-it-user@example.com", "Ping", "User",
+                UserStatus.APPROVED, null, now, now, null));
+
+        mockMvc.perform(get("/api/v1/inexistente").with(user(actor.email())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"))

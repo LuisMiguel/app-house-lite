@@ -95,8 +95,6 @@ class UserAdministrationDomainModelsTest {
     @Test
     void domainExceptionsExposeMessage() {
         assertThat(new InvalidStateTransitionException("state")).hasMessage("state");
-        assertThat(new UserAccessDeniedException("denied")).hasMessage("denied");
-        assertThat(new UserAccessUnavailableException("unavailable")).hasMessage("unavailable");
         assertThat(new UserNotFoundException("missing")).hasMessage("missing");
         assertThat(new RoleExceedsOwnException("role")).hasMessage("role");
         assertThat(new SelfDisableForbiddenException("self-disable")).hasMessage("self-disable");

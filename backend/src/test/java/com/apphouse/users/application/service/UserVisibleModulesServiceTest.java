@@ -6,7 +6,11 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import com.apphouse.modules.domain.model.ModuleAccessDeniedException;
+import com.apphouse.authorization.domain.model.AccessScope;
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
+import com.apphouse.authorization.domain.model.AuthorizationContext;
+import com.apphouse.authorization.domain.model.ScopeType;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.modules.domain.model.Module;
 import com.apphouse.modules.domain.port.out.ModuleRepository;
 import com.apphouse.users.domain.model.ModuleRole;
@@ -15,10 +19,8 @@ import com.apphouse.users.domain.model.UserModuleRole;
 import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.model.UserVisibleModule;
 import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
-import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class UserVisibleModulesServiceTest {
@@ -38,12 +40,12 @@ class UserVisibleModulesServiceTest {
     private static final Module LEGACY_MODULE =
             new Module(5L, "legacy", "Legacy", "Legacy module", false, 4);
 
-    private final UserRepository userRepository = mock(UserRepository.class);
+    private final AuthorizationUseCase authorization = mock(AuthorizationUseCase.class);
     private final UserModuleRoleRepository roleRepository =
             mock(UserModuleRoleRepository.class);
     private final ModuleRepository moduleRepository = mock(ModuleRepository.class);
     private final UserVisibleModulesService service = new UserVisibleModulesService(
-            userRepository, roleRepository, moduleRepository);
+            authorization, roleRepository, moduleRepository);
 
     @Test
     void returnsOnlyActiveModulesWithReaderOrAdminRoleAndTheirRole() {
@@ -75,44 +77,50 @@ class UserVisibleModulesServiceTest {
         given(roleRepository.findByUserId(5L)).willReturn(List.of());
         given(moduleRepository.findAll()).willReturn(List.of(USERS_MODULE, GROUPS_MODULE));
 
-        assertThat(service.visibleModules("actor@example.com")).isEmpty();
+        assertThat(service.visibleModules(" Actor@Example.COM ")).isEmpty();
     }
 
     @Test
-    void throwsAccessDeniedWhenUserDoesNotExist() {
-        given(userRepository.findByEmail("missing@example.com")).willReturn(Optional.empty());
+    void propagatesAuthenticationRequiredWhenUserDoesNotExist() {
+        given(authorization.authenticate("missing@example.com"))
+                .willThrow(new AuthenticationRequiredException("missing"));
 
         assertThatThrownBy(() -> service.visibleModules("missing@example.com"))
-                .isInstanceOf(ModuleAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         verifyNoInteractions(roleRepository, moduleRepository);
     }
 
     @Test
-    void throwsAccessDeniedWhenUserIsNotApproved() {
-        User pending = new User(
-                6L, "pending@example.com", "Ada", "Lovelace", UserStatus.PENDING, null,
-                NOW, null, null, 0);
-        given(userRepository.findByEmail("pending@example.com"))
-                .willReturn(Optional.of(pending));
+    void propagatesAuthenticationRequiredWhenUserIsNotApproved() {
+        given(authorization.authenticate("pending@example.com"))
+                .willThrow(new AuthenticationRequiredException("not approved"));
 
         assertThatThrownBy(() -> service.visibleModules("pending@example.com"))
-                .isInstanceOf(ModuleAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         verifyNoInteractions(roleRepository, moduleRepository);
     }
 
     @Test
-    void throwsAccessDeniedWhenEmailIsInvalidOrBlank() {
+    void propagatesAuthenticationRequiredWhenEmailIsInvalidOrBlank() {
+        given(authorization.authenticate(null))
+                .willThrow(new AuthenticationRequiredException("required"));
+        given(authorization.authenticate("  "))
+                .willThrow(new AuthenticationRequiredException("required"));
+        given(authorization.authenticate("not-an-email"))
+                .willThrow(new AuthenticationRequiredException("invalid"));
+
         assertThatThrownBy(() -> service.visibleModules(null))
-                .isInstanceOf(ModuleAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.visibleModules("  "))
-                .isInstanceOf(ModuleAccessDeniedException.class);
+                .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.visibleModules("not-an-email"))
-                .isInstanceOf(ModuleAccessDeniedException.class);
-        verifyNoInteractions(userRepository, roleRepository, moduleRepository);
+                .isInstanceOf(AuthenticationRequiredException.class);
+        verifyNoInteractions(roleRepository, moduleRepository);
     }
 
     private void givenApprovedActor() {
-        given(userRepository.findByEmail("actor@example.com"))
-                .willReturn(Optional.of(APPROVED_USER));
+        given(authorization.authenticate(" Actor@Example.COM "))
+                .willReturn(new AuthorizationContext(
+                        APPROVED_USER, ModuleRole.NO_ACCESS, ScopeType.GLOBAL, AccessScope.empty()));
     }
 }

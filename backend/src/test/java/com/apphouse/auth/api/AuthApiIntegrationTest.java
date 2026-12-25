@@ -174,7 +174,7 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void meReturns403UniformWhenUserIsNoLongerApproved() throws Exception {
+    void meReturns401UniformWhenUserIsNoLongerApproved() throws Exception {
         String email = "auth-it-disabled@gmail.com";
         Long rootGroupId = groupRepository.findRoot().orElseThrow().id();
         User approved = saveUser(email, UserStatus.APPROVED, rootGroupId);
@@ -187,10 +187,10 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 approved.lastAccessAt()));
 
         mockMvc.perform(get("/api/v1/auth/me").session(login.session()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403))
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"))
-                .andExpect(jsonPath("$.message").value("Acceso denegado"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"))
+                .andExpect(jsonPath("$.message").value("No autenticado"))
                 .andExpect(jsonPath("$.details").isEmpty())
                 .andExpect(jsonPath("$.fieldErrors").isEmpty())
                 .andExpect(jsonPath("$.path").value("/api/v1/auth/me"))
@@ -355,7 +355,8 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['200']").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['401']").exists())
-                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['403']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.responses['403']")
+                        .doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/me'].get.security[0].sessionCookie").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/auth/logout'].post.responses['204']").exists())
