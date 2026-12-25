@@ -79,6 +79,7 @@ Lee el REPORT una vez. Si necesitas volver a algo, localízalo con `grep` y lee 
 
 ## Entrada
 Existe el REPORT con verify en OK (y operación si aplica) y hay una PR abierta. Si falta algo: recomendación Rechazado indicando qué falta.
+Lee el DESIGN por secciones: `grep -n "^#"` y lee solo Solución, Componentes y APIs, Riesgos, desviaciones registradas y Trazabilidad.
 
 ## Procedimiento
 1. **Reverificación.** `git diff --stat <commit verificado>..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json`: si no está vacío, lo verificado ya no vale → Rechazado, vuelve a verify.

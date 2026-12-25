@@ -120,6 +120,7 @@ Lee `docs/framework/FRAMEWORK.md` (§4 gates, §5, §7), `docs/framework/standar
 
 ## Entrada
 Implementación terminada, compila y hay tests. Si no, devuelve BLOQUEADO → dev sin verificar nada más.
+Lee el DESIGN por secciones: `grep -n "^#"` y lee solo Alcance y criterios de aceptación, la sección de pruebas, Plan y etapas y Riesgos.
 
 ## Alcance de esta pasada (ahorra trabajo sin perder rigor)
 - Primera iteración: todos los gates aplicables.

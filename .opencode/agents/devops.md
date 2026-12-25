@@ -165,6 +165,7 @@ Feature: siempre. Bugfix/Refactor: solo si cambia config, Docker, scripts, depen
 
 ## Entrada
 `dev` ha terminado y el DESIGN dice qué debe medirse (versiones, salud, tamaños). Si falta, devuélvelo a architect.
+Lee el DESIGN por secciones: `grep -n "^#"` y lee solo Plan y etapas, la sección de despliegue (versiones de imagen, salud, tamaños, arranque) y Riesgos.
 
 ## Procedimiento
 1. **Versiones.** Imágenes con tag exacto, nunca `latest`; resuélvelo con `docker manifest inspect` (digest) y comprueba vulnerabilidades con OSV en una sola llamada a `POST https://api.osv.dev/v1/querybatch` (`{"queries":[...]}`), con el control `org.apache.logging.log4j:log4j-core` 2.14.1 (Maven) como primera consulta: debe devolver avisos; si sale vacío, la consulta no es fiable. No uses `/v1/query`: devuelve el texto completo de cada aviso. Críticas/altas en la imagen de runtime: `VOLVER A: architect`.
@@ -173,6 +174,8 @@ Feature: siempre. Bugfix/Refactor: solo si cambia config, Docker, scripts, depen
    - Build: `time docker build ...`.   Salidas acotadas: `docker build` con `--progress=quiet` salvo que falle (entonces repite sin él); `docker history` sin `--no-trunc` (para secretos en capas usa `docker image inspect --format '{{json .Config.Env}}'` y revisa `.dockerignore`); `docker compose run` o `logs` solo con `--tail 40`. El build `--no-cache` de reproducibilidad, una sola vez. y tamaño con `docker image inspect --format '{{.Size}}'`.
    - Arranque: `docker compose up -d --wait`; estado con `docker compose ps`. Las pruebas HTTP van contra `http://dind:<puerto>` (los puertos se publican en el daemon `dind`, no en `localhost`).
    - Health y recuperación: consulta el endpoint de salud y reinicia un servicio para ver que vuelve.
+   - Arranque fallido (configuración inválida): una sola llamada, con salida mínima: `timeout 60 docker compose … run --rm --no-deps -e LOGGING_LEVEL_ROOT=ERROR -e SPRING_MAIN_BANNER_MODE=off -e <VARIABLE>=<valor inválido> backend`. Comprueba que aparece el mensaje de fallo esperado. No lances `run -d` + `logs` + `rm`: son más steps y cuestan más que la traza.
+   - `docker compose logs`: siempre con `--tail 40`.
    - Reproducibilidad: segundo build sin caché cuando el DESIGN lo pida.
 4. **Limpieza.** `docker compose down` (sin `-v`) al terminar. Nunca `prune` ni borres volúmenes ajenos.
 5. **Estático** (cada punto con fichero:línea): puertos y redes, políticas de reinicio, cero secretos (`grep`).
