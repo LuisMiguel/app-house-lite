@@ -7,15 +7,17 @@ Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acc
 (login con Google OAuth2/OIDC y sesión HTTP), HIST-011 (códigos de error estables y bloqueo
 optimista), HIST-012 (catálogo de módulos y módulos visibles del usuario), HIST-013 (grupos),
 HIST-014 (administración de usuarios), HIST-015 (motor de autorización), HIST-016 (registro de
-accesos y auditoría de cambios administrativos) y HIST-017 (redirecciones fijas del login al
-frontend, sesión/cookie y CSRF same-origin). Expone
+accesos y auditoría de cambios administrativos), HIST-017 (redirecciones fijas del login al
+frontend, sesión/cookie y CSRF same-origin) y HIST-018 (módulos de negocio `mailbox` y
+`mail-filters` y bloqueo distribuido de tareas programadas con ShedLock sobre PostgreSQL).
+Expone
 `GET /api/v1/ping`, centraliza el manejo de errores con códigos estables, publica su contrato
 OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y
 roles por módulo, gestiona el administrador inicial, autentica con Google restringiendo el acceso
 a usuarios aprobados y redirigiendo al frontend, permite consultar y editar el catálogo de módulos
 (con protección de los módulos del sistema y verificación de los módulos declarados en código al
 arrancar) y registra en `access_log` y `audit_log` los accesos y las acciones administrativas para
-su consulta con alcance por subárbol y retención configurable. Proyecto
+su consulta con alcance por subárbol y retención configurable y bloqueada entre instancias. Proyecto
 Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
 
 
@@ -132,12 +134,12 @@ src/main/java/com/apphouse/
 │   │   │                                   AuditLogResponse, AuditLogPageResponse
 │   │   └── mapper/                         AccessLogResponseMapper, AuditLogResponseMapper
 │   └── infrastructure/
-│       ├── config/AuditConfiguration.java  wiring, Clock y @EnableScheduling
+│       ├── config/AuditConfiguration.java  wiring y Clock
 │       ├── events/                         AccessEventPublisherAdapter,
 │       │                                   AuditLogRecorderAdapter y AccessLogTypeMapper
 │       ├── persistence/                    entidades JPA, repositorios Spring Data, mappers,
 │       │                                   adaptadores y LogRetentionPersistenceAdapter
-│       └── scheduler/LogRetentionScheduler.java  purga programada
+│       └── scheduler/LogRetentionScheduler.java  purga programada con @SchedulerLock
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User (transiciones de estado, withDetails,
@@ -165,17 +167,20 @@ src/main/java/com/apphouse/
 │       ├── config/UserConfiguration.java
 │       ├── notification/                   SmtpUserNotificationAdapter (correo SMTP)
 │       └── persistence/                    entidades JPA, mappers y adaptadores
-└── shared/api/
-    ├── docs/OpenApiConfiguration.java      metadatos, esquema de sesión y endpoints OAuth2
-    └── error/
-        ├── ApiException.java               error de API que porta un ErrorCode
-        ├── ErrorResponse.java
-        ├── ErrorDetail.java
-        ├── ErrorCode.java                  códigos estables con estado HTTP y mensaje
-        ├── FieldErrorCode.java             códigos estables de error por campo
-        ├── FieldErrorDetail.java           detalle de validación por campo con código
-        ├── GlobalExceptionHandler.java     @RestControllerAdvice (incluye 401/403/409)
-        └── ApiErrorController.java         /error fuera del advice
+└── shared/
+    ├── api/
+    │   ├── docs/OpenApiConfiguration.java  metadatos, esquema de sesión y endpoints OAuth2
+    │   └── error/
+    │       ├── ApiException.java           error de API que porta un ErrorCode
+    │       ├── ErrorResponse.java
+    │       ├── ErrorDetail.java
+    │       ├── ErrorCode.java              códigos estables con estado HTTP y mensaje
+    │       ├── FieldErrorCode.java         códigos estables de error por campo
+    │       ├── FieldErrorDetail.java       detalle de validación por campo con código
+    │       ├── GlobalExceptionHandler.java @RestControllerAdvice (incluye 401/403/409)
+    │       └── ApiErrorController.java     /error fuera del advice
+    └── scheduling/SchedulingConfiguration.java  @EnableScheduling, @EnableSchedulerLock y
+                                                 LockProvider JDBC (ShedLock) sobre PostgreSQL
 ```
 
 `domain` y `application` son Java puro (sin Spring ni JPA) y los puertos de persistencia viven en
@@ -227,6 +232,8 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | timeouts SMTP (`connectiontimeout`/`timeout`/`writetimeout`) | `5000` ms | fijos en `application.yml` |
 | `APP_LOGS_RETENTION_MONTHS` → `app.logs.retention-months` | `12` | meses de retención de `access_log` y `audit_log`; debe ser `> 0` o el arranque falla |
 | `APP_LOGS_RETENTION_CRON` → `app.logs.retention-cron` | `0 0 3 * * *` | cron de Spring de la purga programada (diaria a las 03:00 UTC por defecto) |
+| `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR` → `app.scheduling.log-retention.lock-at-most-for` | `10m` | duración máxima del bloqueo ShedLock de la retención; opcional, debe superar la duración esperada de la tarea |
+| `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR` → `app.scheduling.log-retention.lock-at-least-for` | `1m` | duración mínima del bloqueo ShedLock de la retención; opcional, evita disparos repetidos entre instancias |
 
 Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
 administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
@@ -250,6 +257,11 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
   `app_group` y `app_module` para el bloqueo optimista (`@Version` en JPA).
 - `V4__create_access_and_audit_logs.sql`: crea `access_log` y `audit_log` (append-only, sin claves
   foráneas) con sus índices; `audit_log.previous_value`/`new_value` son `JSONB`.
+- `V5__add_mailbox_and_mail_filters_modules.sql`: da de alta de forma idempotente los módulos de
+  negocio `mailbox` y `mail-filters`, activos, con nombre y descripción.
+- `V6__grant_admin_roles_for_new_modules.sql`: concede `ADMIN` en `mailbox` y `mail-filters` a
+  los usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles preexistentes.
+- `V7__create_shedlock_table.sql`: crea la tabla `shedlock` del bloqueo distribuido ShedLock.
 
 Tablas:
 
@@ -261,9 +273,10 @@ Tablas:
 | `user_module_role` | PK `(user_id, module_id)`; FKs a `app_user` y `app_module`; `role` con CHECK `NO_ACCESS | READER | ADMIN`; índice en `module_id`. La ausencia de fila equivale a `NO_ACCESS`. |
 | `access_log` | `id` identity PK; `user_id` (nulo si el email no está registrado), `email`, `event_type` (`LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED`, `LOGOUT`), `occurred_at` `TIMESTAMPTZ`, `ip`, `user_agent`; índices `(occurred_at DESC, id DESC)`, `user_id` y `event_type`. Append-only y sin FK. |
 | `audit_log` | `id` identity PK; `actor_id`, `action`, `entity_type`, `entity_id`, `group_id`, `previous_value` y `new_value` `JSONB`, `occurred_at` `TIMESTAMPTZ`; índices `(occurred_at DESC, id DESC)`, `actor_id`, `action`, `group_id` y `(entity_type, entity_id)`. Append-only y sin FK. |
+| `shedlock` | `name` `VARCHAR(64)` PK; `lock_until`, `locked_at` `TIMESTAMP` y `locked_by` `VARCHAR(255)`, todos obligatorios. Almacena los bloqueos distribuidos de las tareas programadas. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
-`access-logs`.
+`access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
 
 La consulta del subárbol de grupos es una CTE recursiva PostgreSQL (`WITH RECURSIVE`) que devuelve
 el propio grupo y todos sus descendientes; la comprobación de ciclos se hace en el dominio
@@ -272,12 +285,14 @@ el propio grupo y todos sus descendientes; la comprobación de ciclos se hace en
 ## Catálogo de módulos y módulos visibles
 
 Los módulos se dan de alta **exclusivamente por migraciones Flyway** (los cuatro del sistema en
-`V2`); la API no crea ni borra módulos (`POST` y `DELETE` responden `405 METHOD_NOT_ALLOWED`). El
+`V2` y los de negocio `mailbox` y `mail-filters` en `V5`); la API no crea ni borra módulos
+(`POST` y `DELETE` responden `405 METHOD_NOT_ALLOWED`). El
 `code` es inmutable y solo se editan `name` (`@NotBlank`, máximo 120), `description` (máximo 500,
 opcional) y `active` mediante `PUT` con la `version` leída previamente.
 
 - **Declaración en código**: `DeclaredModule` (`modules.domain.model`) es la única fuente de los
-  módulos conocidos y de su carácter de sistema: `users`, `groups`, `modules` y `access-logs`.
+  módulos conocidos y de su carácter de sistema: `users`, `groups`, `modules` y `access-logs` son
+  de sistema; `mailbox` y `mail-filters` son de negocio (pueden desactivarse).
   `InitialAdminService` y la comprobación de rol usan el enum en lugar de literales.
 - **Verificación al arranque**: `ModuleCatalogVerifier` (`ApplicationRunner` con orden preferente
   sobre `InitialAdminRunner`) comprueba que todos los valores de `DeclaredModule` existen en
@@ -375,11 +390,36 @@ sin claves foráneas y los expone bajo el módulo `access-logs`:
   inactivo o sin alcance → `404 RESOURCE_NOT_FOUND`; parámetros inválidos o `from > to` →
   `400 VALIDATION_ERROR`; fecha no ISO-8601 → `400 MALFORMED_REQUEST`.
 - **Retención**: `LogRetentionScheduler` se ejecuta según `app.logs.retention-cron` (por defecto
-  diario a las 03:00) y llama a `LogRetentionUseCase.purge()`, que calcula en UTC
+  diario a las 03:00), está protegido por el bloqueo distribuido ShedLock `log-retention`
+  (HIST-018) y llama a `LogRetentionUseCase.purge()`, que calcula en UTC
   `now - app.logs.retention-months` (por defecto 12) y borra en una transacción
   `occurred_at < corte` en `access_log` y después en `audit_log`. Los borrados son condicionales,
   idempotentes y seguros ante dos ejecuciones concurrentes (RSK-121). Un valor de meses `<= 0`
   falla al arrancar.
+
+## Tareas programadas y bloqueo distribuido (HIST-018)
+
+La planificación y el bloqueo distribuido se habilitan en un único punto compartido,
+`shared.scheduling.SchedulingConfiguration` (`@EnableScheduling` y
+`@EnableSchedulerLock(defaultLockAtMostFor = "10m")`); `AuditConfiguration` ya no habilita la
+planificación. El `LockProvider` es `JdbcTemplateLockProvider` de ShedLock 7.12.0 sobre la tabla
+`shedlock` (`V7`) con `usingDbTime()`, es decir, hora UTC de PostgreSQL; no se usa Redis ni otra
+infraestructura. Dos instancias que disparan la misma tarea solo ejecutan una: la otra omite ese
+disparo mientras el bloqueo siga vigente.
+
+Convención para cada tarea (reutilizable por futuras tareas de sincronización, retención o
+filtros):
+
+- Propiedades en `application.yml` con override opcional por variable de entorno:
+  `app.scheduling.<tarea>.lock-at-most-for` y `app.scheduling.<tarea>.lock-at-least-for`.
+- Método anotado con `@SchedulerLock(name = "<nombre único>", lockAtMostFor =
+  "${app.scheduling.<tarea>.lock-at-most-for}", lockAtLeastFor =
+  "${app.scheduling.<tarea>.lock-at-least-for}")`; el `lockAtMostFor` debe superar la duración
+  máxima esperada de la tarea y el `lockAtLeastFor` evita disparos repetidos entre instancias
+  (RSK-129).
+- La retención usa `name = "log-retention"`, `lock-at-most-for` `10m` (variable
+  `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_MOST_FOR`) y `lock-at-least-for` `1m` (variable
+  `APP_SCHEDULING_LOG_RETENTION_LOCK_AT_LEAST_FOR`).
 
 ## Administrador inicial
 
@@ -395,9 +435,12 @@ transacción (`TransactionTemplate`) al arrancar:
   módulos semilla.
 - Crea un usuario `APPROVED` con el email normalizado (trim + minúsculas), nombre y apellidos
   vacíos, en el grupo raíz, con fecha de alta y de aprobación, y le asigna rol `ADMIN` sobre todos
-  los módulos presentes en el arranque (con la semilla, los cuatro módulos del sistema). En su
+  los módulos presentes en el arranque (los cuatro del sistema y `mailbox` y `mail-filters`). En su
   primer login correcto con Google, nombre y apellidos se completan desde la identidad del
   proveedor; si ya están informados no se sobrescriben.
+- Sobre bases de datos existentes, `V6` concede `ADMIN` en `mailbox` y `mail-filters` a los
+  usuarios `APPROVED` que ya eran `ADMIN` de `users`; ambos caminos son idempotentes y no pisan
+  roles preexistentes.
 
 
 ## Autenticación con Google OAuth2/OIDC y sesión
@@ -582,6 +625,8 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `AuthorizationServiceTest`, `ScopeFilterTest`, `ExampleResourceAuthorizationTest`, `ApprovedUserFilterTest` | Unitarias (JUnit 5 + Mockito) del motor de autorización, política por módulo/operación, árbol de tres niveles, alcance, precedencia 401/404/403, filtro de consultas en memoria, recurso de ejemplo en `src/test` y filtro de sesión `ApprovedUserFilter` |
 | `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de caso de uso, controlador, dominio, mapper y adaptador SMTP |
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
+| `FlywayMigrationsIntegrationTest` | Integración PostgreSQL con Flyway programático sobre esquemas dedicados: V5 (módulos idempotentes), V6 (concesión `ADMIN` idempotente sin pisar roles) y V7 (tabla `shedlock`) |
+| `SchedulingConfigurationTest`, `SchedulingLockIntegrationTest`, `SchedulingConfigurationOverrideIntegrationTest` | Configuración ShedLock (anotaciones y `LockProvider` JDBC), exclusión mutua entre dos proveedores sobre PostgreSQL y override de duraciones por tarea |
 | `HexagonalArchitectureTest` | ArchUnit (límites hexagonal y dominio sin Spring/JPA, incluido `auth`, `groups.application`, `groups.api`, `modules.application`, `modules.api` y `users.api`) |
 
 Las pruebas de integración usan un PostgreSQL efímero de Testcontainers compartido por la suite
@@ -696,6 +741,17 @@ legible, cabecera `X-XSRF-TOKEN`, `403 CSRF_TOKEN_INVALID`, OpenAPI con la cabec
 mutantes y sin CORS), `UserTest`/`InitialAdminServiceTest`/`GoogleAuthenticationServiceTest`
 (par de nombres vacío permitido, uno vacío rechazado y completado desde Google solo en login
 `APPROVED` sin sobrescribir).
+
+HIST-018 añade pruebas de dominio y arranque para `mailbox`/`mail-filters` (`DeclaredModuleTest`,
+`ModuleCatalogVerifierTest`, `ModuleCatalogStartupFailureTest`), `FlywayMigrationsIntegrationTest`
+(V5-V7 sobre esquemas dedicados con Flyway programático), `InitialAdminIntegrationTest` y
+`MeModulesApiIntegrationTest`/`UserVisibleModulesServiceTest` actualizados (roles `ADMIN` iniciales,
+rol preexistente no pisado, visibilidad por rol/estado y desactivación de módulo de negocio),
+`SchedulingConfigurationTest`, `SchedulingLockIntegrationTest` (dos proveedores independientes y
+la misma tarea: solo una ejecuta; la siguiente adquiere tras liberar) y
+`SchedulingConfigurationOverrideIntegrationTest` (override de duraciones por tarea);
+`HexagonalArchitectureTest` amplía `net.javacrumbs..` en `audit.infrastructure` y añade la regla
+de `shared.scheduling`.
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -826,6 +882,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-018): migraciones Flyway `V5__add_mailbox_and_mail_filters_modules.sql` (alta idempotente de los módulos de negocio `mailbox` y `mail-filters`, activos), `V6__grant_admin_roles_for_new_modules.sql` (`ADMIN` en ambos módulos para usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles) y `V7__create_shedlock_table.sql` (tabla `shedlock`); `DeclaredModule` ampliado con `MAILBOX` y `MAIL_FILTERS` no sistema; ShedLock 7.12.0 (`shedlock-spring`, `shedlock-provider-jdbc-template`), `shared.scheduling.SchedulingConfiguration` (`@EnableScheduling`, `@EnableSchedulerLock` y `LockProvider` JDBC con `usingDbTime()`), retirada de `@EnableScheduling` de `AuditConfiguration` y `@SchedulerLock` en `LogRetentionScheduler` con duraciones por tarea (`app.scheduling.log-retention.lock-at-most-for`/`lock-at-least-for`, variables opcionales); pruebas unitarias, integración PostgreSQL (migraciones, visibilidad, administrador inicial, exclusión mutua y override) y ArchUnit; `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-017): redirecciones fijas del login con Google al frontend (`APP_FRONTEND_URL` → `app.auth.frontend-url`, obligatoria fuera de `local` y `http://localhost:4200` por defecto en `local`, validada como URL http/https absoluta sin credenciales/query/fragmento; `FrontendRedirects` con códigos `PENDING`/`REJECTED`/`DISABLED`/`DOMAIN_NOT_ALLOWED`/`EMAIL_NOT_VERIFIED`/`ERROR` e ignorando parámetros de la petición); `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` redirigen `302`, limpian contexto/sesión y caducan `JSESSIONID`; cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` configurable (`APP_SESSION_COOKIE_SECURE`, `true` por defecto salvo `local`) y plazo `APP_SESSION_TIMEOUT` (`30m`); CSRF por cookie `XSRF-TOKEN` legible y cabecera `X-XSRF-TOKEN` plana solo en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` (`GET` exenta) con `ErrorCode.CSRF_TOKEN_INVALID` y handler en `GlobalExceptionHandler`; sin CORS (mismo origen); nombres vacíos admitidos en el par completo de `User`, administrador inicial con nombres vacíos y `withNamesIfMissing` aplicado en el primer login `APPROVED` desde Google; OpenAPI con cabecera CSRF en operaciones mutantes, cookie de sesión, redirecciones del callback y sin 401/403 en el callback; pruebas unitarias, MockMvc/integración, arranque y cobertura; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-016): módulo `audit` (dominio/aplicación/infraestructura/API Java puro en dominio y aplicación); migración `V4__create_access_and_audit_logs.sql` con `access_log` y `audit_log` append-only sin FK, `occurred_at` `TIMESTAMPTZ` y `previous_value`/`new_value` `JSONB`; puerto reutilizable `AuditLogRecorder` y catálogo `AuditActions`/`AuditEntityTypes`; registro de `LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED` y `LOGOUT` con email, IP y user agent; `AccessEvent` ampliado con IP/UA y resultados `FAILED`/`LOGOUT`, `PROFILE_INCOMPLETE` → `LOGIN_FAILED`, actualización de `last_access_at` en login correcto y `LogoutUseCase`/`LogoutService`; retirada de `NoOpAccessEventPublisher`; instrumentación de `UserAdministrationService`, `GroupManagementService` y `ModuleCatalogService` con valores anterior/nuevo; adaptadores tolerantes a fallos con `log.error` sin datos sensibles; consultas paginadas `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con alcance por subárbol/raíz y filtros; retención programada configurable (`app.logs.retention-months`/`app.logs.retention-cron`, purga condicional idempotente); pruebas unitarias, integración PostgreSQL (Flyway/validate, JSONB, alcance de 3 niveles, retención y concurrencia, login/logout), API MockMvc, OpenAPI y ArchUnit; `docs/api/audit-actions.md`, `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-015): motor de autorización transversal (`authorization.domain` con `ModuleOperation`, `ScopeType`, `AccessScope`, `AuthorizationContext`, `ModulePolicy`, `ScopeFilter` y excepciones; puerto `AuthorizationUseCase`; `AuthorizationService` Java puro sin caché que lee estado en cada petición; `AuthorizationConfiguration`); `ApprovedUserFilter` en la cadena de seguridad revalida que el usuario autenticado exista y siga `APPROVED` en toda petición no pública y devuelve `401 UNAUTHENTICATED` uniforme sin limpiar la sesión; precedencia sesión (401) → acceso al módulo (404) → alcance de elemento/grupo (404) → rol de escritura (403) → reglas de negocio; política `GLOBAL` para `modules` y `GROUP_SUBTREE` para `users`, `groups`, `access-logs` y futuros; `GroupScopeSpecification` JPA reutilizable y `UserSpringDataRepository`/`UserPersistenceAdapter` con `JpaSpecificationExecutor`; migrados `UserAdministrationService`, `GroupManagementService`, `ModuleCatalogService`, `AuthMeService`, `UserVisibleModulesService` y controladores (traducción uniforme 401/404/403), eliminados `UserAccessResolver`, `GroupAccessResolver` y excepciones provisionales; códigos actualizados (no aprobado 401; `NO_ACCESS`/sin rol/módulo inactivo/fuera de alcance 404; `READER` escribiendo en alcance 403; se conserva `409 GROUP_MOVE_OUT_OF_SCOPE`); anotaciones OpenAPI de lecturas sin 403 y descripciones de 401/403/404 alineadas; pruebas `AuthorizationServiceTest`, `ScopeFilterTest`, recurso de ejemplo en `src/test/java/com/apphouse/authorization/example` (dos módulos, tres roles, tres niveles, 404 fuera de alcance, 403 `READER` escribiendo, 404 sin rol/inactivo), `ApprovedUserFilterTest`, `UserPersistenceIntegrationTest` con `GroupScopeSpecification` y actualización de `AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` y `PingApiIntegrationTest`; `docs/api/error-codes.md` y README actualizados |
