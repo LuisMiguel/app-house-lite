@@ -44,7 +44,8 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `SELF_ROLE_REDUCTION_FORBIDDEN` | 409 | Un administrador no puede reducir su propio rol en el módulo `users`. |
 | `LAST_ADMIN_PROTECTED` | 409 | La operación dejaría el módulo `users` sin ningún administrador aprobado. |
 | `MAIL_ACCOUNT_HAS_DATA` | 409 | La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar; hay que deshabilitarla. |
-| `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`). |
+| `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`), o se intenta sincronizar una cuenta que no está `CONNECTED`. |
+| `SYNC_IN_PROGRESS` | 409 | Ya hay una sincronización en curso para la cuenta de correo solicitada; el cliente debe esperar a que termine y consultar `GET /api/v1/mailbox/accounts/{id}/sync-state`. |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
 

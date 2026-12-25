@@ -2,7 +2,7 @@ package com.apphouse.mailbox.domain.port.out;
 
 import com.apphouse.mailbox.domain.model.MailAttachment;
 import com.apphouse.mailbox.domain.model.MailMessage;
-import com.apphouse.mailbox.domain.model.MailMessagePage;
+import com.apphouse.mailbox.domain.model.MailboxMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
 
 /**
@@ -10,7 +10,7 @@ import com.apphouse.mailbox.domain.model.MailMessageQuery;
  */
 public interface MailboxGateway {
 
-    MailMessagePage listMessages(String accessToken, MailMessageQuery query);
+    MailboxMessagePage listMessages(String accessToken, MailMessageQuery query);
 
     MailMessage getMessage(String accessToken, String messageId);
 

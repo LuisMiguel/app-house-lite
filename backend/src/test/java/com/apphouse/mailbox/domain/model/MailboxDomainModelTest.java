@@ -73,8 +73,8 @@ class MailboxDomainModelTest {
                 receivedAt, "snippet", true, "body", List.of(part));
         MailMessage messageWithNulls = new MailMessage(
                 "m2", "t2", null, null, null, receivedAt, null, false, null, null);
-        MailMessagePage page = new MailMessagePage(List.of(summary), "next");
-        MailMessagePage emptyPage = new MailMessagePage(null, null);
+        MailboxMessagePage page = new MailboxMessagePage(List.of(summary), "next");
+        MailboxMessagePage emptyPage = new MailboxMessagePage(null, null);
         MailAttachment attachment = new MailAttachment("f.pdf", "application/pdf", new byte[] {1});
 
         assertThat(child.children()).isEmpty();

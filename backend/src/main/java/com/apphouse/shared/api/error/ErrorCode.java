@@ -28,6 +28,7 @@ public enum ErrorCode {
     LAST_ADMIN_PROTECTED(409, "No se puede dejar el módulo users sin ningún administrador aprobado"),
     MAIL_ACCOUNT_HAS_DATA(409, "La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar"),
     MAIL_ACCOUNT_INVALID_STATE_TRANSITION(409, "Transición de estado de la cuenta de correo no permitida"),
+    SYNC_IN_PROGRESS(409, "Ya hay una sincronización en curso para la cuenta de correo"),
     UNSUPPORTED_MEDIA_TYPE(415, "Tipo de contenido no soportado"),
     INTERNAL_ERROR(500, "Error interno");
 

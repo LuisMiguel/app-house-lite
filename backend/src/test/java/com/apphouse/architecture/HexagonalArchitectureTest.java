@@ -206,7 +206,9 @@ class HexagonalArchitectureTest {
                             "org.springframework..",
                             "jakarta..",
                             "org.slf4j..",
-                            "com.fasterxml.jackson.annotation..");
+                            "com.fasterxml.jackson.annotation..",
+                            "net.javacrumbs..",
+                            "org.hibernate..");
 
     private static final ArchRule AUTH_INFRASTRUCTURE_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()

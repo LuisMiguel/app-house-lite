@@ -3,11 +3,16 @@ package com.apphouse.mailbox.domain.model;
 import java.util.List;
 
 /**
- * Página de mensajes de Gmail y token de la siguiente página (nulo si no hay más).
+ * Página de correos sincronizados de una cuenta con metadatos de paginación.
  */
-public record MailMessagePage(List<MailMessageSummary> messages, String nextPageToken) {
+public record MailMessagePage(
+        List<MailMessageRecord> content,
+        int page,
+        int size,
+        long totalElements,
+        int totalPages) {
 
     public MailMessagePage {
-        messages = messages == null ? List.of() : List.copyOf(messages);
+        content = content == null ? List.of() : List.copyOf(content);
     }
 }

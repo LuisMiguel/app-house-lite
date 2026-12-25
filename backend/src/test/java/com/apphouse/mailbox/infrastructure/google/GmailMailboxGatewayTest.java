@@ -13,7 +13,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.apphouse.mailbox.domain.model.GoogleAuthRejectedException;
 import com.apphouse.mailbox.domain.model.MailAttachment;
 import com.apphouse.mailbox.domain.model.MailMessage;
-import com.apphouse.mailbox.domain.model.MailMessagePage;
+import com.apphouse.mailbox.domain.model.MailboxMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessagePart;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
 import com.apphouse.mailbox.domain.model.MailMessageSummary;
@@ -74,7 +74,7 @@ class GmailMailboxGatewayTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(metadataJson(), MediaType.APPLICATION_JSON));
 
-        MailMessagePage page = gateway.listMessages(
+        MailboxMessagePage page = gateway.listMessages(
                 "access-1", new MailMessageQuery("from:user@example.com", 2, "page-1"));
 
         assertThat(page.nextPageToken()).isEqualTo("next-1");
@@ -110,7 +110,7 @@ class GmailMailboxGatewayTest {
                 .andRespond(withSuccess("{\"messages\":null,\"nextPageToken\":\"  \"}",
                         MediaType.APPLICATION_JSON));
 
-        MailMessagePage page = gateway.listMessages(
+        MailboxMessagePage page = gateway.listMessages(
                 "access-1", new MailMessageQuery(null, 5, " "));
 
         assertThat(page.messages()).isEmpty();
