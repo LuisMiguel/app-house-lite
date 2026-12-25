@@ -205,14 +205,15 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void createGroupWithoutCsrfReturns403AndDoesNotPersist() throws Exception {
+    void createGroupWithoutCsrfReturns403CsrfTokenInvalidAndDoesNotPersist() throws Exception {
         mockMvc.perform(post("/api/v1/groups")
                         .with(user(admin.email()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"groups-it-no-csrf\",\"parentId\":"
                                 + scope.id() + "}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.message").value("Token CSRF inválido"));
 
         assertThat(groupRepository.findSubtreeIncludingSelf(scope.id()))
                 .extracting(Group::name)

@@ -74,6 +74,77 @@ class UserTest {
     }
 
     @Test
+    void allowsBothNamesEmptyToRepresentLegacyOrInitialAdminUsers() {
+        User bothEmpty = new User(
+                null, "a@b.co", "", "", UserStatus.APPROVED, null, CREATED_AT, null, null);
+        User bothNull = new User(
+                null, "a@b.co", null, null, UserStatus.APPROVED, null, CREATED_AT, null, null);
+        User bothBlank = new User(
+                null, "a@b.co", "  ", " ", UserStatus.APPROVED, null, CREATED_AT, null, null);
+
+        assertThat(bothEmpty.firstName()).isEmpty();
+        assertThat(bothEmpty.lastName()).isEmpty();
+        assertThat(bothNull.firstName()).isEmpty();
+        assertThat(bothNull.lastName()).isEmpty();
+        assertThat(bothBlank.firstName()).isEmpty();
+        assertThat(bothBlank.lastName()).isEmpty();
+    }
+
+    @Test
+    void withNamesIfMissingCompletesBothNamesTrimmedPreservingOtherFields() {
+        User original = new User(
+                1L, "a@b.co", "", "", UserStatus.APPROVED, 5L, CREATED_AT, CREATED_AT,
+                CREATED_AT, 4);
+
+        User completed = original.withNamesIfMissing(" Ada ", " Lovelace ");
+
+        assertThat(completed.firstName()).isEqualTo("Ada");
+        assertThat(completed.lastName()).isEqualTo("Lovelace");
+        assertThat(completed.id()).isEqualTo(original.id());
+        assertThat(completed.email()).isEqualTo(original.email());
+        assertThat(completed.status()).isEqualTo(original.status());
+        assertThat(completed.groupId()).isEqualTo(original.groupId());
+        assertThat(completed.createdAt()).isEqualTo(original.createdAt());
+        assertThat(completed.approvedAt()).isEqualTo(original.approvedAt());
+        assertThat(completed.lastAccessAt()).isEqualTo(original.lastAccessAt());
+        assertThat(completed.version()).isEqualTo(original.version());
+    }
+
+    @Test
+    void withNamesIfMissingDoesNotOverwriteExistingNames() {
+        User original = new User(
+                1L, "a@b.co", "Jane", "Doe", UserStatus.APPROVED, 5L, CREATED_AT, CREATED_AT,
+                null, 4);
+
+        User same = original.withNamesIfMissing("Other", "Name");
+
+        assertThat(same.firstName()).isEqualTo("Jane");
+        assertThat(same.lastName()).isEqualTo("Doe");
+        assertThat(same).isSameAs(original);
+    }
+
+    @Test
+    void withNamesIfMissingRejectsIncompleteReceivedNamesAndComposesWithLastAccess() {
+        User original = new User(
+                1L, "a@b.co", "", "", UserStatus.APPROVED, 5L, CREATED_AT, CREATED_AT,
+                null, 4);
+
+        assertThatThrownBy(() -> original.withNamesIfMissing(" ", "Lovelace"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> original.withNamesIfMissing("Ada", null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        Instant lastAccess = Instant.parse("2026-12-25T09:00:00Z");
+        User completed = original
+                .withNamesIfMissing("Ada", "Lovelace")
+                .withLastAccess(lastAccess);
+        assertThat(completed.firstName()).isEqualTo("Ada");
+        assertThat(completed.lastName()).isEqualTo("Lovelace");
+        assertThat(completed.lastAccessAt()).isEqualTo(lastAccess);
+        assertThat(completed.version()).isEqualTo(4);
+    }
+
+    @Test
     void statusIsRequired() {
         assertThatThrownBy(() -> new User(
                 null, "a@b.co", "Jane", "Doe", null, null, CREATED_AT, null, null))

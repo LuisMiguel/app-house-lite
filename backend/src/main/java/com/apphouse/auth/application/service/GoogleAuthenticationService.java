@@ -108,7 +108,9 @@ public class GoogleAuthenticationService implements GoogleAuthenticationUseCase 
 
         User user = existing.get();
         if (user.status() == UserStatus.APPROVED) {
-            User updated = userRepository.save(user.withLastAccess(now));
+            User updated = userRepository.save(
+                    user.withNamesIfMissing(identity.firstName(), identity.lastName())
+                            .withLastAccess(now));
             publishSafely(new AccessEvent(
                     normalizedEmail, AccessEventOutcome.SUCCESS, null, now,
                     ipOf(requestInfo), userAgentOf(requestInfo)));

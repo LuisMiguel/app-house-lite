@@ -2,7 +2,6 @@ package com.apphouse.auth.infrastructure.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,7 +23,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -35,26 +33,24 @@ import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
 class OAuth2LoginSuccessHandlerTest {
 
+    private static final String FRONTEND_URL = "http://localhost:4200";
+
     private GoogleAuthenticationUseCase useCase;
-    private HandlerExceptionResolver resolver;
     private HttpSessionSecurityContextRepository securityContextRepository;
     private OAuth2LoginSuccessHandler handler;
 
     @BeforeEach
     void setUp() {
         useCase = mock(GoogleAuthenticationUseCase.class);
-        resolver = mock(HandlerExceptionResolver.class);
         securityContextRepository = new HttpSessionSecurityContextRepository();
         handler = new OAuth2LoginSuccessHandler(
                 useCase,
                 new GoogleIdentityMapper(),
                 securityContextRepository,
-                resolver,
-                "/home");
+                new FrontendRedirects(FRONTEND_URL));
     }
 
     @AfterEach
@@ -79,7 +75,7 @@ class OAuth2LoginSuccessHandlerTest {
     }
 
     @Test
-    void approvedUserSavesEmailPrincipalInSessionAndRedirects() throws Exception {
+    void approvedUserSavesEmailPrincipalInSessionAndRedirectsToFrontend() throws Exception {
         when(useCase.login(any(), any())).thenReturn(new User(
                 5L, "ada@gmail.com", "Ada", "Lovelace", UserStatus.APPROVED, null,
                 Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"), null));
@@ -103,7 +99,7 @@ class OAuth2LoginSuccessHandlerTest {
         assertThat(identity.getValue().subject()).isEqualTo("sub-1");
 
         assertThat(response.getStatus()).isEqualTo(302);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/home");
+        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND_URL);
         MockHttpSession session = (MockHttpSession) request.getSession(false);
         assertThat(session).isNotNull();
         SecurityContext saved = (SecurityContext) session.getAttribute(
@@ -140,7 +136,7 @@ class OAuth2LoginSuccessHandlerTest {
         ArgumentCaptor<GoogleIdentity> identity = ArgumentCaptor.forClass(GoogleIdentity.class);
         verify(useCase).login(identity.capture(), any());
         assertThat(identity.getValue().emailVerified()).isTrue();
-        assertThat(response.getRedirectedUrl()).isEqualTo("/home");
+        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND_URL);
     }
 
     @Test
@@ -162,8 +158,10 @@ class OAuth2LoginSuccessHandlerTest {
     }
 
     @Test
-    void rejectedLoginClearsContextInvalidatesSessionAndDelegates403() throws Exception {
-        when(useCase.login(any(), any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
+    void rejectedLoginClearsContextInvalidatesSessionClearsCookieAndRedirectsWithCode()
+            throws Exception {
+        when(useCase.login(any(), any())).thenThrow(
+                new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpSession session = (MockHttpSession) request.getSession(true);
         SecurityContextHolder.getContext().setAuthentication(
@@ -174,30 +172,48 @@ class OAuth2LoginSuccessHandlerTest {
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
-        assertThat(response.getRedirectedUrl()).isNull();
-        ArgumentCaptor<Exception> exception = ArgumentCaptor.forClass(Exception.class);
-        verify(resolver).resolveException(
-                org.mockito.ArgumentMatchers.eq(request),
-                org.mockito.ArgumentMatchers.eq(response),
-                isNull(),
-                exception.capture());
-        assertThat(exception.getValue()).isInstanceOf(AccessDeniedException.class);
-        assertThat(exception.getValue().getMessage()).isEqualTo("Access denied");
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("http://localhost:4200/login?error=PENDING");
+        assertThat(response.getContentAsString()).isEmpty();
+        jakarta.servlet.http.Cookie cookie = response.getCookie("JSESSIONID");
+        assertThat(cookie).isNotNull();
+        assertThat(cookie.getMaxAge()).isZero();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getPath()).isEqualTo("/");
     }
 
     @Test
-    void rejectedLoginWithoutSessionDoesNotFail() throws Exception {
-        when(useCase.login(any(), any())).thenThrow(new AuthAccessDeniedException(AccessDenialReason.USER_PENDING));
+    void rejectedLoginWithoutSessionStillClearsCookieAndRedirects() throws Exception {
+        when(useCase.login(any(), any())).thenThrow(
+                new AuthAccessDeniedException(AccessDenialReason.EMAIL_NOT_VERIFIED));
         MockHttpServletRequest request = new MockHttpServletRequest();
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         handler.onAuthenticationSuccess(request, response, oidcAuthentication());
 
         assertThat(request.getSession(false)).isNull();
-        verify(resolver).resolveException(
-                org.mockito.ArgumentMatchers.eq(request),
-                org.mockito.ArgumentMatchers.eq(response),
-                isNull(),
-                any(AccessDeniedException.class));
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("http://localhost:4200/login?error=EMAIL_NOT_VERIFIED");
+        assertThat(response.getCookie("JSESSIONID")).isNotNull();
+        assertThat(response.getCookie("JSESSIONID").getMaxAge()).isZero();
+    }
+
+    @Test
+    void rejectedLoginIgnoresRequestParametersAndUsesContextPathForCookie() throws Exception {
+        when(useCase.login(any(), any())).thenThrow(
+                new AuthAccessDeniedException(AccessDenialReason.PROFILE_INCOMPLETE));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setContextPath("/app");
+        request.addParameter("redirect", "https://evil.example/phish");
+        request.addParameter("error", "DOMAIN_NOT_ALLOWED");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.onAuthenticationSuccess(request, response, oidcAuthentication());
+
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("http://localhost:4200/login?error=ERROR");
+        assertThat(response.getCookie("JSESSIONID").getPath()).isEqualTo("/app");
     }
 }

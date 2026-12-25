@@ -14,7 +14,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class ModulePersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired

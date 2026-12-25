@@ -13,7 +13,10 @@ import org.springframework.test.web.servlet.MockMvc;
 /**
  * Verifica que el contrato OpenAPI no se expone en el perfil por defecto (SEC-007).
  */
-@SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 @AutoConfigureMockMvc
 class ApiDocsDisabledByDefaultTest extends PostgresTestSupport {
 

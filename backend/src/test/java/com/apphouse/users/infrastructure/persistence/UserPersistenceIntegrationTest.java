@@ -29,7 +29,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(properties = "app.initial-admin-email=admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class UserPersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired

@@ -6,15 +6,16 @@
 Backend de app-house para HIST-001 (esqueleto), HIST-009 (modelo de datos de acceso), HIST-010
 (login con Google OAuth2/OIDC y sesión HTTP), HIST-011 (códigos de error estables y bloqueo
 optimista), HIST-012 (catálogo de módulos y módulos visibles del usuario), HIST-013 (grupos),
-HIST-014 (administración de usuarios), HIST-015 (motor de autorización) y HIST-016 (registro de
-accesos y auditoría de cambios administrativos). Expone
+HIST-014 (administración de usuarios), HIST-015 (motor de autorización), HIST-016 (registro de
+accesos y auditoría de cambios administrativos) y HIST-017 (redirecciones fijas del login al
+frontend, sesión/cookie y CSRF same-origin). Expone
 `GET /api/v1/ping`, centraliza el manejo de errores con códigos estables, publica su contrato
 OpenAPI, persiste en PostgreSQL con Flyway el modelo de usuarios, grupos jerárquicos, módulos y
 roles por módulo, gestiona el administrador inicial, autentica con Google restringiendo el acceso
-a usuarios aprobados, permite consultar y editar el catálogo de módulos (con protección de los
-módulos del sistema y verificación de los módulos declarados en código al arrancar) y registra en
-`access_log` y `audit_log` los accesos y las acciones administrativas para su consulta con alcance
-por subárbol y retención configurable. Proyecto
+a usuarios aprobados y redirigiendo al frontend, permite consultar y editar el catálogo de módulos
+(con protección de los módulos del sistema y verificación de los módulos declarados en código al
+arrancar) y registra en `access_log` y `audit_log` los accesos y las acciones administrativas para
+su consulta con alcance por subárbol y retención configurable. Proyecto
 Maven con Java 21 y Spring Boot 4.2.x, organizado en arquitectura hexagonal por dominios.
 
 
@@ -92,7 +93,9 @@ src/main/java/com/apphouse/
 │       ├── config/                         AuthConfiguration y AuthSettings
 │       └── security/                       SecurityConfiguration, ApprovedUserFilter,
 │                                           OAuth2LoginSuccessHandler,
-│                                           OAuth2LoginFailureHandler, GoogleIdentityMapper,
+│                                           OAuth2LoginFailureHandler, FrontendRedirects,
+│                                           ApiCsrfProtectionMatcher, SessionCookie,
+│                                           GoogleIdentityMapper,
 │                                           AuthEntryPoint, AuthAccessDeniedHandler
 ├── authorization/
 │   ├── domain/
@@ -138,7 +141,8 @@ src/main/java/com/apphouse/
 ├── users/
 │   ├── domain/
 │   │   ├── model/                          User (transiciones de estado, withDetails,
-│   │   │                                   changeGroup, withLastAccess), UserStatus, ModuleRole,
+│   │   │                                   changeGroup, withLastAccess, withNamesIfMissing),
+│   │   │                                   UserStatus, ModuleRole,
 │   │   │                                   UserModuleRole, UserVisibleModule, UserQuery,
 │   │   │                                   UserPage, UserDetail, UserModuleEntry,
 │   │   │                                   UpdateUserCommand y excepciones de dominio
@@ -210,9 +214,10 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `GOOGLE_CLIENT_SECRET` → `spring.security.oauth2.client.registration.google.client-secret` | sin valor por defecto | obligatoria; solo por entorno |
 | `spring.security.oauth2.client.registration.google.scope` | `openid,email,profile` | |
 | `APP_AUTH_ALLOWED_EMAIL_DOMAINS` → `app.auth.allowed-email-domains` | `gmail.com,googlemail.com` | dominios permitidos separados por comas; se normalizan a minúsculas y si queda vacío el arranque falla |
-| `APP_AUTH_SUCCESS_REDIRECT_URI` → `app.auth.success-redirect-uri` | `/` | URI de redirección tras un login correcto |
-| `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `false` | `true` en producción con HTTPS; `false` solo para HTTP local |
-| `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` |
+| `APP_FRONTEND_URL` → `app.auth.frontend-url` | obligatoria fuera de `local`; en `local` `http://localhost:4200` | URL base del frontend para las redirecciones de login; debe ser absoluta `http`/`https`, con host, sin usuario/contraseña, query ni fragmento; se recortan espacios y barras finales; si falta o es inválida fuera de `local` el arranque falla |
+| `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `true`; `false` por defecto solo en el perfil `local` | `Secure` de la cookie `JSESSIONID`; una variable explícita prevalece sobre el valor del perfil |
+| `APP_SESSION_TIMEOUT` → `server.servlet.session.timeout` | `30m` | plazo de inactividad de la sesión, documentado y configurable; la cookie de sesión no lleva `Max-Age` persistente |
+| `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` (`HttpOnly`, `SameSite=Lax`) |
 | `APP_MAIL_HOST` → `spring.mail.host` | `localhost` | host SMTP para los correos de usuarios |
 | `APP_MAIL_PORT` → `spring.mail.port` | `25` | puerto SMTP |
 | `APP_MAIL_USERNAME` / `APP_MAIL_PASSWORD` | vacíos | credenciales SMTP opcionales; solo por entorno |
@@ -328,7 +333,9 @@ aplican la misma condición (grupo visible, o sin grupo si el alcance incluye la
 controladores traducen las excepciones de autorización a las respuestas uniformes `401`/`404`/`403`.
 En `users`, `groups` y `modules` los códigos HTTP cambian respecto a versiones anteriores: no
 aprobado → `401` (antes `403`), sin rol/`NO_ACCESS`/módulo inactivo o fuera de alcance → `404`
-(antes `403` en lecturas), y `403` queda para escritura sin `ADMIN` en alcance, CSRF o login rechazado.
+(antes `403` en lecturas), y `403` queda para escritura sin `ADMIN` en alcance (`FORBIDDEN`) o
+token CSRF ausente/inválido (`CSRF_TOKEN_INVALID`). El login rechazado ya no responde `403` JSON:
+redirige `302` al frontend (HIST-017).
 
 ## Registro de accesos y auditoría (HIST-016)
 
@@ -386,9 +393,11 @@ transacción (`TransactionTemplate`) al arrancar:
   inválida, el arranque falla con un mensaje claro que cita la variable.
 - Falla si ya existe un usuario con ese email sin ser administrador, o si faltan el grupo raíz o los
   módulos semilla.
-- Crea un usuario `APPROVED` con el email normalizado (trim + minúsculas), en el grupo raíz, con
-  fecha de alta y de aprobación, y le asigna rol `ADMIN` sobre todos los módulos presentes en el
-  arranque (con la semilla, los cuatro módulos del sistema).
+- Crea un usuario `APPROVED` con el email normalizado (trim + minúsculas), nombre y apellidos
+  vacíos, en el grupo raíz, con fecha de alta y de aprobación, y le asigna rol `ADMIN` sobre todos
+  los módulos presentes en el arranque (con la semilla, los cuatro módulos del sistema). En su
+  primer login correcto con Google, nombre y apellidos se completan desde la identidad del
+  proveedor; si ya están informados no se sobrescriben.
 
 
 ## Autenticación con Google OAuth2/OIDC y sesión
@@ -408,25 +417,44 @@ Flujo de login:
    usuario por email normalizado. Si no existe lo crea en `PENDING` (email, nombre, apellidos,
    `createdAt`, sin grupo ni aprobación) y lo guarda **sin transacción que pueda revertirlo** antes
    de denegar; después publica el evento `DENIED` y lanza `AuthAccessDeniedException`.
-4. Solo un usuario `APPROVED` completa el login: guarda el `SecurityContext` en la sesión (principal
-   con el email normalizado) y redirige `302` a `APP_AUTH_SUCCESS_REDIRECT_URI` (por defecto `/`).
+4. Solo un usuario `APPROVED` completa el login: si sus nombres y apellidos estaban vacíos (como el
+   administrador inicial), los completa con los de Google sin sobrescribir los ya informados y
+   actualiza `lastAccessAt` en un único guardado; guarda el `SecurityContext` en la sesión
+   (principal con el email normalizado) y redirige `302` a `APP_FRONTEND_URL`
+   (`app.auth.frontend-url`; obligatoria fuera de `local` y `http://localhost:4200` por defecto en
+   `local`; debe ser `http`/`https` absoluta, con host, sin credenciales, query ni fragmento).
 5. Cualquier rechazo (email no verificado, dominio no permitido, perfil incompleto, usuario
-   `PENDING`, `REJECTED` o `DISABLED`) limpia el contexto, invalida la sesión existente y responde
-   `403` uniforme. Nunca se expone el motivo interno ni el email; el motivo solo viaja al evento
-   de dominio. Los fallos del proveedor/estado OAuth2 responden `401` uniforme.
+   `PENDING`, `REJECTED` o `DISABLED`) limpia el contexto, invalida la sesión existente, caduca la
+   cookie `JSESSIONID` y redirige `302` a `${APP_FRONTEND_URL}/login?error=<código>`, con
+   `PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED` o `ERROR`. Nunca
+   se expone el motivo interno ni el email; el motivo viaja al evento de dominio y al código de
+   error de la redirección. Los parámetros de la petición (`redirect`, `returnUrl`, etc.) no
+   alteran el destino: la redirección solo concatena la URL base configurada y un código de una
+   enumeración cerrada. Los fallos del proveedor/estado OAuth2 publican `FAILED`, limpian la sesión
+   y redirigen `302` a `${APP_FRONTEND_URL}/login?error=ERROR`.
 
 Sesión, cookies y CSRF:
 
 - La sesión se guarda en memoria del contenedor (se pierde al reiniciar y no se comparte entre
   réplicas; despliegue de una instancia, RSK-001 de DESIGN-010).
 - Cookie `JSESSIONID` con `HttpOnly=true`, `SameSite=Lax` y `Secure` configurable
-  (`APP_SESSION_COOKIE_SECURE`; `false` por defecto solo para HTTP local).
-- CSRF activo con `CookieCsrfTokenRepository` (`XSRF-TOKEN` en cookie, `X-XSRF-TOKEN` en
-  cabecera) para el futuro cliente y `POST /api/v1/auth/logout`. El logout por defecto de Spring
-  Security está deshabilitado; el cierre se expone en `AuthController`.
+  (`APP_SESSION_COOKIE_SECURE`; `true` por defecto en cualquier perfil salvo `local`, que por
+  defecto es `false`; una variable explícita prevalece). No lleva `Max-Age` persistente: caduca al
+  cerrar el navegador o por inactividad en servidor, con plazo configurable
+  (`APP_SESSION_TIMEOUT`, `30m` por defecto) mapeado a `server.servlet.session.timeout`.
+- CSRF activo con `CookieCsrfTokenRepository.withHttpOnlyFalse()` (`XSRF-TOKEN` en cookie legible
+  por JavaScript y `X-XSRF-TOKEN` en cabecera) y `CsrfTokenRequestAttributeHandler` con atributo de
+  petición desactivado, de modo que la cookie se emite en cada petición, incluidas las `GET`. La
+  protección cubre los métodos `POST`, `PUT`, `PATCH` y `DELETE` de `/api/v1/**` (incluido el
+  logout); las `GET` (y `HEAD`/`OPTIONS`/`TRACE`) quedan exentas. Un token ausente o inválido
+  devuelve `403` uniforme `CSRF_TOKEN_INVALID` sin invalidar la sesión. El logout por defecto de
+  Spring Security está deshabilitado; el cierre se expone en `AuthController`.
 - Uso del CSRF por el cliente: obtiene la cookie `XSRF-TOKEN` de una petición previa (por ejemplo
   `GET /api/v1/ping`) y envía la cabecera `X-XSRF-TOKEN` con el **valor plano** de esa cookie (sin
   ofuscación XOR) en las peticiones que lo requieran; la cookie sola no basta.
+- **Sin CORS**: no se habilita `CorsConfigurationSource` ni se añade `.cors(...)`; frontend y API
+  comparten origen (proxy de desarrollo y Nginx en despliegue) y las respuestas no llevan cabeceras
+  `Access-Control-Allow-*`.
 - Endpoints públicos: `/oauth2/authorization/**`, `/login/oauth2/code/**`, `/api/v1/ping`,
   `/actuator/health/**`, `/error`, `/v3/api-docs/**` y `/swagger-ui/**`. El resto, incluidos
   `/api/v1/auth/me`, `/api/v1/auth/logout` y las APIs de negocio, requiere sesión autenticada.
@@ -439,7 +467,7 @@ Sesión, cookies y CSRF:
 - `POST /api/v1/auth/logout`: con sesión autenticada y CSRF válido (cookie `XSRF-TOKEN` +
   cabecera `X-XSRF-TOKEN` con el valor plano de la cookie) invalida la sesión, limpia el
   `SecurityContext`, borra la cookie `JSESSIONID` y responde `204`. Sin sesión responde `401`
-  `UNAUTHENTICATED`; sin CSRF o con CSRF inválido responde `403` `FORBIDDEN` y conserva la
+  `UNAUTHENTICATED`; sin CSRF o con CSRF inválido responde `403` `CSRF_TOKEN_INVALID` y conserva la
   sesión.
 - Eventos de acceso: puerto `AccessEventPublisher` (`SUCCESS`/`DENIED`/`FAILED`/`LOGOUT`, motivo
   interno, fecha, IP y user agent). Desde HIST-016 el adaptador es
@@ -461,7 +489,8 @@ en ese documento.
 | Validación de entrada (incluye `fieldErrors` con `field`, `code` y `message`) | `400` | `VALIDATION_ERROR` |
 | Petición mal formada o error de contenedor no de validación | `400` | `MALFORMED_REQUEST` |
 | Sin sesión, usuario inexistente o usuario no `APPROVED` (revalidado en cada petición) | `401` | `UNAUTHENTICATED` |
-| Escritura con rol distinto de `ADMIN` dentro del alcance, login rechazado o CSRF inválido | `403` | `FORBIDDEN` |
+| Escritura con rol distinto de `ADMIN` dentro del alcance | `403` | `FORBIDDEN` |
+| Token CSRF ausente o inválido en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` | `403` | `CSRF_TOKEN_INVALID` |
 | Ruta/recurso inexistente, módulo inaccesible (inactivo, sin fila o `NO_ACCESS`) o elemento/grupo fuera del alcance visible | `404` | `RESOURCE_NOT_FOUND` |
 | Verbo HTTP no permitido | `405` | `METHOD_NOT_ALLOWED` |
 | Conflicto de versión (bloqueo optimista) | `409` | `OPTIMISTIC_LOCK_CONFLICT` |
@@ -515,8 +544,10 @@ exportadas en el entorno:
 
 La aplicación escucha en `${SERVER_PORT:8080}`. Sin las variables de base de datos o sin las
 credenciales del cliente OAuth2 de Google el arranque falla (no hay credenciales por defecto).
-Los dominios permitidos y la URI de redirección de éxito se pueden ajustar con
-`APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_AUTH_SUCCESS_REDIRECT_URI`.
+Los dominios permitidos y la URL base del frontend se ajustan con
+`APP_AUTH_ALLOWED_EMAIL_DOMAINS` y `APP_FRONTEND_URL` (en `local` tiene por defecto
+`http://localhost:4200`; fuera de `local` es obligatoria), y la sesión con
+`APP_SESSION_COOKIE_SECURE` y `APP_SESSION_TIMEOUT`.
 
 ## Ejecución
 
@@ -569,10 +600,11 @@ contacta con `accounts.google.com` ni `oauth2.googleapis.com`): claims OIDC cont
 `DefaultOidcUser`/`OidcIdToken` y atributos, invocación del handler de éxito, sesiones `MockMvc` y
 configuración de test con `client-id`/`client-secret` ficticios. Cubren los siete casos de login
 (usuario nuevo, `PENDING`, `REJECTED`, `DISABLED`, `APPROVED`, email no verificado y dominio no
-permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401/403 uniforme, logout con cookie
-`XSRF-TOKEN` y cabecera `X-XSRF-TOKEN` reales (204 con sesión, 401 `UNAUTHENTICATED` sin sesión,
-403 `FORBIDDEN` sin CSRF o con CSRF inválido), callback OAuth2 de error, arranque del flujo de
-autorización `302` hacia Google y el contrato OpenAPI en perfil `local`.
+permitido), persistencia `PENDING` tras el rechazo, `/me` 200/401, callback OAuth2 de error,
+arranque del flujo de autorización `302` hacia Google y el contrato OpenAPI en perfil `local`.
+HIST-017 adapta esas pruebas al nuevo contrato: el callback redirige `302` al frontend (con
+`error=<código>` en las denegaciones) y el logout con sesión y CSRF válido sigue en `204`/`401`,
+mientras que sin CSRF o con CSRF inválido devuelve `403 CSRF_TOKEN_INVALID`.
 
 HIST-011 añade pruebas de todos los errores (400/401/403/404/405/409/415/500) con `status`,
 `code` y `fieldErrors`, mapeo de códigos de campo (`REQUIRED`, `SIZE`, `PATTERN`,
@@ -649,7 +681,21 @@ fuera de alcance → `404 RESOURCE_NOT_FOUND` antes que `403`; `READER` escribie
 `403 FORBIDDEN`; sin sesión → `401`; `/api/v1/ping` y login siguen públicos; `/api/v1/auth/me` no
 aprobado → `401`; se conservan `409` específicos (`GROUP_MOVE_OUT_OF_SCOPE`, etc.). El contrato
 `/v3/api-docs` y las descripciones OpenAPI alinean las respuestas: las lecturas ya no declaran
-`403`, mientras las escrituras conservan `403` para rol distinto de `ADMIN` en alcance o CSRF.
+`403`, mientras las escrituras conservan `403` para rol distinto de `ADMIN` en alcance o token CSRF
+inválido (`CSRF_TOKEN_INVALID` desde HIST-017).
+
+HIST-017 añade pruebas unitarias e integración de `AuthSettings`/`AuthConfiguration` (URL
+obligatoria fuera de `local`, defecto local, esquemas y componentes inválidos, arranque fallido),
+`FrontendRedirects` (éxito, cada código de denegación, `ERROR` y destino fijo ignorando parámetros
+de la petición), `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` (redirección 302,
+limpieza de contexto, invalidación de sesión y borrado de `JSESSIONID`, evento `FAILED`),
+`ApiCsrfProtectionMatcher` (solo métodos mutantes de `/api/v1/**`, `GET` exenta),
+`SessionCookie*IntegrationTest` (`HttpOnly`, `SameSite=Lax`, `Secure` por defecto, en `local` y
+con override), `AuthFrontendUrlStartupFailureTest` y `AuthApiIntegrationTest` (cookie `XSRF-TOKEN`
+legible, cabecera `X-XSRF-TOKEN`, `403 CSRF_TOKEN_INVALID`, OpenAPI con la cabecera en operaciones
+mutantes y sin CORS), `UserTest`/`InitialAdminServiceTest`/`GoogleAuthenticationServiceTest`
+(par de nombres vacío permitido, uno vacío rechazado y completado desde Google solo en login
+`APPROVED` sin sobrescribir).
 
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
@@ -663,7 +709,7 @@ una cobertura `>= 80 %` (gate 3 del framework).
 
 | `GET /api/v1/ping` | `200` con `{"status":"ok"}`; público |
 | `GET /api/v1/auth/me` | `200` con el usuario autenticado y su grupo (`group` puede ser `null`), ambos con `version`; `401 UNAUTHENTICATED` uniforme si no hay sesión, el usuario no existe o no está `APPROVED` |
-| `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF; `401`/`403` uniformes |
+| `POST /api/v1/auth/logout` | `204` sin cuerpo; requiere sesión y CSRF válido (cookie `XSRF-TOKEN` + cabecera `X-XSRF-TOKEN` con el valor plano); `401 UNAUTHENTICATED` sin sesión y `403 CSRF_TOKEN_INVALID` sin CSRF o con CSRF inválido, conservando la sesión |
 | `GET /api/v1/modules` | `200` con la lista de módulos (incluidos inactivos), ordenada por `code`; requiere rol `READER` o `ADMIN` sobre `modules`; `401`/`404` (sin rol, `NO_ACCESS` o inactivo) |
 | `GET /api/v1/modules/{code}` | `200` con el módulo (`id`, `code`, `name`, `description`, `active`, `version`); mismo rol que el listado; `401`/`404 RESOURCE_NOT_FOUND` si no existe, está inactivo o no hay rol/`NO_ACCESS` |
 | `PUT /api/v1/modules/{code}` | `200` con el módulo actualizado y la nueva `version`; cuerpo con `name`, `description`, `active` y `version`; `code` inmutable; requiere rol `ADMIN` sobre `modules`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 SYSTEM_MODULE_PROTECTED`/`409 OPTIMISTIC_LOCK_CONFLICT`. No hay `POST` ni `DELETE` (`405 METHOD_NOT_ALLOWED`) |
@@ -690,15 +736,18 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `POST /api/v1/users/{id}/disable` | `200` con `UserDetailResponse`; `APPROVED` → `DISABLED` conservando grupo, roles y `approvedAt`; protege la auto-deshabilitación y el último administrador; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 SELF_DISABLE_FORBIDDEN`/`409 LAST_ADMIN_PROTECTED` |
 | `POST /api/v1/users/{id}/enable` | `200` con `UserDetailResponse`; `DISABLED` → `APPROVED` conservando grupo, roles y `approvedAt`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
-| `GET /login/oauth2/code/google` | Callback OIDC; `302` a la URI de éxito, `401`/`403` uniformes; público |
+| `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
 | `GET /v3/api-docs` | Contrato OpenAPI (`app-house API`, versión `v1`); solo perfil `local` |
 | `/error` (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`) | Error centralizado (`ErrorResponse`), sin Whitelabel ni traza. Los siete verbos se declaran explícitamente en `ApiErrorController` |
 
 HIST-010 actualiza el contrato OpenAPI: esquema de seguridad `sessionCookie` (cookie `JSESSIONID`),
-documentación de `GET /oauth2/authorization/google` (302/403) y `GET /login/oauth2/code/google`
-(302/401/403), y respuestas 200/401/403 de `/api/v1/auth/me` y 204/401/403 de
-`/api/v1/auth/logout`. HIST-012 añade al contrato las operaciones `GET /api/v1/modules`,
+documentación de `GET /oauth2/authorization/google` (302/403), `GET /login/oauth2/code/google`
+(redirecciones al frontend) y las operaciones de auth; HIST-017 documenta en `sessionCookie` los
+atributos (`HttpOnly`, `SameSite=Lax`, `Secure` configurable e inactividad configurable), el
+callback `302` a `APP_FRONTEND_URL` o `${APP_FRONTEND_URL}/login?error=<código>`, sin 401/403 JSON
+en el callback, y un customizer añade el parámetro de cabecera obligatorio `X-XSRF-TOKEN` a toda
+operación `POST`, `PUT`, `PATCH` y `DELETE` de `/api/v1/**` (no a las `GET`). HIST-012 añade al contrato las operaciones `GET /api/v1/modules`,
 `GET /api/v1/modules/{code}`, `PUT /api/v1/modules/{code}` y `GET /api/v1/me/modules` con
 `@SecurityRequirement(name = "sessionCookie")` y respuestas `ErrorResponse` (200/400/401/403/404/409).
 HIST-013 añade al contrato las ocho operaciones de `/api/v1/groups` con
@@ -746,8 +795,10 @@ El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` 
   - Requiere `APP_DB_USERNAME` y `APP_DB_PASSWORD` por entorno (falla si faltan) y toma el email del
     administrador inicial de `APP_INITIAL_ADMIN_EMAIL`. `APP_DB_NAME` (por defecto `appdb`) se usa
     para construir `APP_DB_URL` hacia el servicio `postgres`. Desde HIST-010 debe recibir también
-    `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), además de opcionalmente
-    `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_AUTH_SUCCESS_REDIRECT_URI` y `APP_SESSION_COOKIE_SECURE`.
+    `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), `APP_FRONTEND_URL`
+    (obligatoria fuera de `local`; en `local` por defecto `http://localhost:4200`), además de
+    opcionalmente `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_SESSION_COOKIE_SECURE` (por defecto `true`)
+    y `APP_SESSION_TIMEOUT` (por defecto `30m`).
     Desde HIST-014 pasa también `APP_MAIL_HOST`, `APP_MAIL_PORT`, `APP_MAIL_USERNAME`,
     `APP_MAIL_PASSWORD`, `APP_MAIL_SMTP_AUTH`, `APP_MAIL_STARTTLS` y `APP_MAIL_FROM` (con valores
     por defecto no secretos; las credenciales reales solo por entorno).
@@ -775,6 +826,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-25 | Development Backend (HIST-017): redirecciones fijas del login con Google al frontend (`APP_FRONTEND_URL` → `app.auth.frontend-url`, obligatoria fuera de `local` y `http://localhost:4200` por defecto en `local`, validada como URL http/https absoluta sin credenciales/query/fragmento; `FrontendRedirects` con códigos `PENDING`/`REJECTED`/`DISABLED`/`DOMAIN_NOT_ALLOWED`/`EMAIL_NOT_VERIFIED`/`ERROR` e ignorando parámetros de la petición); `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` redirigen `302`, limpian contexto/sesión y caducan `JSESSIONID`; cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` configurable (`APP_SESSION_COOKIE_SECURE`, `true` por defecto salvo `local`) y plazo `APP_SESSION_TIMEOUT` (`30m`); CSRF por cookie `XSRF-TOKEN` legible y cabecera `X-XSRF-TOKEN` plana solo en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` (`GET` exenta) con `ErrorCode.CSRF_TOKEN_INVALID` y handler en `GlobalExceptionHandler`; sin CORS (mismo origen); nombres vacíos admitidos en el par completo de `User`, administrador inicial con nombres vacíos y `withNamesIfMissing` aplicado en el primer login `APPROVED` desde Google; OpenAPI con cabecera CSRF en operaciones mutantes, cookie de sesión, redirecciones del callback y sin 401/403 en el callback; pruebas unitarias, MockMvc/integración, arranque y cobertura; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-016): módulo `audit` (dominio/aplicación/infraestructura/API Java puro en dominio y aplicación); migración `V4__create_access_and_audit_logs.sql` con `access_log` y `audit_log` append-only sin FK, `occurred_at` `TIMESTAMPTZ` y `previous_value`/`new_value` `JSONB`; puerto reutilizable `AuditLogRecorder` y catálogo `AuditActions`/`AuditEntityTypes`; registro de `LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED` y `LOGOUT` con email, IP y user agent; `AccessEvent` ampliado con IP/UA y resultados `FAILED`/`LOGOUT`, `PROFILE_INCOMPLETE` → `LOGIN_FAILED`, actualización de `last_access_at` en login correcto y `LogoutUseCase`/`LogoutService`; retirada de `NoOpAccessEventPublisher`; instrumentación de `UserAdministrationService`, `GroupManagementService` y `ModuleCatalogService` con valores anterior/nuevo; adaptadores tolerantes a fallos con `log.error` sin datos sensibles; consultas paginadas `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con alcance por subárbol/raíz y filtros; retención programada configurable (`app.logs.retention-months`/`app.logs.retention-cron`, purga condicional idempotente); pruebas unitarias, integración PostgreSQL (Flyway/validate, JSONB, alcance de 3 niveles, retención y concurrencia, login/logout), API MockMvc, OpenAPI y ArchUnit; `docs/api/audit-actions.md`, `.env.example` y README actualizados |
 | 2026-12-25 | Development Backend (HIST-015): motor de autorización transversal (`authorization.domain` con `ModuleOperation`, `ScopeType`, `AccessScope`, `AuthorizationContext`, `ModulePolicy`, `ScopeFilter` y excepciones; puerto `AuthorizationUseCase`; `AuthorizationService` Java puro sin caché que lee estado en cada petición; `AuthorizationConfiguration`); `ApprovedUserFilter` en la cadena de seguridad revalida que el usuario autenticado exista y siga `APPROVED` en toda petición no pública y devuelve `401 UNAUTHENTICATED` uniforme sin limpiar la sesión; precedencia sesión (401) → acceso al módulo (404) → alcance de elemento/grupo (404) → rol de escritura (403) → reglas de negocio; política `GLOBAL` para `modules` y `GROUP_SUBTREE` para `users`, `groups`, `access-logs` y futuros; `GroupScopeSpecification` JPA reutilizable y `UserSpringDataRepository`/`UserPersistenceAdapter` con `JpaSpecificationExecutor`; migrados `UserAdministrationService`, `GroupManagementService`, `ModuleCatalogService`, `AuthMeService`, `UserVisibleModulesService` y controladores (traducción uniforme 401/404/403), eliminados `UserAccessResolver`, `GroupAccessResolver` y excepciones provisionales; códigos actualizados (no aprobado 401; `NO_ACCESS`/sin rol/módulo inactivo/fuera de alcance 404; `READER` escribiendo en alcance 403; se conserva `409 GROUP_MOVE_OUT_OF_SCOPE`); anotaciones OpenAPI de lecturas sin 403 y descripciones de 401/403/404 alineadas; pruebas `AuthorizationServiceTest`, `ScopeFilterTest`, recurso de ejemplo en `src/test/java/com/apphouse/authorization/example` (dos módulos, tres roles, tres niveles, 404 fuera de alcance, 403 `READER` escribiendo, 404 sin rol/inactivo), `ApprovedUserFilterTest`, `UserPersistenceIntegrationTest` con `GroupScopeSpecification` y actualización de `AuthApiIntegrationTest`, `GroupsApiIntegrationTest`, `ModulesApiIntegrationTest`, `MeModulesApiIntegrationTest`, `UsersAdministrationApiIntegrationTest` y `PingApiIntegrationTest`; `docs/api/error-codes.md` y README actualizados |
 | 2026-12-24 | Development Backend (HIST-014): API REST de administración de usuarios bajo `/api/v1/users` (`GET` paginado con filtros, `GET /pending-count`, `GET /{id}`, `PATCH /{id}`, `PUT /{id}/group`, `PUT /{id}/modules/{moduleCode}/role`, `POST /{id}/approve`, `/reject`, `/reopen`, `/disable`, `/enable`); dominio `users` con transiciones de estado, `withDetails`/`changeGroup` con versión y modelos de listado/detalle; `UserAccessResolver` provisional por rol `users` y subárbol (ADR-016); `UserAdministrationService` con tope de roles, protecciones propias y del último administrador; puertos/adaptadores JPA nuevos; correo de bienvenida y aviso de nuevos pendientes por `UserNotificationPort` y `SmtpUserNotificationAdapter` configurado por variables de entorno; códigos `INVALID_STATE_TRANSITION`, `ROLE_EXCEEDS_OWN`, `SELF_DISABLE_FORBIDDEN`, `SELF_ROLE_REDUCTION_FORBIDDEN` y `LAST_ADMIN_PROTECTED`; DTOs/mappers/OpenAPI; `FakeSmtpServer` y pruebas unitarias, de integración y de fallo de correo; README, `.env.example` y `docker-compose.yml` actualizados |

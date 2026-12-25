@@ -41,7 +41,10 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.initial-admin-email=notify-init-admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=notify-init-admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 @AutoConfigureMockMvc
 class UserNotificationIntegrationTest extends PostgresTestSupport {
 

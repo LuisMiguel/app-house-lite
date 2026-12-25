@@ -26,6 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -216,6 +217,19 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void csrfExceptionReturns403CsrfTokenInvalidWithoutLeakingMessage() throws Exception {
+        mockMvc.perform(get("/fixture/csrf-invalid"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.message").value("Token CSRF inválido"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
+                .andExpect(jsonPath("$.path").value("/fixture/csrf-invalid"))
+                .andExpect(content().string(not(containsString("sensitive-csrf-token"))));
+    }
+
+    @Test
     void springOptimisticLockFailureReturns409ConflictWithoutDetails() throws Exception {
         mockMvc.perform(get("/fixture/optimistic-lock-spring"))
                 .andExpect(status().isConflict())
@@ -318,6 +332,11 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/fixture/forbidden")
         public void forbidden() {
             throw new AccessDeniedException("USER_PENDING");
+        }
+
+        @GetMapping("/fixture/csrf-invalid")
+        public void csrfInvalid() {
+            throw new CsrfException("sensitive-csrf-token");
         }
 
         @GetMapping("/fixture/optimistic-lock-spring")

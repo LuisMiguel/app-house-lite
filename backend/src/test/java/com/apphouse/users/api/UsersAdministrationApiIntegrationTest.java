@@ -421,7 +421,8 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"firstName\":\"NoCsrf\",\"version\":0}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.message").value("Token CSRF inválido"));
         mockMvc.perform(patch("/api/v1/users/" + outsideUser.id())
                         .with(user(scopeAdmin.email()))
                         .with(csrf())

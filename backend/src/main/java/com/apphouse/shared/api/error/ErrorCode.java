@@ -10,6 +10,7 @@ public enum ErrorCode {
     MALFORMED_REQUEST(400, "Peticion mal formada"),
     UNAUTHENTICATED(401, "No autenticado"),
     FORBIDDEN(403, "Acceso denegado"),
+    CSRF_TOKEN_INVALID(403, "Token CSRF inválido"),
     RESOURCE_NOT_FOUND(404, "Recurso no encontrado"),
     METHOD_NOT_ALLOWED(405, "Metodo no permitido"),
     OPTIMISTIC_LOCK_CONFLICT(409, "El recurso fue modificado por otra operación; recarga y vuelve a intentarlo"),

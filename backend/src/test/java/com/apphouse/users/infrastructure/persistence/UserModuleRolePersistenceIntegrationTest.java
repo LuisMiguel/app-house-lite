@@ -23,7 +23,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-@SpringBootTest(properties = "app.initial-admin-email=role-init-admin@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=role-init-admin@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class UserModuleRolePersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired

@@ -20,13 +20,15 @@ class AuthConfigurationTest {
 
     @Test
     void wiresAuthBeansWithDefaults() {
-        AuthSettings settings = configuration.authSettings("gmail.com,googlemail.com", "/");
+        AuthSettings settings = configuration.authSettings(
+                "gmail.com,googlemail.com", "http://localhost:4200");
         AccessEventPublisher publisher = mock(AccessEventPublisher.class);
         UserRepository userRepository = mock(UserRepository.class);
         GroupRepository groupRepository = mock(GroupRepository.class);
         UserNotificationPort notificationPort = mock(UserNotificationPort.class);
 
         assertThat(settings.allowedEmailDomains()).containsExactly("gmail.com", "googlemail.com");
+        assertThat(settings.frontendUrl()).isEqualTo("http://localhost:4200");
         assertThat(configuration.googleAuthenticationUseCase(
                         userRepository, publisher, groupRepository, notificationPort, settings))
                 .isInstanceOf(GoogleAuthenticationService.class);
@@ -38,8 +40,16 @@ class AuthConfigurationTest {
 
     @Test
     void rejectsEmptyAllowedDomainsAtStartup() {
-        assertThatThrownBy(() -> configuration.authSettings("", "/"))
+        assertThatThrownBy(() -> configuration.authSettings("", "http://localhost:4200"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("allowed-email-domains");
+    }
+
+    @Test
+    void rejectsMissingFrontendUrlAtStartup() {
+        assertThatThrownBy(() -> configuration.authSettings("gmail.com", ""))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_FRONTEND_URL")
+                .hasMessageContaining("app.auth.frontend-url");
     }
 }

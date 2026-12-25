@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -94,6 +95,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleAuthentication(
             AuthenticationException ex, HttpServletRequest request) {
         return build(ErrorCode.UNAUTHENTICATED, List.of(), List.of(), request);
+    }
+
+    @ExceptionHandler(CsrfException.class)
+    public ResponseEntity<ErrorResponse> handleCsrfException(
+            CsrfException ex, HttpServletRequest request) {
+        return build(ErrorCode.CSRF_TOKEN_INVALID, List.of(), List.of(), request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

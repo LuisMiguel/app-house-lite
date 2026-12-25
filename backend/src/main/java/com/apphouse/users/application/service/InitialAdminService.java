@@ -29,8 +29,8 @@ import java.util.List;
 public class InitialAdminService implements InitialAdminUseCase {
 
     static final String USERS_MODULE_CODE = DeclaredModule.USERS.code();
-    static final String ADMIN_FIRST_NAME = "Administrador";
-    static final String ADMIN_LAST_NAME = "Inicial";
+    static final String ADMIN_FIRST_NAME = "";
+    static final String ADMIN_LAST_NAME = "";
 
     private final UserRepository userRepository;
     private final UserModuleRoleRepository userModuleRoleRepository;

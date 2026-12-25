@@ -112,6 +112,63 @@ class GoogleAuthenticationServiceTest {
     }
 
     @Test
+    void approvedUserWithEmptyNamesCompletesNamesFromGoogleAndLastAccessInSingleSave() {
+        User admin = new User(10L, "admin@gmail.com", "", "", UserStatus.APPROVED,
+                null, Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-02T00:00:00Z"),
+                null, 2);
+        when(userRepository.findByEmail("admin@gmail.com")).thenReturn(Optional.of(admin));
+        stubSaveEchoesWithNextVersion();
+
+        User result = service(List.of("gmail.com")).login(
+                new GoogleIdentity("admin@gmail.com", " Ada ", " Lovelace ", true, "sub-9"),
+                INFO);
+
+        assertThat(result.firstName()).isEqualTo("Ada");
+        assertThat(result.lastName()).isEqualTo("Lovelace");
+        assertThat(result.lastAccessAt()).isEqualTo(NOW);
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository, org.mockito.Mockito.times(1)).save(saved.capture());
+        assertThat(saved.getValue().firstName()).isEqualTo("Ada");
+        assertThat(saved.getValue().lastName()).isEqualTo("Lovelace");
+        assertThat(saved.getValue().lastAccessAt()).isEqualTo(NOW);
+        assertThat(saved.getValue().version()).isEqualTo(2);
+        verify(publisher).publish(any(AccessEvent.class));
+    }
+
+    @Test
+    void approvedUserWithInformedNamesDoesNotOverwriteThemFromGoogle() {
+        User approved = user("ada@gmail.com", UserStatus.APPROVED);
+        when(userRepository.findByEmail("ada@gmail.com")).thenReturn(Optional.of(approved));
+        stubSaveEchoesWithNextVersion();
+
+        User result = service(List.of("gmail.com")).login(
+                new GoogleIdentity("ada@gmail.com", "Other", "Name", true, "sub-10"), INFO);
+
+        assertThat(result.firstName()).isEqualTo("Ada");
+        assertThat(result.lastName()).isEqualTo("Lovelace");
+        assertThat(result.lastAccessAt()).isEqualTo(NOW);
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().firstName()).isEqualTo("Ada");
+        assertThat(saved.getValue().lastName()).isEqualTo("Lovelace");
+    }
+
+    @Test
+    void nonApprovedUserWithEmptyNamesIsDeniedWithoutCompletingOrSaving() {
+        User pending = new User(10L, "pending@gmail.com", "", "", UserStatus.PENDING,
+                null, Instant.parse("2026-01-01T00:00:00Z"), null, null);
+        when(userRepository.findByEmail("pending@gmail.com")).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> service(List.of("gmail.com")).login(
+                new GoogleIdentity("pending@gmail.com", "Ada", "Lovelace", true, "sub-11"),
+                INFO))
+                .isInstanceOf(AuthAccessDeniedException.class)
+                .extracting(ex -> ((AuthAccessDeniedException) ex).reason())
+                .isEqualTo(AccessDenialReason.USER_PENDING);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void approvedUserLoginSucceedsEvenWhenPublisherFails() {
         User approved = user("ada@gmail.com", UserStatus.APPROVED);
         when(userRepository.findByEmail("ada@gmail.com")).thenReturn(Optional.of(approved));

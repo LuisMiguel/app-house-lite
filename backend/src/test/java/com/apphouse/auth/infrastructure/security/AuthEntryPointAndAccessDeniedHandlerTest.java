@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 class AuthEntryPointAndAccessDeniedHandlerTest {
@@ -52,5 +53,24 @@ class AuthEntryPointAndAccessDeniedHandlerTest {
                 exception.capture());
         assertThat(exception.getValue()).isInstanceOf(AccessDeniedException.class);
         assertThat(exception.getValue().getMessage()).isEqualTo("Access denied");
+    }
+
+    @Test
+    void accessDeniedHandlerPassesCsrfExceptionThroughUnwrapped() {
+        HandlerExceptionResolver resolver = mock(HandlerExceptionResolver.class);
+        AuthAccessDeniedHandler handler = new AuthAccessDeniedHandler(resolver);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        CsrfException csrfException = new CsrfException("invalid csrf token");
+
+        handler.handle(request, response, csrfException);
+
+        ArgumentCaptor<Exception> exception = ArgumentCaptor.forClass(Exception.class);
+        verify(resolver).resolveException(
+                org.mockito.ArgumentMatchers.eq(request),
+                org.mockito.ArgumentMatchers.eq(response),
+                isNull(),
+                exception.capture());
+        assertThat(exception.getValue()).isSameAs(csrfException);
     }
 }

@@ -28,7 +28,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-@SpringBootTest(properties = "app.initial-admin-email=bootstrap@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=bootstrap@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 class InitialAdminIntegrationTest extends PostgresTestSupport {
 
     @Autowired
@@ -72,8 +75,8 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
 
         assertThat(admin.status()).isEqualTo(UserStatus.APPROVED);
         assertThat(admin.groupId()).isEqualTo(root.id());
-        assertThat(admin.firstName()).isEqualTo("Administrador");
-        assertThat(admin.lastName()).isEqualTo("Inicial");
+        assertThat(admin.firstName()).isEmpty();
+        assertThat(admin.lastName()).isEmpty();
         assertThat(admin.createdAt()).isNotNull();
         assertThat(admin.approvedAt()).isNotNull();
         assertThat(admin.lastAccessAt()).isNull();

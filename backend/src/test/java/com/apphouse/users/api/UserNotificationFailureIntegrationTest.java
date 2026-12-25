@@ -37,7 +37,10 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest(properties = "app.initial-admin-email=notify-fail-init@test.local")
+@SpringBootTest(properties = {
+        "app.initial-admin-email=notify-fail-init@test.local",
+        "app.auth.frontend-url=http://localhost:4200"
+})
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class UserNotificationFailureIntegrationTest extends PostgresTestSupport {

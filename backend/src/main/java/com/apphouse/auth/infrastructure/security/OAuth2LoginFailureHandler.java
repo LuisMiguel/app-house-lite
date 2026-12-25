@@ -6,42 +6,44 @@ import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import java.io.IOException;
 import java.time.Clock;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
-import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
- * Convierte los fallos del proveedor o del flujo OAuth2 en el 401 uniforme del
- * {@code @RestControllerAdvice}, sin dejar sesión válida ni exponer detalles. Publica el evento
- * {@code LOGIN_FAILED} con IP y user agent; un fallo del publicador no impide el 401.
+ * Convierte los fallos del proveedor o del flujo OAuth2 en una redirección fija al frontend con
+ * {@code error=ERROR}, sin dejar sesión válida ni exponer detalles. Publica el evento
+ * {@code LOGIN_FAILED} con IP y user agent; un fallo del publicador no impide la redirección.
  */
 public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
 
-    private final HandlerExceptionResolver handlerExceptionResolver;
     private final AccessEventPublisher accessEventPublisher;
     private final Clock clock;
+    private final FrontendRedirects frontendRedirects;
 
     public OAuth2LoginFailureHandler(
-            HandlerExceptionResolver handlerExceptionResolver,
             AccessEventPublisher accessEventPublisher,
-            Clock clock) {
-        this.handlerExceptionResolver = handlerExceptionResolver;
+            Clock clock,
+            FrontendRedirects frontendRedirects) {
         this.accessEventPublisher = accessEventPublisher;
         this.clock = clock;
+        this.frontendRedirects = frontendRedirects;
     }
 
     @Override
     public void onAuthenticationFailure(
             HttpServletRequest request,
             HttpServletResponse response,
-            AuthenticationException exception) {
+            AuthenticationException exception)
+            throws IOException {
         SecurityContextHolder.clearContext();
         HttpSession session = request.getSession(false);
         if (session != null) {
             session.invalidate();
         }
+        SessionCookie.expire(request, response);
         try {
             accessEventPublisher.publish(new AccessEvent(
                     null,
@@ -51,8 +53,8 @@ public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
                     request.getRemoteAddr(),
                     request.getHeader("User-Agent")));
         } catch (RuntimeException ignored) {
-            // Un fallo del registro de accesos no impide responder el 401 uniforme (CA6).
+            // Un fallo del registro de accesos no impide redirigir al frontend.
         }
-        handlerExceptionResolver.resolveException(request, response, null, exception);
+        response.sendRedirect(frontendRedirects.errorUrl());
     }
 }
