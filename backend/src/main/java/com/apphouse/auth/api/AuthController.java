@@ -2,8 +2,8 @@ package com.apphouse.auth.api;
 
 import com.apphouse.auth.api.dto.MeResponse;
 import com.apphouse.auth.api.mapper.AuthResponseMapper;
-import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.port.in.AuthMeUseCase;
+import com.apphouse.authorization.domain.model.AuthenticationRequiredException;
 import com.apphouse.shared.api.error.ErrorResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -15,7 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
@@ -47,7 +47,8 @@ public class AuthController {
     @Operation(
             summary = "Usuario autenticado actual",
             description = "Devuelve el usuario con sesión activa revalidando que siga APPROVED. "
-                    + "Requiere cookie de sesión JSESSIONID.",
+                    + "Requiere cookie de sesión JSESSIONID; si el usuario no existe o no está "
+                    + "aprobado responde 401.",
             tags = "auth",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -58,13 +59,7 @@ public class AuthController {
                     schema = @Schema(implementation = MeResponse.class)))
     @ApiResponse(
             responseCode = "401",
-            description = "No autenticado",
-            content = @Content(
-                    mediaType = MediaType.APPLICATION_JSON_VALUE,
-                    schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(
-            responseCode = "403",
-            description = "Acceso denegado: el usuario ya no está aprobado",
+            description = "No autenticado o usuario no aprobado",
             content = @Content(
                     mediaType = MediaType.APPLICATION_JSON_VALUE,
                     schema = @Schema(implementation = ErrorResponse.class)))
@@ -72,8 +67,8 @@ public class AuthController {
     public MeResponse me(Authentication authentication) {
         try {
             return responseMapper.toResponse(authMeUseCase.currentUser(authentication.getName()));
-        } catch (AuthAccessDeniedException ex) {
-            throw new AccessDeniedException("Access denied");
+        } catch (AuthenticationRequiredException ex) {
+            throw new InsufficientAuthenticationException("Authentication required");
         }
     }
 
