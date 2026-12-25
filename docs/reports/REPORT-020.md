@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-020 (sincronización diaria de metadatos de correo) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | _(pendiente de verify y review)_ |
-| **Verificado (ver Gates)** | _(pendiente de verify y review)_ · Operación (gate 12) ✅ |
-| **Debes mirar tú** | _(pendiente de verify y review)_ |
+| **Recomendación del agente** | **Aprobado con observaciones** · Gates 1-8, 11, 12 y 13 ✅ (13 con observaciones); sin hallazgos Crítico/Alto ni `VAL-`/`SEC-` nuevos; abiertos `REV-017` y `REV-018` (Media: commits locales sin publicar en PR #12 y cuerpo sin enlaces a DESIGN/REPORT) y `REV-019` (Baja: ampliación de allowlist `org.hibernate..` no listada en DESIGN), todos con acción de persona/no bloqueantes; deuda preexistente `DEP-009` (Baja) en seguimiento |
+| **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos · 1-8 y 11 ✅ en `b63c8cc` (`verify`), 12 ✅ en `b63c8cc` (`devops`), 13 ✅ con observaciones en `2ede958` (`review`); 9-10 n.a. (Feature). Reverificación `git diff --stat b63c8cc..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacía. Hallazgos abiertos C/A/M/B = 0/0/2/1 (`REV-017`, `REV-018` Media; `REV-019` Baja) |
+| **Debes mirar tú** | 1) **Publicar y completar la PR #12 (`REV-017`/`REV-018`):** la PR está en `e0cbc8f` (solo `DESIGN-020`), la rama local está 5 commits por delante (`6fd1c68`, `979e9e0`, `232f986`, `b63c8cc`, `2ede958`); antes del merge, push y cuerpo con enlaces a `HIST-020`/`DESIGN-020`/`REPORT-020`. 2) **Revisor técnico:** `gh pr view 12` no registra revisores (`reviews=[]`, `reviewRequests=[]`, `assignees=[]`); exige revisión técnica de una persona distinta del autor (`LuisMiguel`) o pronúnciate sobre la independencia en G2. 3) **Riesgos y excepciones:** confirma en G2 `RSK-137`–`RSK-140` (Media/Baja, mitigados en G1); no hay excepciones `EXC-` que aprobar en este informe. 4) **Deuda preexistente:** `DEP-009` (Baja, empaquetado no bit-reproducible) es ajena a HIST-020 y sigue en seguimiento. 5) **`REV-019` (Baja):** `HexagonalArchitectureTest` permite `org.hibernate..` en `mailbox.infrastructure` además de `net.javacrumbs..`; decide documentarlo en próxima revisión (no bloquea ni cambia dominio, aplicación ni contrato) |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-020.md` · PR: #12 / rama `feature/HIST-020-daily-mail-sync` · Commit verificado: b63c8cc · Iteraciones: dev 1, verify 1, devops 1
+Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-020.md` · PR: #12 / rama `feature/HIST-020-daily-mail-sync` · Commit verificado: b63c8cc (sin cambios de código hasta HEAD 2ede958) · Iteraciones: dev 1, devops 1, verify 1, review 1
 
 ## Gates
 
@@ -35,12 +35,15 @@ Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | 10 | Tests intactos (Refactor) | n.a. (Feature) | | |
 | 11 | Documentación | ✅ | README (V9, endpoints, variables, sincronización y pruebas), `docs/api/error-codes.md:47-48` con `SYNC_IN_PROGRESS`, OpenAPI por anotaciones verificado en test | b63c8cc |
 | 12 | Operación | ✅ | build y tamaño medidos en `dind`, `compose config` válido, arranque healthy con Flyway V9, fallo claro con fecha inválida, recuperación tras reinicio, no root y 0 secretos en imagen/config | 232f986 + `docker-compose.yml` de esta etapa |
-| 13 | Trazabilidad | pendiente (review) | | |
+| 13 | Trazabilidad | ✅ con observaciones | Cadena completa `docs/backlog/HIST-020.md` → `DESIGN-020` (G1 aprobado 2026-12-25; sin ADR propio) → commit `6fd1c68` (código) + `b63c8cc` (`docker-compose.yml`) → `979e9e0` (9 ficheros de test) + `232f986` (README) → `REPORT-020.md` → PR #12. Observaciones `REV-017` (5 commits locales sin publicar; PR en `e0cbc8f`) y `REV-018` (cuerpo sin enlaces a DESIGN/REPORT y sin revisor técnico distinto del autor). Ver "Trazabilidad y PR" | 2ede958 |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| REV-017 | Media | **PR #12 no contiene los commits implementados:** `gh pr view 12 --json headRefOid,commits` devuelve `headRefOid=e0cbc8f` (solo `docs: add DESIGN-020`); la rama local está 5 commits por delante (`6fd1c68` código, `979e9e0` tests, `232f986` README, `b63c8cc` compose+REPORT, `2ede958` verify). Mergear la PR tal cual cerraría HIST-020 sin código, pruebas, despliegue ni REPORT verificado. No afecta a lo medido en `b63c8cc` (`git diff --stat b63c8cc..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; solo cambian docs y `docker-compose.yml` ya medido) | **Persona antes del merge:** push de la rama con confirmación humana y verificar que `gh pr view 12 --json headRefOid` devuelve `2ede958` (o el commit de cierre de review). No requiere volver a `dev`/`devops`/`verify` |
+| REV-018 | Media | **PR #12 sin cuerpo enlazado ni revisión técnica:** el cuerpo solo enumera los commits publicados (hasta `e0cbc8f`), sin enlaces a `HIST-020`/`DESIGN-020`/`REPORT-020` ni estado de etapas (`git.md`); `reviews: []`, `reviewRequests: []`, `assignees: []`, `latestReviews: []`, `reviewDecision: ""`, autor `LuisMiguel`; no hay revisor técnico distinto del autor (requisito de Done/gate 13). `statusCheckRollup: []` | **Persona antes del merge:** actualizar título/cuerpo de la PR #12 con enlaces a HIST-020, DESIGN-020 y REPORT-020 y obtener la revisión técnica de una persona distinta del autor; si no existe, pronunciarse expresamente en G2 sobre la independencia. No requiere cambio de código |
+| REV-019 | Baja | **Ampliación de allowlist no prevista en DESIGN:** `HexagonalArchitectureTest.java:209-211` autoriza `org.hibernate..` en `mailbox.infrastructure` además de `net.javacrumbs..` descrito en DESIGN-020 §4; justificado por `@JdbcTypeCode(SqlTypes.CHAR)` en `MailAttachmentJpaEntity.java:13-14,45-47` (`sha256 CHAR(64)`). Dominio y aplicación conservan sus reglas; sin impacto en API, seguridad ni comportamiento. Documentado en Desviaciones y en el historial de verify | **Acción planificada (no bloquea):** reflejar la ampliación en la próxima revisión documental del estándar/allowlist o sustituir la anotación Hibernate si se prefiere; no requiere volver a `dev` |
 
 Sin hallazgos `DEP-` nuevos. Observación preexistente, no introducida por HIST-020: empaquetado no bit-reproducible (`DEP-009`, Baja, en seguimiento como deuda técnica; dos builds `--no-cache` dan el mismo tamaño pero distinto `sha256` del jar/ID por marcas de tiempo).
 
@@ -50,16 +53,34 @@ Sin hallazgos `VAL-` ni `SEC-` en la verificación de HIST-020.
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-137 | `after:` de Gmail con precisión de segundos puede repetir mensajes en el mismo segundo que la marca de agua | Media | Filtro local `receivedAt > watermark` y deduplicación por `(account_id, gmail_message_id)` (`MailSyncService.java:236-280`, único en `V9__create_mail_sync_tables.sql:15`); test de idempotencia | Aceptado en G1 2026-12-25; ratificar en G2 |
+| RSK-138 | Primera carga sin fecha de inicio acumula resúmenes en memoria | Media | `APP_MAILBOX_SYNC_START_DATE` configurable (`MailboxSettings.java:168-185`), páginas de 500 (`MailSyncService.java:55,370-391`) y recomendación en README | Aceptado en G1 2026-12-25; ratificar en G2 |
+| RSK-139 | La sincronización manual responde 202 y puede fallar después | Media | Resultado/fecha persistidos en `mail_sync_state`, log sin contenido y liberación del bloqueo en `finally` (`MailSyncService.java:113-129,278-286`); `GET /sync-state` expone estado e `inProgress` | Aceptado en G1 2026-12-25; ratificar en G2 |
+| RSK-140 | `inProgress` derivado de `shedlock.lock_until` puede seguir activo hasta expirar tras un fallo brusco | Baja | `lock-at-most-for` acotado y configurable (30m por defecto) y consulta con hora de BD (`MailSyncLockAdapter.java:22-23,65-71`); documentado en README | Aceptado en G1 2026-12-25; ratificar en G2 |
+| DEP-009 | Empaquetado no bit-reproducible (preexistente, ajeno a HIST-020) | Baja | Mismo tamaño de imagen en dos builds `--no-cache`, distinto `sha256` de jar/ID; en seguimiento como deuda técnica, fuera de alcance | Preexistente; no bloquea |
 
-_(pendiente de verify y review)_
+Sin excepciones `EXC-` propuestas por HIST-020. Si no existe revisor técnico distinto del autor, la persona debe pronunciarse expresamente en G2 (ver `REV-018`).
 
 ## Desviaciones respecto al DESIGN
 
-Sin desviaciones funcionales ni de contrato. Detalle de implementación no listado en el DESIGN: `HexagonalArchitectureTest` autoriza también `org.hibernate..` en `mailbox.infrastructure` para `@JdbcTypeCode(SqlTypes.CHAR)` en `mail_attachment.sha256` (`MailAttachmentJpaEntity.java:13-14,45-47`); el dominio sigue puro y no cambia comportamiento ni API.
+Sin desviaciones funcionales ni de contrato. Detalle de implementación no listado en el DESIGN: `HexagonalArchitectureTest` autoriza también `org.hibernate..` en `mailbox.infrastructure` para `@JdbcTypeCode(SqlTypes.CHAR)` en `mail_attachment.sha256` (`MailAttachmentJpaEntity.java:13-14,45-47`); el dominio sigue puro y no cambia comportamiento ni API (registrado como `REV-019`, Baja).
+
+- `docker-compose.yml`: no es desviación; DESIGN §6/§8 lo incluye. `dev` no lo tocó y `devops` añadió las cuatro variables nuevas con sus defaults (`b63c8cc`, +4 líneas), validadas en `dind` (gate 12).
+- Nota documental menor (sin hallazgo, sin cambio de contrato): `DESIGN-020:9` dice «tres endpoints REST nuevos» y enumera cuatro operaciones (`POST .../sync`, `GET .../sync-state`, `GET .../messages` y `GET .../messages/{id}`), que son las que implementan código, README y OpenAPI (§5).
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: #12, autor/revisor técnico pendientes de review.
+| Eslabón | Referencia |
+|---|---|
+| Origen | `docs/backlog/HIST-020.md` (16 criterios de aceptación) |
+| Diseño / G1 | `docs/design/DESIGN-020.md` (G1 Aprobado, 2026-12-25, línea 13); sin ADR propio (reutiliza hexagonal y ShedLock de HIST-018; `ADR-021` es de HIST-019 y no se modifica) |
+| Código | `6fd1c68` (`feat: add mail sync domain, persistence, scheduling and API (HIST-020)`, 63 ficheros: migración `V9__create_mail_sync_tables.sql`, dominio/puertos, `MailSyncService`, `MailMessageService`, persistencia, `MailSyncLockAdapter`, `MailSyncScheduler`, `MailSyncAsyncExecutorAdapter`, `MailSyncController`, `MailMessageController`, DTOs, mapper, `MailboxConfiguration`/`MailboxSettings`, `MailAccountUsageAdapter`, `ErrorCode.SYNC_IN_PROGRESS`, `.env.example`, `application.yml`, `error-codes.md`, `HexagonalArchitectureTest`); `b63c8cc` (`docker-compose.yml`) |
+| Tests | `979e9e0` (`test: add mail sync domain, service, persistence, lock and API tests (HIST-020)`, 9 ficheros): `MailSyncServiceTest`, `MailMessageServiceTest`, `MailSyncDomainModelTest`, `MailMessagePersistenceIntegrationTest`, `MailSyncStatePersistenceIntegrationTest`, `MailSyncLockAdapterIntegrationTest`, `MailSyncSchedulerTest`, `MailSyncAsyncExecutorAdapterTest`, `MailSyncApiIntegrationTest`; total suite 757 tests, 0 fallos (`b63c8cc`) |
+| Documentación | `232f986` (`backend/README.md`); `b63c8cc` (compose + REPORT); `2ede958` (REPORT verify) |
+| REPORT | `docs/reports/REPORT-020.md` (verificado en `b63c8cc`, revisión en `2ede958`) |
+| Pull Request | #12 `feat: Daily Mail Sync (HIST-020)` — `OPEN`, base `master` (`baseRefOid=52c0f19`, remoto posterior a `origin/master` local `ea3a39d`; GitHub `MERGEABLE`/`CLEAN`), rama `feature/HIST-020-daily-mail-sync`, `headRefOid=e0cbc8f` (5 commits locales sin publicar, `REV-017`), autor `LuisMiguel`; sin revisores (`reviews=[]`, `reviewRequests=[]`, `assignees=[]`, `reviewDecision=""`, `latestReviews=[]`) y sin checks; cuerpo sin enlaces a DESIGN-020/REPORT-020 (`REV-018`). No hay revisor técnico distinto del autor |
+
+Commits de la rama desde `e0cbc8f`: 5 (`6fd1c68`, `979e9e0`, `232f986`, `b63c8cc`, `2ede958`), todos `tipo: descripción` en inglés y citando `HIST-020`; ninguno ajeno al origen.
 
 ## Operación (solo si aplica)
 
@@ -174,3 +195,4 @@ Ejecutado por `verify` sobre `feature/HIST-020-daily-mail-sync`, HEAD `b63c8cc`,
 
 - it.1 (2026-12-25): devops OK; gate 12 cumplido en `dind` (build 34.111 s, tamaño 289 889 651 bytes, `--no-cache` 2m04.112 s con mismo tamaño, arranque healthy 21.595 s, Flyway V9 aplicada, fecha inválida falla con código 1 y mensaje claro, recuperación ~15,3 s, no root, 0 secretos); `docker-compose.yml` completado con las cuatro variables de HIST-020; sin hallazgos `DEP-` nuevos.
 - it.1 (2026-12-25): verify OK en `b63c8cc`; gates 1-8 y 11 cumplidos: `mvn verify` BUILD SUCCESS con 757 tests y 0 fallos, cobertura nuevo/modificado 96.7 % (global 98.1 %), duplicación 0.5 % global / 0.21 % nuevo y 0 hotspots (Sonar MCP), 16/16 criterios con evidencia, 0 secretos, 0 vulnerabilidades OSV (179 coordenadas; control 8 avisos), seguridad de código revisada y documentación al día; sin hallazgos `VAL-`/`SEC-`; desviación menor de allowlist `org.hibernate..` justificada.
+- it.1 (2026-12-25): review — auditoría sobre `2ede958`; reverificación `git diff --stat b63c8cc..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacía; coherencia DESIGN ↔ código ↔ tests ↔ documentación sin desviaciones funcionales/de contrato; trazabilidad completa (gate 13 ✅ con observaciones); PR #12 `OPEN` en `e0cbc8f` (5 commits locales sin publicar; cuerpo sin enlaces a DESIGN/REPORT; sin revisor técnico distinto del autor) → `REV-017`, `REV-018` (Media) y `REV-019` (Baja, allowlist `org.hibernate..`); sin hallazgos `VAL-`/`SEC-`/`DEP-` nuevos; `DEP-009` preexistente en seguimiento; sin excepciones `EXC-`; recomendación **Aprobado con observaciones**; G2 pendiente de persona.
