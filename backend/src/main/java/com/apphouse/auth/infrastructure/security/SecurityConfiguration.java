@@ -32,6 +32,7 @@ public class SecurityConfiguration {
         "/oauth2/authorization/**",
         "/login/oauth2/code/**",
         "/api/v1/ping",
+        "/api/v1/mailbox/oauth/callback",
         "/actuator/health/**",
         "/error",
         "/v3/api-docs/**",
