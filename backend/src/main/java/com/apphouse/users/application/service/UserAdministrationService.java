@@ -1,5 +1,8 @@
 package com.apphouse.users.application.service;
 
+import com.apphouse.authorization.domain.model.AuthorizationContext;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.modules.domain.model.DeclaredModule;
@@ -13,10 +16,10 @@ import com.apphouse.users.domain.model.SelfDisableForbiddenException;
 import com.apphouse.users.domain.model.SelfRoleReductionForbiddenException;
 import com.apphouse.users.domain.model.UpdateUserCommand;
 import com.apphouse.users.domain.model.User;
-import com.apphouse.users.domain.model.UserAccessUnavailableException;
 import com.apphouse.users.domain.model.UserDetail;
 import com.apphouse.users.domain.model.UserModuleEntry;
 import com.apphouse.users.domain.model.UserModuleRole;
+import com.apphouse.users.domain.model.UserNotFoundException;
 import com.apphouse.users.domain.model.UserPage;
 import com.apphouse.users.domain.model.UserQuery;
 import com.apphouse.users.domain.model.UserStatus;
@@ -34,7 +37,7 @@ import java.util.Optional;
 
 /**
  * Caso de uso de administración de usuarios. Java puro: el bean se registra en una configuración de
- * infraestructura. La autorización provisional se delega en {@link UserAccessResolver}.
+ * infraestructura. La autorización se delega en el motor transversal {@link AuthorizationUseCase}.
  */
 public class UserAdministrationService implements UserAdministrationUseCase {
 
@@ -47,7 +50,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
     private final GroupRepository groupRepository;
     private final ModuleRepository moduleRepository;
     private final UserNotificationPort userNotificationPort;
-    private final UserAccessResolver accessResolver;
+    private final AuthorizationUseCase authorization;
     private final Clock clock;
 
     public UserAdministrationService(
@@ -56,27 +59,32 @@ public class UserAdministrationService implements UserAdministrationUseCase {
             GroupRepository groupRepository,
             ModuleRepository moduleRepository,
             UserNotificationPort userNotificationPort,
-            UserAccessResolver accessResolver,
+            AuthorizationUseCase authorization,
             Clock clock) {
         this.userRepository = userRepository;
         this.userModuleRoleRepository = userModuleRoleRepository;
         this.groupRepository = groupRepository;
         this.moduleRepository = moduleRepository;
         this.userNotificationPort = userNotificationPort;
-        this.accessResolver = accessResolver;
+        this.authorization = authorization;
         this.clock = clock;
     }
 
     @Override
     public UserPage listUsers(
             String actorEmail, UserStatus status, Long groupId, int page, int size) {
-        validatePage(page, size);
-        UserAccessResolver.AccessContext context = accessResolver.resolveRead(actorEmail);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        authorization.requireScopeAvailable(context);
         if (groupId != null) {
-            accessResolver.requireVisibleGroup(context, groupId);
+            authorization.requireGroupInScope(context, groupId);
         }
+        validatePage(page, size);
         UserQuery query = new UserQuery(
-                status, context.visibleIds(), context.includesRoot(), groupId);
+                status,
+                context.scope().visibleGroupIds(),
+                context.scope().includesRoot(),
+                groupId);
         List<User> content = userRepository.findVisible(query, page, size);
         long totalElements = userRepository.countVisible(query);
         int totalPages = (int) ((totalElements + size - 1) / size);
@@ -85,23 +93,33 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail getUser(String actorEmail, Long userId) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveRead(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
         return buildDetail(target);
     }
 
     @Override
     public long pendingCount(String actorEmail) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveRead(actorEmail);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        authorization.requireScopeAvailable(context);
         UserQuery query = new UserQuery(
-                UserStatus.PENDING, context.visibleIds(), context.includesRoot(), null);
+                UserStatus.PENDING,
+                context.scope().visibleGroupIds(),
+                context.scope().includesRoot(),
+                null);
         return userRepository.countVisible(query);
     }
 
     @Override
     public UserDetail updateUser(String actorEmail, Long userId, UpdateUserCommand command) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireWrite(context);
         validateUpdate(command);
         String firstName = command.firstName() != null ? command.firstName() : target.firstName();
         String lastName = command.lastName() != null ? command.lastName() : target.lastName();
@@ -112,13 +130,16 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail changeGroup(String actorEmail, Long userId, Long groupId, int version) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireGroupInScope(context, groupId);
+        authorization.requireWrite(context);
         if (version < 0) {
             throw new IllegalArgumentException("Version must be greater than or equal to 0");
         }
         User changed = target.changeGroup(groupId, version);
-        accessResolver.requireVisibleGroup(context, groupId);
         User saved = userRepository.save(changed);
         return buildDetail(saved);
     }
@@ -126,18 +147,21 @@ public class UserAdministrationService implements UserAdministrationUseCase {
     @Override
     public UserDetail changeModuleRole(
             String actorEmail, Long userId, String moduleCode, ModuleRole role) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        Module module = requireActiveModule(moduleCode);
+        authorization.requireWrite(context);
         if (role == null) {
             throw new IllegalArgumentException("Role is required");
         }
-        Module module = requireActiveModule(moduleCode);
         if (target.status() != UserStatus.APPROVED && target.status() != UserStatus.DISABLED) {
             throw new InvalidStateTransitionException(
                     "Role can only change for APPROVED or DISABLED users");
         }
-        ModuleRole actorRole = roleOn(context.actor(), module);
-        ModuleRole targetRole = roleOn(target, module);
+        ModuleRole actorRole = authorization.roleOn(context.actor().id(), module.code());
+        ModuleRole targetRole = authorization.roleOn(target.id(), module.code());
         if (rank(targetRole) > rank(actorRole)) {
             throw new RoleExceedsOwnException(
                     "Target role exceeds actor role on module '" + module.code() + "'");
@@ -172,15 +196,18 @@ public class UserAdministrationService implements UserAdministrationUseCase {
     @Override
     public UserDetail approveUser(
             String actorEmail, Long userId, Long groupId, Map<String, ModuleRole> modules) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireGroupInScope(context, groupId);
+        authorization.requireWrite(context);
         if (groupId == null) {
             throw new IllegalArgumentException("Group is required");
         }
         if (target.status() != UserStatus.PENDING) {
             throw new InvalidStateTransitionException("Only PENDING users can be approved");
         }
-        Group group = accessResolver.requireVisibleGroup(context, groupId);
         Map<String, ModuleRole> requested = modules == null ? Map.of() : modules;
         List<ModuleRoleAssignment> assignments = new ArrayList<>();
         for (Map.Entry<String, ModuleRole> entry : requested.entrySet()) {
@@ -190,7 +217,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
                 throw new IllegalArgumentException("Role is required for module: " + code);
             }
             Module module = requireActiveModule(code);
-            ModuleRole actorRole = roleOn(context.actor(), module);
+            ModuleRole actorRole = authorization.roleOn(context.actor().id(), module.code());
             if (rank(requestedRole) > rank(actorRole)) {
                 throw new RoleExceedsOwnException(
                         "Requested role exceeds actor role on module '" + module.code() + "'");
@@ -199,7 +226,7 @@ public class UserAdministrationService implements UserAdministrationUseCase {
                 assignments.add(new ModuleRoleAssignment(module.id(), requestedRole));
             }
         }
-        User approved = userRepository.save(target.approve(group.id(), clock.instant()));
+        User approved = userRepository.save(target.approve(groupId, clock.instant()));
         userModuleRoleRepository.deleteByUserId(approved.id());
         for (ModuleRoleAssignment assignment : assignments) {
             userModuleRoleRepository.upsert(new UserModuleRole(
@@ -215,8 +242,11 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail rejectUser(String actorEmail, Long userId) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireWrite(context);
         User rejected = userRepository.save(target.reject());
         userModuleRoleRepository.deleteByUserId(rejected.id());
         return buildDetail(rejected);
@@ -224,8 +254,11 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail reopenUser(String actorEmail, Long userId) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireWrite(context);
         User reopened = userRepository.save(target.reopen());
         userModuleRoleRepository.deleteByUserId(reopened.id());
         notifyPendingUser(reopened);
@@ -234,8 +267,11 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail disableUser(String actorEmail, Long userId) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireWrite(context);
         User disabled = target.disable();
         if (target.id().equals(context.actor().id())) {
             throw new SelfDisableForbiddenException(
@@ -253,10 +289,21 @@ public class UserAdministrationService implements UserAdministrationUseCase {
 
     @Override
     public UserDetail enableUser(String actorEmail, Long userId) {
-        UserAccessResolver.AccessContext context = accessResolver.resolveWrite(actorEmail);
-        User target = accessResolver.requireVisibleUser(context, userId);
+        AuthorizationContext context =
+                authorization.authorizeModule(actorEmail, DeclaredModule.USERS.code());
+        User target = requireUser(userId);
+        authorization.requireElementInScope(context, target.groupId());
+        authorization.requireWrite(context);
         User saved = userRepository.save(target.enable());
         return buildDetail(saved);
+    }
+
+    private User requireUser(Long userId) {
+        if (userId == null) {
+            throw new UserNotFoundException("User id is required");
+        }
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + userId));
     }
 
     private UserDetail buildDetail(User user) {
@@ -298,25 +345,15 @@ public class UserAdministrationService implements UserAdministrationUseCase {
     private Module requireActiveModule(String moduleCode) {
         return moduleRepository.findByCode(moduleCode)
                 .filter(Module::active)
-                .orElseThrow(() -> new UserAccessUnavailableException(
+                .orElseThrow(() -> new ModuleInaccessibleException(
                         "Module not found or inactive: " + moduleCode));
-    }
-
-    private ModuleRole roleOn(User user, Module module) {
-        return userModuleRoleRepository.findByUserId(user.id()).stream()
-                .filter(role -> module.id().equals(role.moduleId()))
-                .map(UserModuleRole::role)
-                .findFirst()
-                .orElse(ModuleRole.NO_ACCESS);
     }
 
     private boolean isApprovedUsersAdmin(User user) {
         if (user.status() != UserStatus.APPROVED) {
             return false;
         }
-        Optional<Module> usersModule = moduleRepository.findByCode(DeclaredModule.USERS.code());
-        return usersModule.isPresent()
-                && roleOn(user, usersModule.get()) == ModuleRole.ADMIN;
+        return authorization.roleOn(user.id(), DeclaredModule.USERS.code()) == ModuleRole.ADMIN;
     }
 
     private static boolean isUsersModule(Module module) {

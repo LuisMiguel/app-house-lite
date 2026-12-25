@@ -6,6 +6,7 @@ import com.apphouse.auth.domain.port.in.AuthMeUseCase;
 import com.apphouse.auth.domain.port.in.GoogleAuthenticationUseCase;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.auth.infrastructure.events.NoOpAccessEventPublisher;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
@@ -51,7 +52,7 @@ public class AuthConfiguration {
 
     @Bean
     public AuthMeUseCase authMeUseCase(
-            UserRepository userRepository, GroupRepository groupRepository) {
-        return new AuthMeService(userRepository, groupRepository);
+            AuthorizationUseCase authorizationUseCase, GroupRepository groupRepository) {
+        return new AuthMeService(authorizationUseCase, groupRepository);
     }
 }
