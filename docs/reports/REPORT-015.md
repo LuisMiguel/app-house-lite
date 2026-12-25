@@ -111,7 +111,7 @@ Gate 12: **✅** medido en `dind` (`DOCKER_HOST=tcp://dind:2375`, daemon aislado
 - `python3 scripts/osv-check.py /tmp/HIST-015/deps-all.txt` → `coordenadas Maven unicas: 175`; `CONTROL log4j-core:2.14.1 -> 8 avisos` (primera consulta `POST https://api.osv.dev/v1/querybatch`; control positivo fiable); `VULNERABILIDADES (ids): 0`. No aplica consulta OSV de imágenes/dependencias nuevas (`DESIGN-015:11,95`): no hay cambios en `pom.xml` ni en los digests de las imágenes.
 
 **Limpieza**
-- `docker compose -p hist015 --env-file /tmp/HIST-015/compose-vars.txt down` (sin `-v`): contenedores, red y volúmenes efímeros retirados; el volumen `postgres-data` permanece por `down` sin `-v`. `docker ps -a --filter label=com.docker.compose.project=hist015 --format '{{.Names}} {{.Status}}'` → sin salida (0 contenedores). No se ejecutó `prune` ni se borraron volúmenes ajenos.
+- `docker compose -p hist015 --env-file /tmp/HIST-015/compose-vars.txt down` (sin `-v`): contenedores y red `hist015_default` retirados; el volumen `hist015_postgres-data` permanece por `down` sin `-v`. `docker ps -a --filter label=com.docker.compose.project=hist015 --format '{{.Names}} {{.Status}}'` → sin salida (0 contenedores). No se ejecutó `prune` ni se borraron volúmenes ajenos.
 
 ## Detalle de verificación (solo valores medidos)
 
