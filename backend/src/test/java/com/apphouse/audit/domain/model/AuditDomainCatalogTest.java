@@ -22,12 +22,18 @@ class AuditDomainCatalogTest {
                 AuditActions.GROUP_UPDATED,
                 AuditActions.GROUP_MOVED,
                 AuditActions.GROUP_DELETED,
-                AuditActions.MODULE_UPDATED}) {
+                AuditActions.MODULE_UPDATED,
+                AuditActions.MAIL_ACCOUNT_CREATED,
+                AuditActions.MAIL_ACCOUNT_UPDATED,
+                AuditActions.MAIL_ACCOUNT_CONNECTED,
+                AuditActions.MAIL_ACCOUNT_ERROR,
+                AuditActions.MAIL_ACCOUNT_DELETED}) {
             assertThat(action).matches(AuditActions.ACTION_PATTERN);
         }
         assertThat(AuditEntityTypes.USER).isEqualTo("USER");
         assertThat(AuditEntityTypes.GROUP).isEqualTo("GROUP");
         assertThat(AuditEntityTypes.MODULE).isEqualTo("MODULE");
+        assertThat(AuditEntityTypes.MAIL_ACCOUNT).isEqualTo("MAIL_ACCOUNT");
         assertThat(AccessLogType.values()).hasSize(8);
     }
 }
