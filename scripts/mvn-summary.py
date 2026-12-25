@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Resumen compacto de un log de Maven (solo lectura).
 
-Uso: python3 scripts/mvn-summary.py <log> [--wait SEGUNDOS] [--max-fails N]
+Uso: python3 scripts/mvn-summary.py <log> [--wait SEGUNDOS] [--max-fails N] [--detail [N]]
 
 Genera el log con: ./mvnw -B -ntp -l <log> <objetivos>
 Muestra: estado del build (o "EN CURSO"), tiempo, totales de tests, tests fallidos con
 su mensaje, errores de compilacion, el primer 'Failed to execute goal', cobertura
 JaCoCo y resultado de Sonar. Con --wait espera (sondeando cada 5 s) hasta que el log
-tenga BUILD SUCCESS/FAILURE o venza el plazo.
+tenga BUILD SUCCESS/FAILURE o venza el plazo. Con --detail muestra, para los primeros N
+tests fallidos (3 por defecto), el mensaje de la excepcion, las lineas "Caused by" y las
+primeras llamadas de la traza que no son de librerias, con cada linea recortada; es lo
+que hace falta para diagnosticar sin leer el log entero.
 """
 import argparse
 import os
@@ -20,6 +23,9 @@ CLASS_FAIL = re.compile(r"Tests run: \d+, Failures: \d+, Errors: \d+, Skipped: \
 TEST_FAIL = re.compile(r"^\[ERROR\] (\S+) -- Time elapsed: .*<<< (FAILURE|ERROR)!")
 COMPILE = re.compile(r"^\[ERROR\] (/\S+\.\w+):\[(\d+),(\d+)\] (.*)")
 SUMMARY_ITEM = re.compile(r"^\[ERROR\]   (\S+?:\d+)\s*(.*)")
+LIBS = ("java.", "jdk.", "sun.", "org.junit", "org.springframework", "org.apache", "org.mockito",
+        "org.hibernate", "net.bytebuddy", "io.netty", "jakarta.", "org.assertj", "com.fasterxml",
+        "org.opentest4j", "org.hamcrest", "com.sun.", "reactor.", "kotlin.")
 
 
 def read(path):
@@ -44,6 +50,7 @@ def main():
     ap.add_argument("log")
     ap.add_argument("--wait", type=int, default=0)
     ap.add_argument("--max-fails", type=int, default=15)
+    ap.add_argument("--detail", nargs="?", const=3, type=int, default=0)
     a = ap.parse_args()
 
     deadline = time.time() + a.wait
@@ -92,6 +99,39 @@ def main():
             if m and m.group(1) not in seen:
                 seen.add(m.group(1))
                 fails.append(f"{m.group(1)} {cut(m.group(2))}")
+    if a.detail:
+        shown = 0
+        for i, l in enumerate(lines):
+            m = TEST_FAIL.match(l)
+            if not m:
+                continue
+            block = []
+            for x in lines[i + 1:i + 400]:
+                if x.startswith("[") or re.match(r"^\d{4}-\d\d-\d\dT", x):
+                    break
+                block.append(x)
+            msgs = [cut(x, 220) for x in block if x.strip() and not x.lstrip().startswith("at ")
+                    and not x.startswith("Caused by:")][:5]
+            caused = [cut(x, 220) for x in block if x.startswith("Caused by:")][:3]
+            frames = []
+            for x in block:
+                t = x.strip()
+                if t.startswith("at ") and not t[3:].startswith(LIBS):
+                    frames.append(cut(t, 160))
+                if len(frames) >= 6:
+                    break
+            if shown == 0:
+                print("\ndetalle de fallos:")
+            shown += 1
+            print(f"  [{shown}] {m.group(1)}")
+            for x in msgs:
+                print(f"      {x}")
+            for x in caused:
+                print(f"      {x}")
+            for x in frames:
+                print(f"      {x}")
+            if shown >= a.detail:
+                break
     classes = sorted({m.group(1) for l in lines if (m := CLASS_FAIL.search(l))})
     if fails or classes:
         print(f"\nfallos ({len(fails)}):")

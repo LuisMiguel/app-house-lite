@@ -93,7 +93,8 @@ Existe el REPORT con verify en OK (y operación si aplica) y hay una PR abierta.
 Aprobado / Aprobado con observaciones / Rechazado (con etapa de retorno).
 
 ## REPORT
-Rellena **solo** la ficha de decisión (todo salvo "Decisión final"), Hallazgos abiertos, Riesgos y excepciones, Desviaciones, Trazabilidad y PR. En "Debes mirar tú" pon como máximo 5 puntos, solo lo que el agente no puede resolver. Sin commit.
+Rellena **solo** la ficha de decisión (todo salvo "Decisión final"), Hallazgos abiertos, Riesgos y excepciones, Desviaciones, Trazabilidad y PR. En "Debes mirar tú" pon como máximo 5 puntos, solo lo que el agente no puede resolver.
+No hagas `git add` ni `git commit` (están denegados para ti): deja tus cambios del REPORT en el árbol de trabajo; architect los commitea al registrar la decisión de G2. Indica en tu respuesta final que el REPORT está modificado y sin commit.
 
 ## Uso de la shell (evita avisos de permisos)
 - Un solo comando por llamada: sin `;`, `&&`, `||`, `|`, `2>&1` ni redirecciones. Una llamada por comprobación, aunque sean cinco seguidas.
