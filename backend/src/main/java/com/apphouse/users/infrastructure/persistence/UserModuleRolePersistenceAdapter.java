@@ -34,4 +34,28 @@ public class UserModuleRolePersistenceAdapter implements UserModuleRoleRepositor
     public UserModuleRole save(UserModuleRole userModuleRole) {
         return mapper.toDomain(repository.save(mapper.toEntity(userModuleRole)));
     }
+
+    @Override
+    public void upsert(UserModuleRole userModuleRole) {
+        repository.upsert(
+                userModuleRole.userId(),
+                userModuleRole.moduleId(),
+                userModuleRole.role().name());
+    }
+
+    @Override
+    public void deleteByUserIdAndModuleId(Long userId, Long moduleId) {
+        repository.deleteByUserIdAndModuleId(userId, moduleId);
+    }
+
+    @Override
+    public void deleteByUserId(Long userId) {
+        repository.deleteByUserId(userId);
+    }
+
+    @Override
+    public boolean existsApprovedAdminForModuleExcluding(
+            String moduleCode, Long excludedUserId) {
+        return repository.existsApprovedAdminForModuleExcluding(moduleCode, excludedUserId);
+    }
 }

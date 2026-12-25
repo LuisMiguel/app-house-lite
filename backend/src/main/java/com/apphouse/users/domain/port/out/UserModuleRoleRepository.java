@@ -13,4 +13,12 @@ public interface UserModuleRoleRepository {
     boolean existsAdminForModule(String moduleCode);
 
     UserModuleRole save(UserModuleRole userModuleRole);
+
+    void upsert(UserModuleRole userModuleRole);
+
+    void deleteByUserIdAndModuleId(Long userId, Long moduleId);
+
+    void deleteByUserId(Long userId);
+
+    boolean existsApprovedAdminForModuleExcluding(String moduleCode, Long excludedUserId);
 }

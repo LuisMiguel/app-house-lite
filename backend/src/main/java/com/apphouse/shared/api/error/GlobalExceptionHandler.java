@@ -19,6 +19,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -57,6 +58,12 @@ public class GlobalExceptionHandler {
                 .map(this::toFieldErrorDetail)
                 .toList();
         return build(ErrorCode.VALIDATION_ERROR, details, fieldErrors, request);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(
+            MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return build(ErrorCode.MALFORMED_REQUEST, List.of(), List.of(), request);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

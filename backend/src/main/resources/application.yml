@@ -13,6 +13,17 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  mail:
+    host: ${APP_MAIL_HOST:localhost}
+    port: ${APP_MAIL_PORT:25}
+    username: ${APP_MAIL_USERNAME:}
+    password: ${APP_MAIL_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${APP_MAIL_SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${APP_MAIL_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   security:
     oauth2:
       client:
@@ -32,6 +43,9 @@ server:
         secure: ${APP_SESSION_COOKIE_SECURE:false}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -50,6 +64,8 @@ springdoc:
 
 app:
   initial-admin-email: ${APP_INITIAL_ADMIN_EMAIL:}
+  mail:
+    from: ${APP_MAIL_FROM:no-reply@apphouse.local}
   auth:
     allowed-email-domains: ${APP_AUTH_ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}
     success-redirect-uri: ${APP_AUTH_SUCCESS_REDIRECT_URI:/}

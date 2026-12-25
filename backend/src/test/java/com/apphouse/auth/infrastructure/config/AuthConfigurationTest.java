@@ -9,6 +9,7 @@ import com.apphouse.auth.application.service.GoogleAuthenticationService;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
 import com.apphouse.auth.infrastructure.events.NoOpAccessEventPublisher;
 import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
 import org.junit.jupiter.api.Test;
 
@@ -22,10 +23,12 @@ class AuthConfigurationTest {
         AccessEventPublisher publisher = configuration.accessEventPublisher();
         UserRepository userRepository = mock(UserRepository.class);
         GroupRepository groupRepository = mock(GroupRepository.class);
+        UserNotificationPort notificationPort = mock(UserNotificationPort.class);
 
         assertThat(settings.allowedEmailDomains()).containsExactly("gmail.com", "googlemail.com");
         assertThat(publisher).isInstanceOf(NoOpAccessEventPublisher.class);
-        assertThat(configuration.googleAuthenticationUseCase(userRepository, publisher, settings))
+        assertThat(configuration.googleAuthenticationUseCase(
+                        userRepository, publisher, groupRepository, notificationPort, settings))
                 .isInstanceOf(GoogleAuthenticationService.class);
         assertThat(configuration.authMeUseCase(userRepository, groupRepository))
                 .isInstanceOf(AuthMeService.class);

@@ -59,4 +59,27 @@ class UserModuleRolePersistenceAdapterTest {
         assertThat(captor.getValue().getRole()).isEqualTo(ModuleRole.ADMIN);
         assertThat(saved).isEqualTo(new UserModuleRole(2L, 20L, ModuleRole.ADMIN));
     }
+
+    @Test
+    void upsertDelegatesWithRoleName() {
+        adapter.upsert(new UserModuleRole(2L, 20L, ModuleRole.READER));
+
+        verify(repository).upsert(2L, 20L, "READER");
+    }
+
+    @Test
+    void deletesDelegate() {
+        adapter.deleteByUserIdAndModuleId(2L, 20L);
+        adapter.deleteByUserId(2L);
+
+        verify(repository).deleteByUserIdAndModuleId(2L, 20L);
+        verify(repository).deleteByUserId(2L);
+    }
+
+    @Test
+    void existsApprovedAdminForModuleExcludingDelegates() {
+        given(repository.existsApprovedAdminForModuleExcluding("users", 2L)).willReturn(true);
+
+        assertThat(adapter.existsApprovedAdminForModuleExcluding("users", 2L)).isTrue();
+    }
 }

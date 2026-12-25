@@ -16,8 +16,11 @@ import com.apphouse.auth.domain.model.AccessEventOutcome;
 import com.apphouse.auth.domain.model.AuthAccessDeniedException;
 import com.apphouse.auth.domain.model.GoogleIdentity;
 import com.apphouse.auth.domain.port.out.AccessEventPublisher;
+import com.apphouse.groups.domain.model.Group;
+import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserStatus;
+import com.apphouse.users.domain.port.out.UserNotificationPort;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.time.Clock;
 import java.time.Instant;
@@ -36,15 +39,20 @@ class GoogleAuthenticationServiceTest {
 
     private UserRepository userRepository;
     private AccessEventPublisher publisher;
+    private GroupRepository groupRepository;
+    private UserNotificationPort notificationPort;
 
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
         publisher = mock(AccessEventPublisher.class);
+        groupRepository = mock(GroupRepository.class);
+        notificationPort = mock(UserNotificationPort.class);
     }
 
     private GoogleAuthenticationService service(List<String> domains) {
-        return new GoogleAuthenticationService(userRepository, publisher, domains, CLOCK);
+        return new GoogleAuthenticationService(
+                userRepository, publisher, groupRepository, notificationPort, domains, CLOCK);
     }
 
     private static GoogleIdentity identity(String email) {
@@ -76,6 +84,7 @@ class GoogleAuthenticationServiceTest {
     @Test
     void newUserIsSavedAsPendingBeforeDenial() {
         when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         assertThatThrownBy(() -> service(List.of("gmail.com")).login(
                 new GoogleIdentity(" New@Gmail.com ", " Ada ", " Lovelace ", true, "sub-2")))
@@ -212,6 +221,68 @@ class GoogleAuthenticationServiceTest {
         assertThat(event.getValue().reason()).isEqualTo(AccessDenialReason.DOMAIN_NOT_ALLOWED);
         assertThat(event.getValue().occurredAt()).isEqualTo(NOW);
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void newPendingUserNotifiesRootAdminsAfterBeingSaved() {
+        Group root = new Group(3L, "Root", "root", null, NOW, 0);
+        User admin = user("admin@example.com", UserStatus.APPROVED);
+        when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(groupRepository.findRoot()).thenReturn(Optional.of(root));
+        when(userRepository.findApprovedAdminsForModuleInGroup("users", 3L))
+                .thenReturn(List.of(admin));
+
+        assertDenied(identity("new@gmail.com"), AccessDenialReason.USER_PENDING, "new@gmail.com");
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        org.mockito.Mockito.verify(userRepository).save(saved.capture());
+        ArgumentCaptor<User> notified = ArgumentCaptor.forClass(User.class);
+        org.mockito.Mockito.verify(notificationPort)
+                .sendPendingUserNotice(notified.capture(), org.mockito.ArgumentMatchers.eq(
+                        List.of(admin)));
+        assertThat(notified.getValue().email()).isEqualTo("new@gmail.com");
+        assertThat(notified.getValue().status()).isEqualTo(UserStatus.PENDING);
+    }
+
+    @Test
+    void newPendingUserSkipsNoticeWithoutRootOrAdmins() {
+        when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(groupRepository.findRoot()).thenReturn(Optional.empty());
+
+        assertDenied(identity("new@gmail.com"), AccessDenialReason.USER_PENDING, "new@gmail.com");
+        org.mockito.Mockito.clearInvocations(publisher);
+
+        when(userRepository.findByEmail("new2@gmail.com")).thenReturn(Optional.empty());
+        when(groupRepository.findRoot()).thenReturn(Optional.of(
+                new Group(3L, "Root", "root", null, NOW, 0)));
+        when(userRepository.findApprovedAdminsForModuleInGroup("users", 3L))
+                .thenReturn(List.of());
+
+        assertDenied(identity("new2@gmail.com"), AccessDenialReason.USER_PENDING, "new2@gmail.com");
+        verifyNoInteractions(notificationPort);
+    }
+
+    @Test
+    void newPendingUserSwallowsNotificationAndRecipientResolutionFailures() {
+        when(userRepository.findByEmail("new@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(groupRepository.findRoot()).thenThrow(new RuntimeException("db down"));
+
+        assertDenied(identity("new@gmail.com"), AccessDenialReason.USER_PENDING, "new@gmail.com");
+        org.mockito.Mockito.clearInvocations(publisher);
+
+        Group root = new Group(3L, "Root", "root", null, NOW, 0);
+        User admin = user("admin@example.com", UserStatus.APPROVED);
+        when(userRepository.findByEmail("new2@gmail.com")).thenReturn(Optional.empty());
+        org.mockito.Mockito.doReturn(Optional.of(root)).when(groupRepository).findRoot();
+        when(userRepository.findApprovedAdminsForModuleInGroup("users", 3L))
+                .thenReturn(List.of(admin));
+        org.mockito.Mockito.doThrow(new RuntimeException("smtp down"))
+                .when(notificationPort).sendPendingUserNotice(any(), any());
+
+        assertDenied(identity("new2@gmail.com"), AccessDenialReason.USER_PENDING, "new2@gmail.com");
     }
 
     private void assertDenied(GoogleIdentity identity, AccessDenialReason expected) {

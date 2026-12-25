@@ -1,10 +1,9 @@
 package com.apphouse.users.domain.model;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class UserTest {
 
@@ -103,5 +102,164 @@ class UserTest {
 
         assertThat(legacy.version()).isZero();
         assertThat(versioned.version()).isEqualTo(7);
+    }
+
+    private static User user(UserStatus status, Long groupId, Instant approvedAt) {
+        return new User(1L, "jane@example.com", "Jane", "Doe", status, groupId, CREATED_AT,
+                approvedAt, null, 3);
+    }
+
+    @Test
+    void withDetailsUpdatesNamesAndExpectedVersionPreservingOtherFields() {
+        Instant approvedAt = Instant.parse("2026-12-20T10:00:00Z");
+        User original = user(UserStatus.APPROVED, 9L, approvedAt);
+
+        User updated = original.withDetails("Janet", "Smith", 7);
+
+        assertThat(updated.firstName()).isEqualTo("Janet");
+        assertThat(updated.lastName()).isEqualTo("Smith");
+        assertThat(updated.version()).isEqualTo(7);
+        assertThat(updated.id()).isEqualTo(original.id());
+        assertThat(updated.email()).isEqualTo(original.email());
+        assertThat(updated.status()).isEqualTo(UserStatus.APPROVED);
+        assertThat(updated.groupId()).isEqualTo(9L);
+        assertThat(updated.createdAt()).isEqualTo(CREATED_AT);
+        assertThat(updated.approvedAt()).isEqualTo(approvedAt);
+    }
+
+    @Test
+    void withDetailsRejectsBlankNames() {
+        User original = user(UserStatus.APPROVED, 9L, null);
+
+        assertThatThrownBy(() -> original.withDetails(" ", "Smith", 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("first name");
+        assertThatThrownBy(() -> original.withDetails("Janet", null, 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("last name");
+    }
+
+    @Test
+    void changeGroupIsAllowedForApprovedAndDisabledWithExpectedVersion() {
+        User approved = user(UserStatus.APPROVED, 9L, CREATED_AT);
+        User disabled = user(UserStatus.DISABLED, 9L, CREATED_AT);
+
+        User changedApproved = approved.changeGroup(12L, 4);
+        User changedDisabled = disabled.changeGroup(13L, 5);
+
+        assertThat(changedApproved.groupId()).isEqualTo(12L);
+        assertThat(changedApproved.version()).isEqualTo(4);
+        assertThat(changedApproved.status()).isEqualTo(UserStatus.APPROVED);
+        assertThat(changedDisabled.groupId()).isEqualTo(13L);
+        assertThat(changedDisabled.version()).isEqualTo(5);
+        assertThat(changedDisabled.status()).isEqualTo(UserStatus.DISABLED);
+    }
+
+    @Test
+    void changeGroupRejectsNullGroupAndInvalidStates() {
+        User approved = user(UserStatus.APPROVED, 9L, CREATED_AT);
+
+        assertThatThrownBy(() -> approved.changeGroup(null, 1))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Group");
+        assertThatThrownBy(() -> user(UserStatus.PENDING, null, null).changeGroup(2L, 1))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        assertThatThrownBy(() -> user(UserStatus.REJECTED, null, null).changeGroup(2L, 1))
+                .isInstanceOf(InvalidStateTransitionException.class);
+    }
+
+    @Test
+    void approveSetsApprovedGroupAndDateAndKeepsVersion() {
+        User pending = user(UserStatus.PENDING, null, null);
+        Instant approvedAt = Instant.parse("2026-12-21T10:00:00Z");
+
+        User approved = pending.approve(8L, approvedAt);
+
+        assertThat(approved.status()).isEqualTo(UserStatus.APPROVED);
+        assertThat(approved.groupId()).isEqualTo(8L);
+        assertThat(approved.approvedAt()).isEqualTo(approvedAt);
+        assertThat(approved.version()).isEqualTo(3);
+        assertThat(approved.firstName()).isEqualTo("Jane");
+    }
+
+    @Test
+    void approveRejectsInvalidTransitionsAndMissingData() {
+        User pending = user(UserStatus.PENDING, null, null);
+        Instant now = Instant.parse("2026-12-21T10:00:00Z");
+
+        assertThatThrownBy(() -> pending.approve(null, now))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Group");
+        assertThatThrownBy(() -> pending.approve(8L, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Approval");
+        assertThatThrownBy(() -> user(UserStatus.APPROVED, 8L, now).approve(8L, now))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        assertThatThrownBy(() -> user(UserStatus.REJECTED, null, null).approve(8L, now))
+                .isInstanceOf(InvalidStateTransitionException.class);
+        assertThatThrownBy(() -> user(UserStatus.DISABLED, 8L, now).approve(8L, now))
+                .isInstanceOf(InvalidStateTransitionException.class);
+    }
+
+    @Test
+    void rejectClearsGroupAndApprovalDateOnlyFromPending() {
+        User rejected = user(UserStatus.PENDING, 8L, CREATED_AT).reject();
+
+        assertThat(rejected.status()).isEqualTo(UserStatus.REJECTED);
+        assertThat(rejected.groupId()).isNull();
+        assertThat(rejected.approvedAt()).isNull();
+        assertThat(rejected.version()).isEqualTo(3);
+        for (UserStatus status : new UserStatus[] {
+                UserStatus.APPROVED, UserStatus.REJECTED, UserStatus.DISABLED}) {
+            assertThatThrownBy(() -> user(status, 8L, CREATED_AT).reject())
+                    .isInstanceOf(InvalidStateTransitionException.class);
+        }
+    }
+
+    @Test
+    void reopenClearsGroupAndApprovalDateOnlyFromRejected() {
+        User reopened = user(UserStatus.REJECTED, 8L, CREATED_AT).reopen();
+
+        assertThat(reopened.status()).isEqualTo(UserStatus.PENDING);
+        assertThat(reopened.groupId()).isNull();
+        assertThat(reopened.approvedAt()).isNull();
+        assertThat(reopened.version()).isEqualTo(3);
+        for (UserStatus status : new UserStatus[] {
+                UserStatus.PENDING, UserStatus.APPROVED, UserStatus.DISABLED}) {
+            assertThatThrownBy(() -> user(status, 8L, CREATED_AT).reopen())
+                    .isInstanceOf(InvalidStateTransitionException.class);
+        }
+    }
+
+    @Test
+    void disablePreservesGroupApprovalAndVersionOnlyFromApproved() {
+        Instant approvedAt = Instant.parse("2026-12-20T10:00:00Z");
+        User disabled = user(UserStatus.APPROVED, 8L, approvedAt).disable();
+
+        assertThat(disabled.status()).isEqualTo(UserStatus.DISABLED);
+        assertThat(disabled.groupId()).isEqualTo(8L);
+        assertThat(disabled.approvedAt()).isEqualTo(approvedAt);
+        assertThat(disabled.version()).isEqualTo(3);
+        for (UserStatus status : new UserStatus[] {
+                UserStatus.PENDING, UserStatus.REJECTED, UserStatus.DISABLED}) {
+            assertThatThrownBy(() -> user(status, 8L, approvedAt).disable())
+                    .isInstanceOf(InvalidStateTransitionException.class);
+        }
+    }
+
+    @Test
+    void enablePreservesGroupApprovalAndVersionOnlyFromDisabled() {
+        Instant approvedAt = Instant.parse("2026-12-20T10:00:00Z");
+        User enabled = user(UserStatus.DISABLED, 8L, approvedAt).enable();
+
+        assertThat(enabled.status()).isEqualTo(UserStatus.APPROVED);
+        assertThat(enabled.groupId()).isEqualTo(8L);
+        assertThat(enabled.approvedAt()).isEqualTo(approvedAt);
+        assertThat(enabled.version()).isEqualTo(3);
+        for (UserStatus status : new UserStatus[] {
+                UserStatus.PENDING, UserStatus.REJECTED, UserStatus.APPROVED}) {
+            assertThatThrownBy(() -> user(status, 8L, approvedAt).enable())
+                    .isInstanceOf(InvalidStateTransitionException.class);
+        }
     }
 }
