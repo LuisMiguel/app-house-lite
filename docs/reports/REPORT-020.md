@@ -17,23 +17,23 @@
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-020.md` · PR: #12 / rama `feature/HIST-020-daily-mail-sync` · Commit verificado: pendiente · Iteraciones: dev 1, verify 0, devops 1
+Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-020.md` · PR: #12 / rama `feature/HIST-020-daily-mail-sync` · Commit verificado: b63c8cc · Iteraciones: dev 1, verify 1, devops 1
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | pendiente (verify) | | |
-| 2 | Pruebas (ejecutadas / fallidas) | pendiente (verify) | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | pendiente (verify) | | |
-| 4 | Duplicación | pendiente (verify) | | |
-| 5 | Criterios de aceptación | pendiente (verify) | | |
-| 6 | Secretos | pendiente (verify) · 0 en imagen y configuración de despliegue (devops) | ver Operación | 232f986 + `docker-compose.yml` de esta etapa |
-| 7 | Vulnerabilidades críticas | pendiente (verify) | | |
-| 8 | Seguridad de código | pendiente (verify) | | |
+| 1 | Compila | ✅ | `./mvnw -B -ntp -l /tmp/HIST-020/mvn-verify.log verify` en `backend/`: BUILD SUCCESS (01:59 min) | b63c8cc |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | 757 ejecutados, 0 fallos, 0 errores, 0 omitidos (misma ejecución `mvn verify`) | b63c8cc |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | JaCoCo CSV (`jacoco-coverage.py --base e0cbc8f`, nivel clase): 96.7 % (1053/1089 líneas) ≥ 80 %; global 98.1 % (informativo); Sonar *new coverage* 95.8 % | b63c8cc |
+| 4 | Duplicación | ✅ | SonarQube MCP `app-house-backend`: 0.5 % global (74 líneas) ≤ 5 %; 0.21 % en código nuevo; 0 hotspots | b63c8cc |
+| 5 | Criterios de aceptación | ✅ | 16/16 con evidencia (tests, código, OpenAPI y catálogo de errores); detalle abajo | b63c8cc |
+| 6 | Secretos | ✅ | `python3 scripts/secret-scan.py --base e0cbc8f` → 0 secretos confirmados, 0 `.env` versionados no-ejemplo; Sonar hotspots 0; 0 en imagen y configuración de despliegue (devops) | b63c8cc |
+| 7 | Vulnerabilidades críticas | ✅ | OSV (`osv-check.py /tmp/HIST-020/deps.txt`): 179 coordenadas, 0 vulnerabilidades; control log4j-core 2.14.1 → 8 avisos | b63c8cc |
+| 8 | Seguridad de código | ✅ | Validación de entrada, errores centralizados, auth/alcance/roles, logs sin contenido y DTOs sin ids internos; detalle abajo | b63c8cc |
 | 9 | Regresión (Bugfix) | n.a. (Feature) | | |
 | 10 | Tests intactos (Refactor) | n.a. (Feature) | | |
-| 11 | Documentación | pendiente (verify) | | |
+| 11 | Documentación | ✅ | README (V9, endpoints, variables, sincronización y pruebas), `docs/api/error-codes.md:47-48` con `SYNC_IN_PROGRESS`, OpenAPI por anotaciones verificado en test | b63c8cc |
 | 12 | Operación | ✅ | build y tamaño medidos en `dind`, `compose config` válido, arranque healthy con Flyway V9, fallo claro con fecha inválida, recuperación tras reinicio, no root y 0 secretos en imagen/config | 232f986 + `docker-compose.yml` de esta etapa |
 | 13 | Trazabilidad | pendiente (review) | | |
 
@@ -44,6 +44,8 @@ Origen: `docs/backlog/HIST-020.md` · Loop: Feature · DESIGN: `docs/design/DESI
 
 Sin hallazgos `DEP-` nuevos. Observación preexistente, no introducida por HIST-020: empaquetado no bit-reproducible (`DEP-009`, Baja, en seguimiento como deuda técnica; dos builds `--no-cache` dan el mismo tamaño pero distinto `sha256` del jar/ID por marcas de tiempo).
 
+Sin hallazgos `VAL-` ni `SEC-` en la verificación de HIST-020.
+
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
@@ -53,7 +55,7 @@ _(pendiente de verify y review)_
 
 ## Desviaciones respecto al DESIGN
 
-_(pendiente de verify y review)_
+Sin desviaciones funcionales ni de contrato. Detalle de implementación no listado en el DESIGN: `HexagonalArchitectureTest` autoriza también `org.hibernate..` en `mailbox.infrastructure` para `@JdbcTypeCode(SqlTypes.CHAR)` en `mail_attachment.sha256` (`MailAttachmentJpaEntity.java:13-14,45-47`); el dominio sigue puro y no cambia comportamiento ni API.
 
 ## Trazabilidad y PR
 
@@ -112,8 +114,63 @@ Sí aplica: Feature y cambio de configuración/variables de entorno.
 
 ## Detalle de verificación (solo valores medidos)
 
-_(pendiente de verify)_
+Ejecutado por `verify` sobre `feature/HIST-020-daily-mail-sync`, HEAD `b63c8cc`, base de la historia `e0cbc8f`. Árbol de trabajo sin cambios en `backend/` (solo `.opencode/*` modificados y `backend/.sonar/`, `utils/` sin seguimiento).
+
+### Gates 1-3 · Compilación, pruebas y cobertura
+
+- `./mvnw -B -ntp -l /tmp/HIST-020/mvn-verify.log verify` en `backend/` → exit 0; `python3 scripts/mvn-summary.py /tmp/HIST-020/mvn-verify.log --wait 540` → `BUILD SUCCESS (01:59 min)`, `tests: 757 ejecutados, 0 fallos, 0 errores, 0 omitidos`, `jacoco: All coverage checks have been met.`
+- `python3 scripts/jacoco-coverage.py --base e0cbc8f` sobre `backend/target/site/jacoco/jacoco.csv` → **96.7 % (1053/1089 líneas, nivel clase) ≥ 80 % → CUMPLE**; global informativo 98.1 % (4224/4308). Cubre las clases nuevas/modificadas de `mailbox` y `ErrorCode`; interfaces, repositorios Spring Data y puertos sin datos JaCoCo se listan aparte (sin lógica ejecutable).
+
+### Gate 4 · Duplicación y calidad (SonarQube)
+
+- Escaneo: `./mvnw -B -ntp -l /tmp/HIST-020/mvn-sonar.log org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.host.url=http://sonarqube:9000 -Dsonar.token=$SONAR_TOKEN -Dsonar.projectKey=app-house-backend -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml -Dsonar.junit.reportPaths=target/surefire-reports` → exit 0 (`ANALYSIS SUCCESSFUL`). Lectura por MCP `sonarqube`; instancia Community, proyecto principal `app-house-backend` (sin análisis por rama).
+- Medidas: `duplicated_lines_density=0.5` (74 líneas, 5 bloques), `new_duplicated_lines_density=0.2069`, `coverage=96.1`, `new_coverage=95.8`, `line_coverage=98.1`, `branch_coverage=90.4`, `security_hotspots=0`, `new_code_smells=0`, `complexity=1594` (informativo).
+- Calidad (informativo): *quality gate* `ERROR` por `new_violations=6` (umbral 0). Los 7 issues abiertos son preexistentes o de código no tocado por HIST-020: `java:S4502` (`SecurityConfiguration.java:120`), `java:S3330` (`SecurityConfiguration.java:121`), `java:S2441` (`HttpSessionOAuthStateStore.java:62,86`), `java:S6218` (`MailAttachment.java:6`; `MailboxSettings.java:19`, componente `byte[]` ya existente en `e0cbc8f`), `java:S8786` (`User.java:26`). El código nuevo de HIST-020 no introduce issues (`new_code_smells=0`).
+
+### Gate 5 · Criterios de aceptación (HIST-020)
+
+1. `mvn verify` compila y pasa todas las pruebas: ver gates 1-2 (757/0 fallos).
+2. Tarea programada diaria configurable y por cuenta `CONNECTED` con bloqueo: `MailSyncScheduler.java:23` (`${app.mailbox.sync.cron:0 0 4 * * *}`, `zone="UTC"`), `MailSyncService.java:150-177` (`findByStatus(CONNECTED)` + `tryLock` por cuenta + `finally`); `application.yml:81-83`; tests `MailSyncSchedulerTest` (anotación/cron configurable y tolerancia a fallos) y `MailSyncServiceTest` (`scheduledSyncSkipsLockedAccountsAndIsolatesAccountFailures`, `scheduledSyncSkipsWhenLockCannotBeAcquired`).
+3. Incremental por marca de agua, idempotencia y avance sin huecos: `MailSyncService.java:211-212,236-280,360-368` (`after:<epoch>`, filtro local por `receivedAt`, `existsByAccountIdAndGmailMessageId`, `safeWatermark`); `MailSyncServiceTest` (`incrementalSyncUsesWatermarkAndIgnoresMessagesNotNewer`, `idempotentRerunSkipsExistingMessagesAndKeepsWatermarkWhenNoNewOnes`, `partialFailureDoesNotStopOthersAndFreezesWatermarkUntilGap`); unicidad `(account_id, gmail_message_id)` en `V9__create_mail_sync_tables.sql:15` y `MailMessagePersistenceIntegrationTest.rejectsDuplicateGmailMessagePerAccountButAllowsSameIdInOtherAccount`.
+4. Fecha de inicio configurable en primera carga: `MailboxSettings.java:168-185` (`yyyy-MM-dd`/ISO-8601, fallo sin mostrar valor), `application.yml:82`, `MailSyncService.java:360-368`; tests `MailSyncServiceTest.firstSyncWithStartDateFiltersEarlierMessagesAndRequestsAfterEpochSeconds`, `MailboxConfigurationTest.mailboxSettingsBeanFailsFastOnInvalidConfiguration`, `MailboxStartupFailureTest.startupFailsWhenSyncStartDateIsInvalidWithoutShowingValue`.
+5. Gmail sin modificar correos: `GmailMailboxGateway.java:116-147` usa únicamente `restClient.get()`; no hay POST/PUT/DELETE/actualización de etiquetas; tests `GmailMailboxGatewayTest` (MockRestServiceServer) y API con gateway simulado.
+6. Metadatos y adjuntos en `NOT_DOWNLOADED` con `partId`: `MailSyncService.java:408-469` (`MailMessageRecord` sin cuerpo, adjuntos `NOT_DOWNLOADED`, `partId` obligatorio, omisión con aviso si falta); `MailMessagePersistenceIntegrationTest.persistsMessageAndAttachmentsAtomicallyWithDefaults`; API `manualSyncReturns202...` verifica `attachments[0].partId` y `status=NOT_DOWNLOADED`.
+7. Fallo parcial, log y `ERROR` por autenticación rechazada: `MailSyncService.java:252-280` (fallos aislados, `PARTIAL`, log sin contenido), `:313-321,216-218,349-357` (`markError` + `FAILED`); tests `partialFailureDoesNotStopOthersAndFreezesWatermarkUntilGap`, `invalidMessageSummaryCountsAsPartialFailureWithLogRedaction`, `tokenRefreshRejectionsMarkAccountErrorAndOtherErrorsKeepAccount`, `listingAuthRejectionMarksErrorAndOtherListingErrorsKeepAccount`; API `rejectedRefreshMovesAccountToErrorAndRecordsFailedSyncState`.
+8. `POST /api/v1/mailbox/accounts/{id}/sync` ADMIN, 202 y 409 `SYNC_IN_PROGRESS`: `MailSyncController.java:104-112`, `MailSyncService.java:101-130` (auth, cuenta, alcance, `requireWrite`, estado, `tryLock`), `ErrorCode.java:31`; API `manualSyncReturns202PersistsMessagesAndExposesStateListAndDetail`, `manualSyncReturns409WhenLockHeldOrAccountNotConnected`, `endpointsEnforceSessionRoleScopeAndCsrfPrecedence`.
+9. `GET /api/v1/mailbox/accounts/{id}/sync-state`: `MailSyncController.java:139-148`, `MailSyncService.java:132-147` (estado o nunca sincronizado + `inProgress`); API `syncStateReportsNeverSyncedAndInProgressFromLockTable`.
+10. Listado paginado/filtrado y detalle con adjuntos: `MailSyncController.java:182-207` (`sender`, `subject`, `from`, `to`, `page`, `size`), `MailMessageController.java:72-80`, `MailMessageSpecifications.java:23-62` (comodines escapados, rango inclusivo, orden `receivedAt DESC, id DESC`); API `manualSyncReturns202...` (paginación, filtros, rango, detalle y `NOT_DOWNLOADED`) y `MailMessagePersistenceIntegrationTest.findPageFiltersWildcardsEscapedAppliesInclusiveDateRangeAndOrderPagination`.
+11. Alcance y roles HIST-015: `MailSyncService.java:101-108,133-136`, `MailMessageService.java:41-46,50-62`, `MailSyncController.java:210-232`, `MailMessageController.java:83-93`; tests `endpointsEnforceSessionRoleScopeAndCsrfPrecedence` (401/403/404/CSRF) y `MailMessageServiceTest` (alcance, precedencia, 404).
+12. Logs sin contenido de correos/adjuntos: `MailSyncService.java:118-121,159-160,184-201,219-233,270-274,296-300` solo ids, resultado, motivo y clase de excepción; `MailSyncServiceTest.invalidMessageSummaryCountsAsPartialFailureWithLogRedaction` y `decryptFailureAndMissingTokenRecordFailedStateWithoutTouchingAccount` comprueban que no aparecen asunto, remitente, destinatarios, snippet, token ni refresh token.
+13. Pruebas simulan Gmail y cubren escenarios: `MailSyncServiceTest`, `MailSyncApiIntegrationTest`, `GmailMailboxGatewayTest`, `MailMessagePersistenceIntegrationTest`, `MailSyncStatePersistenceIntegrationTest`, `MailSyncLockAdapterIntegrationTest`, `MailSyncSchedulerTest`, `MailMessageServiceTest`, `MailSyncDomainModelTest` (dobles/MockRestServiceServer/PostgreSQL efímero en `dind`; sin llamadas a Google real).
+14. OpenAPI generado desde el código y catálogo de errores: `MailSyncApiIntegrationTest.openApiContractDocumentsSyncAndMessageOperationsWithoutInternalIds` valida `/v3/api-docs` (4 operaciones, respuestas 202/401/403/404/409, parámetros de listado, esquemas y ausencia de `gmailMessageId`/`gmailAttachmentId`/`localPath`); `docs/api/error-codes.md:47-48` incluye `SYNC_IN_PROGRESS` y `ErrorCodesCatalogTest` pasa en `mvn verify`.
+15. JaCoCo CSV en `mvn verify` y cobertura ≥80 % nuevo: ver gate 3 (96.7 % nuevo/modificado; CSV y XML generados en `backend/target/site/jacoco/`).
+16. Sin secretos en código ni configuración: ver gate 6.
+
+### Gate 6 · Secretos
+
+- `python3 scripts/secret-scan.py --base e0cbc8f` → `ficheros .env versionados (que no son ejemplo): 0`, `secretos confirmados (patron de token): 0`, `lint en lineas anadidas: 0`; 6 candidatos "a revisar" son falsos positivos (constantes `REASON_*` en `MailSyncService.java:58-59` y literales de prueba en `MailSyncApiIntegrationTest.java:69,81-82` con clave/tokens ficticios).
+- Sonar `search_security_hotspots` → 0 hotspots. `backend/.dockerignore:12-14` excluye `.env`/`*.env`; `docker-compose.yml`/`.env.example` solo tienen variables no secretas y placeholders vacíos.
+- Ficheros de despliegue sin cambios tras la medición de devops: `git diff --stat b63c8cc..HEAD -- docker-compose.yml .env.example backend/Dockerfile backend/.dockerignore` vacío; `git show --stat b63c8cc` solo añade `docker-compose.yml` (+4 líneas medidas por devops) y el REPORT. Gate 12 se mantiene válido.
+
+### Gate 7 · Vulnerabilidades
+
+- `./mvnw -B -ntp -l /tmp/HIST-020/mvn-deps.log dependency:list -DoutputFile=/tmp/HIST-020/deps.txt` y `python3 scripts/osv-check.py /tmp/HIST-020/deps.txt` → `coordenadas Maven unicas: 179`, `CONTROL log4j-core:2.14.1 -> 8 avisos`, `VULNERABILIDADES (ids): 0`.
+- `backend/pom.xml`, `backend/Dockerfile`, `backend/.dockerignore` sin cambios vs `e0cbc8f`. Sin dependencias desactualizadas con vulnerabilidad.
+
+### Gate 8 · Seguridad de código
+
+- Validación de entrada: `MailSyncController.java:51` `@Validated`, `:185-196` `@Min(0)`, `@Min(1) @Max(100)`, `@Size(max=500/1000)`, `@DateTimeFormat`; `MailMessageFilter.java:14-18` rechaza `from > to` (`IllegalArgumentException` → `VALIDATION_ERROR` en `MailSyncController.java:229-231`); tipo inválido → 400 (`GlobalExceptionHandler.java:64-68`). Filtros LIKE con `CriteriaBuilder` parametrizado y escape de `\`, `%`, `_` (`MailMessageSpecifications.java:43-62`).
+- Errores centralizados: `GlobalExceptionHandler.java:33` `@RestControllerAdvice` con handlers `ConstraintViolationException`, `MethodArgumentTypeMismatchException`, `AuthenticationException`, `CsrfException`, `AccessDeniedException`, `ApiException` y catch-all sin exponer traza (`:125-129`). Traducción uniforme en `MailSyncController.java:210-232` y `MailMessageController.java:83-93`.
+- Autenticación/autorización: casos de uso aplican `authorizeModule`, `requireScopeAvailable`, alcance de la cuenta propietaria y `requireWrite` solo en sincronización manual (`MailSyncService.java:101-108,133-136`; `MailMessageService.java:41-46,51-62`); rutas cubiertas por `SecurityConfiguration` (CSRF/sesión) sin cambios.
+- Datos sensibles: DTOs sin `gmailMessageId`, `gmailAttachmentId`, `localPath` (`MailMessageResponseMapper.java:32-81`; aserciones API `:289,294,374-376`); `MailboxSettings.toString` redacta credenciales (`:99-104`); `MailSyncService` descifra el refresh token solo en memoria (`:289-302`) y no lo registra; gateway solo `GET` con Bearer sin logs (`GmailMailboxGateway.java:116-147`).
+- Logs sin contenido: ver CA12.
+
+### Gate 11 · Documentación
+
+- `git diff --stat e0cbc8f..HEAD -- backend/README.md docs/api/error-codes.md` → `backend/README.md` 124 líneas y `docs/api/error-codes.md` 3 líneas.
+- `grep` en README confirma variables (`:279-280`), migración V9/tablas (`:314-335`), sincronización y bloqueo (`:696-760`), catálogo de errores (`:798`), pruebas (`:885-886`), endpoints (`:1074-1077`, `:1114-1116`) y entrada de historial (`:1189`). `docs/api/error-codes.md:48` documenta `SYNC_IN_PROGRESS` y `:47` amplía `MAIL_ACCOUNT_INVALID_STATE_TRANSITION`.
 
 ## Historial
 
 - it.1 (2026-12-25): devops OK; gate 12 cumplido en `dind` (build 34.111 s, tamaño 289 889 651 bytes, `--no-cache` 2m04.112 s con mismo tamaño, arranque healthy 21.595 s, Flyway V9 aplicada, fecha inválida falla con código 1 y mensaje claro, recuperación ~15,3 s, no root, 0 secretos); `docker-compose.yml` completado con las cuatro variables de HIST-020; sin hallazgos `DEP-` nuevos.
+- it.1 (2026-12-25): verify OK en `b63c8cc`; gates 1-8 y 11 cumplidos: `mvn verify` BUILD SUCCESS con 757 tests y 0 fallos, cobertura nuevo/modificado 96.7 % (global 98.1 %), duplicación 0.5 % global / 0.21 % nuevo y 0 hotspots (Sonar MCP), 16/16 criterios con evidencia, 0 secretos, 0 vulnerabilidades OSV (179 coordenadas; control 8 avisos), seguridad de código revisada y documentación al día; sin hallazgos `VAL-`/`SEC-`; desviación menor de allowlist `org.hibernate..` justificada.
