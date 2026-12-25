@@ -20,9 +20,9 @@ permissions:
   - { action: "edit", resource: "docker-compose*.yml", effect: allow }
   - { action: "edit", resource: "compose*.yml", effect: allow }
   - { action: "edit", resource: ".gitignore", effect: allow }
-  - { action: "edit", resource: "scripts/*", effect: allow }
   - { action: "edit", resource: "deploy/*", effect: allow }
   - { action: "edit", resource: ".github/workflows/*", effect: allow }
+  - { action: "edit", resource: "/tmp/*", effect: allow }
   - { action: "shell", resource: "*", effect: ask }
   - { action: "shell", resource: "date *", effect: allow }
   - { action: "shell", resource: "git status *", effect: allow }
@@ -191,7 +191,7 @@ Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los ha
 - Escribe temporales en `/tmp/<ID>/` (permitido).
 - Un solo comando por llamada, siempre: sin `;`, `&&`, `||`, `|` ni redirecciones. No escribas la cadena ".env" seguida de espacio en ningún comando ni en un echo; para localizar ficheros de entorno usa glob. Si necesitas varias comprobaciones, haz una llamada por cada una.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.
-- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
+- No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Créalo con la herramienta `write` (no con `tee` ni redirecciones de shell). Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 - Para conocer el estado del repositorio (rama, base, commits, árbol, ficheros cambiados y PR) ejecuta `python3 scripts/repo-state.py`; no uses `git branch`, `git status`, `git log` ni `git diff --stat` por separado. Tras un commit, vuelve a ejecutarlo si necesitas confirmar el estado.
 
