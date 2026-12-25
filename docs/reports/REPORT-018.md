@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-018 (Módulos `mailbox` y `mail-filters` en el catálogo y bloqueo de tareas programadas) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | **Rechazado → vuelve a: dev (push y abrir PR; previa confirmación) y architect (gate 13)** · Motivo: no existe PR abierta (los 4 commits de dev/docs/devops no están en `origin`), falta revisor técnico distinto del autor y la trazabilidad (gate 13) no se cumple |
+| **Recomendación del agente** | **Rechazado → vuelve a: architect (gate 13) y persona (push y revisión técnica)** · Motivo: la PR #10 existe y está `OPEN`, pero su head es `3e02915` y no incluye los 2 commits locales posteriores (`f7cc179` REPORT-018; `9503786` referencias PR #10 en DESIGN-018/ADR-020); en el head de la PR DESIGN/ADR aún dicen «PR pendiente», no está `docs/reports/REPORT-018.md` y `gh pr view` no registra revisores ni revisiones (`reviewRequests=[]`, `reviews=[]`): gate 13 sigue ❌ |
 | **Verificado (ver Gates)** | 10 de 11 gates aplicables cumplidos (1-8, 11, 12 ✅; 9-10 n.a.; 13 ❌) · hallazgos abiertos: C/A/M/B = 0/1/1/1 |
-| **Debes mirar tú** | 1) Confirmar el `push` de los 4 commits pendientes y la apertura de la PR vinculada a HIST-018/DESIGN-018/REPORT-018. 2) Revisor técnico de la PR distinto del autor: no existe todavía. 3) Riesgos RSK-129 (Media) y RSK-130 (Baja): aceptados en G1, mitigaciones implementadas y verificadas; confirmar su aceptación en G2. 4) Sin excepciones a estándar pendientes. 5) Aceptar como observaciones con acción planificada REV-012 (formato de commits, Media) y REV-013 (`.sonar/` sin ignorar, Baja). |
+| **Debes mirar tú** | 1) Confirmar el `git push` de los 2 commits locales (`f7cc179`, `9503786`) para que la PR #10 (head actual `3e02915`) incluya `REPORT-018` y las referencias a PR #10 en DESIGN-018/ADR-020. 2) Revisor técnico distinto del autor: `gh pr view` no muestra revisores ni revisiones; la persona indica en la conversación que asume la revisión técnica (distinta de los agentes que generaron el cambio), pero no consta revisión registrada en la PR. 3) Riesgos RSK-129 (Media) y RSK-130 (Baja): aceptados en G1 y mitigados; confirmar su aceptación en G2. 4) Sin excepciones a estándar pendientes. 5) Aceptar como observaciones con acción planificada REV-012 (formato de commits, Media) y REV-013 (`.sonar/` sin ignorar, Baja). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: HIST-018 · Loop: Feature · DESIGN: DESIGN-018 (G1 aprobado 2026-12-25) · ADR: ADR-020 · PR: pendiente / rama `feature/HIST-018-mailbox-modules-scheduling-lock` · Commit verificado: `3e02915f2c3dfbb8aad18f6a4104ec5259b3e80a` (código de aplicación en `e0e320d`; artefacto de despliegue en `3e02915`) · Iteraciones: dev 1, verify 1, devops 1
+Origen: HIST-018 · Loop: Feature · DESIGN: DESIGN-018 (G1 aprobado 2026-12-25) · ADR: ADR-020 · PR: #10 (OPEN, https://github.com/LuisMiguel/app-house-lite/pull/10) / rama `feature/HIST-018-mailbox-modules-scheduling-lock` (head PR `3e02915`; HEAD local `9503786`, 2 commits docs sin push) · Commit verificado: `3e02915f2c3dfbb8aad18f6a4104ec5259b3e80a` (código de aplicación en `e0e320d`; artefacto de despliegue en `3e02915`) · Iteraciones: dev 1, verify 1, devops 1, review 2 (reejecución sobre PR/revisor)
 
 ## Gates
 
@@ -35,7 +35,7 @@ Origen: HIST-018 · Loop: Feature · DESIGN: DESIGN-018 (G1 aprobado 2026-12-25)
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
 | 11 | Documentación | ✅ | `backend/README.md` actualizado (V5-V7, módulos de negocio, `ADMIN` inicial y bases existentes, ShedLock: tabla, `usingDbTime`, convención por tarea y retención, variables, pruebas); `.env.example:96-103` documenta las dos variables opcionales; sin cambios de contrato OpenAPI ni códigos (según DESIGN); `grep` confirma `V5`..`V7`, `mailbox`, `mail-filters`, `ShedLock` y las variables en README | 3e02915 |
 | 12 | Operación | ✅ | Ver sección **Operación**: versiones/digests fijados verificados, build y rebuild sin caché con tamaño idéntico, arranque healthy por `/actuator/health` y readiness, Flyway hasta V7 (módulos y `shedlock`), verificador de catálogo y administrador inicial sin errores, retención ejecutada con ShedLock sin Redis, recuperación tras reinicio, 0 secretos y usuario no root. Artefacto de despliegue en `3e02915`; código de aplicación en `e0e320d`. | 3e02915 / e0e320d |
-| 13 | Trazabilidad | n.a. | Se valida en `review` | — |
+| 13 | Trazabilidad | ❌ | `review`: PR #10 OPEN con head `3e02915` (autor `LuisMiguel`, `reviewRequests=[]`, `reviews=[]`); los commits locales `f7cc179` (REPORT-018) y `9503786` (refs PR #10 en DESIGN-018/ADR-020) no están en la PR (`git branch -vv`: ahead 2; `git log origin/feature/HIST-018-mailbox-modules-scheduling-lock` termina en `3e02915`); en el head de la PR DESIGN/ADR dicen «PR pendiente» y no contiene `docs/reports/REPORT-018.md`; cadena REPORT→PR y DESIGN/ADR→PR incompleta en la PR | 9503786 (local) / 3e02915 (PR) |
 
 ## Hallazgos abiertos
 
@@ -43,7 +43,7 @@ Origen: HIST-018 · Loop: Feature · DESIGN: DESIGN-018 (G1 aprobado 2026-12-25)
 |---|---|---|---|
 | — | — | Sin hallazgos `DEP-` en esta etapa (ver sección Operación). | — |
 | — | — | Sin hallazgos nuevos de `verify`. Sonar mantiene dos issues preexistentes fuera del diff (`java:S4502` CRITICAL y `java:S3330` MINOR en `SecurityConfiguration.java:119-120`, heredados SEC-010); no afectan a código de HIST-018 y no bloquean los gates (ver Detalle). | — |
-| REV-011 | Alta | No existe PR abierta para `feature/HIST-018-mailbox-modules-scheduling-lock`: `gh pr view` → "no pull requests found for branch"; `gh pr list --state all` no muestra PR para la rama. `origin/feature/HIST-018-mailbox-modules-scheduling-lock` solo tiene `7b60204` (DESIGN/ADR); la rama local está 4 commits por delante (`b253fc6`, `1e0d025`, `e0e320d`, `3e02915`). Falta el eslabón PR de la trazabilidad (gate 13) y no hay revisor técnico distinto del autor (FRAMEWORK §2/§4, git.md). | Hacer `push` (previa confirmación de la persona) y abrir la PR vinculada a HIST-018, DESIGN-018, ADR-020 y REPORT-018, con revisor técnico distinto del autor; actualizar la referencia de PR en REPORT/DESIGN/ADR y volver a `review`. Gate 13 → vuelve a architect. |
+| REV-011 | Alta | PR #10 abierta (`OPEN`) pero desincronizada y sin revisión técnica evidenciada: `gh pr view` → head `3e02915`, autor `LuisMiguel`, `reviewRequests=[]`, `reviews=[]`; la rama local está 2 commits por delante de `origin` (`f7cc179` add `REPORT-018`; `9503786` refs PR #10 en DESIGN-018/ADR-020), de modo que la PR no contiene `REPORT-018` y en su head DESIGN/ADR aún dicen «PR pendiente». La parte «no existe PR» queda resuelta (PR #10 existe), pero el eslabón REPORT→PR y las referencias DESIGN/ADR→PR no están en la PR (gate 13 ❌) y no consta revisor técnico ni revisión registrada en GitHub (la persona declaró asumir la revisión técnica como distinta de los agentes que generaron el cambio, sin reflejo en la PR). | Confirmar `git push` de `f7cc179` y `9503786` (requiere confirmación de la persona) para actualizar la PR #10; registrar en la PR la revisión técnica por persona distinta del autor; architect valida gate 13 y vuelve a `review`. |
 | REV-012 | Media | Dos commits usan scope en lugar del formato literal `tipo: descripción` de git.md: `b253fc6 feat(modules): register mailbox and mail-filters modules (HIST-018)` y `1e0d025 feat(audit): adopt ShedLock for distributed scheduling (HIST-018)`. Ambos citan el origen y el tipo es permitido. | Acción planificada: usar `tipo: descripción` en commits futuros; no se reescribe historia sin confirmación. |
 | REV-013 | Baja | `backend/.sonar/spring-context-model.json` queda sin seguimiento en el árbol de trabajo y `.gitignore` no ignora `.sonar/`; es salida del análisis Sonar y no debe entrar en la PR. | Acción planificada: no commitear; añadir `.sonar/` a `.gitignore` en un cambio posterior. |
 
@@ -57,21 +57,21 @@ Origen: HIST-018 · Loop: Feature · DESIGN: DESIGN-018 (G1 aprobado 2026-12-25)
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna. El código, las migraciones y la documentación coinciden con DESIGN-018: V5-V7, `DeclaredModule` con `MAILBOX`/`MAIL_FILTERS` no sistema, `SchedulingConfiguration` con `@EnableSchedulerLock` y `JdbcTemplateLockProvider` con `usingDbTime()`, retirada de `@EnableScheduling` en `AuditConfiguration`, `@SchedulerLock` en `LogRetentionScheduler`, `app.scheduling.log-retention.*`, pruebas descritas en Solución §6 y documentación en README y `.env.example`. El único cambio de despliegue de devops (`docker-compose.yml:36-37`, dos variables opcionales) está alineado con `application.yml` y `.env.example`.
+Ninguna en código. El código, las migraciones y la documentación coinciden con DESIGN-018: V5-V7, `DeclaredModule` con `MAILBOX`/`MAIL_FILTERS` no sistema, `SchedulingConfiguration` con `@EnableSchedulerLock` y `JdbcTemplateLockProvider` con `usingDbTime()`, retirada de `@EnableScheduling` en `AuditConfiguration`, `@SchedulerLock` en `LogRetentionScheduler`, `app.scheduling.log-retention.*`, pruebas descritas en Solución §6 y documentación en README y `.env.example`. El único cambio de despliegue de devops (`docker-compose.yml:36-37`, dos variables opcionales) está alineado con `application.yml` y `.env.example`. Los commits locales posteriores a `3e02915` son solo documentación (`f7cc179` REPORT-018; `9503786` referencias PR #10 en DESIGN-018/ADR-020), sin cambios en el código verificado (`git diff --stat 3e02915..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío).
 
 ## Trazabilidad y PR
 
 | Eslabón | Referencia |
 |---|---|
-| Origen | `docs/backlog/HIST-018.md` (CA1-CA10) |
-| DESIGN | `docs/design/DESIGN-018.md` (G1 aprobado 2026-12-25; commit `7b60204`) |
-| ADR | `docs/adr/ADR-020.md` (Aprobado 2026-12-25; commit `7b60204`) |
-| Código | `b253fc6` (V5, V6, `DeclaredModule`, pruebas de módulos/migraciones), `1e0d025` (V7, ShedLock en `pom.xml`, `SchedulingConfiguration`, `AuditConfiguration`, `LogRetentionScheduler`, pruebas de bloqueo/visibilidad/admin/ArchUnit), `3e02915` (`docker-compose.yml`) |
+| Origen | `docs/backlog/HIST-018.md` (CA1-CA10; citado en commits y descripción de la PR #10) |
+| DESIGN | `docs/design/DESIGN-018.md` (G1 aprobado 2026-12-25; commit `7b60204`; referencia a PR #10 añadida en `9503786` local, aún no en el head de la PR `3e02915`) |
+| ADR | `docs/adr/ADR-020.md` (Aprobado 2026-12-25; commit `7b60204`; referencia a PR #10 añadida en `9503786` local, no en el head de la PR `3e02915`) |
+| Código | `b253fc6` (V5, V6, `DeclaredModule`, pruebas de módulos/migraciones), `1e0d025` (V7, ShedLock en `pom.xml`, `SchedulingConfiguration`, `AuditConfiguration`, `LogRetentionScheduler`, pruebas de bloqueo/visibilidad/admin/ArchUnit), `3e02915` (`docker-compose.yml`); los tres están en la PR #10 |
 | Tests | `FlywayMigrationsIntegrationTest`, `SchedulingLockIntegrationTest`, `SchedulingConfigurationTest`, `SchedulingConfigurationOverrideIntegrationTest`, `MeModulesApiIntegrationTest`, `UserVisibleModulesServiceTest`, `InitialAdminIntegrationTest`, `InitialAdminServiceTest`, `DeclaredModuleTest`, `ModuleCatalogVerifierTest`, `ModuleCatalogStartupFailureTest`, `HexagonalArchitectureTest`; 568 pruebas / 0 fallidas en `3e02915` |
-| Documentación | `e0e320d`: `backend/README.md`, `.env.example` |
-| REPORT | `docs/reports/REPORT-018.md` (sin commitear; se versiona antes de G2) |
-| PR | **No existe.** `gh pr view` → "no pull requests found for branch"; `gh pr list --state all` no muestra PR para la rama. `origin/feature/HIST-018-mailbox-modules-scheduling-lock` solo contiene `7b60204`; la rama local está 4 commits por delante. Autor: n.a. · Revisores: n.a. · Revisor técnico distinto del autor: **No** · Gate 13: ❌ |
-| Reverificación | `git diff --stat 3e02915..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío: lo verificado en `3e02915` sigue vigente y coincide con `HEAD`. |
+| Documentación | `e0e320d`: `backend/README.md`, `.env.example`; `f7cc179`: `docs/reports/REPORT-018.md` (local, no en la PR #10) |
+| REPORT | `docs/reports/REPORT-018.md` (commit local `f7cc179`, no incluido en el head de la PR #10 `3e02915`; esta reejecución de review queda en el árbol de trabajo y la commitea architect al registrar G2) |
+| PR | **#10 OPEN** (https://github.com/LuisMiguel/app-house-lite/pull/10; no draft; `mergeable=MERGEABLE`; `reviewDecision` vacío). Autor: `LuisMiguel` · Revisores: ninguno (`reviewRequests=[]`) · `reviews=[]` · Revisor técnico distinto del autor: **No evidenciado en la PR** (la persona indica en la conversación que asume la revisión técnica como distinta de los agentes que generaron el cambio; no registrado en GitHub) · Head PR: `3e02915` · HEAD local: `9503786` (2 commits docs sin push: `f7cc179`, `9503786`) · Gate 13: ❌ |
+| Reverificación | `git diff --stat 3e02915..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (exit 0): lo verificado en `3e02915` sigue vigente; los 2 commits locales posteriores son solo docs (`docs/reports/REPORT-018.md`, `docs/design/DESIGN-018.md`, `docs/adr/ADR-020.md`) y no están en la PR #10. |
 
 ## Operación (solo si aplica)
 
@@ -167,3 +167,4 @@ Aplica: Feature con cambios de dependencias (`ShedLock 7.12.0`), configuración 
 ## Historial
 
 - it.1 (2026-12-25): verify completo sobre 3e02915; gates 1-8 y 11 ✅, 9-10 n.a., 12 coherente con 3e02915; cobertura nuevo/modificado 100 % (54/54 nivel clase) y Sonar new_coverage 96.5 %, duplicación 0.7 % (new 0.3251 %), OSV 0 vulnerabilidades, secretos 0, hotspots 0; hallazgos nuevos 0; Sonar conserva S4502/S3330 preexistentes fuera del diff (SEC-010); resultado OK.
+- reejecución review (2026-12-25): PR #10 verificada (`OPEN`, head `3e02915`, autor `LuisMiguel`, `reviewRequests=[]`, `reviews=[]`); 2 commits locales docs sin push (`f7cc179` REPORT-018, `9503786` refs PR #10 en DESIGN/ADR); REV-011 recalificado Alta (PR abierta pero sin REPORT/refs PR en el head y sin revisión técnica registrada; gate 13 ❌); REV-012 Media, REV-013 Baja y RSK-129/130 sin cambios; recomendación Rechazado → architect (gate 13) y persona (push/revisión).
