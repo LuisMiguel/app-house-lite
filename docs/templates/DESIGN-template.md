@@ -45,8 +45,8 @@ API pública: Sí/No · Modelo de datos: Sí/No · Seguridad: Sí/No · Más de 
 
 ## Plan y etapas (L)
 
-| # | Tarea | Backend/Frontend |
-|---|---|---|
+| # | Tarea | Backend/Frontend | TANDA |
+|---|---|---|---|
 
 Etapas: dev ✔ · devops: Sí/No (motivo) · verify ✔ · review ✔
 Si hay despliegue, qué mide devops: versiones de imagen, salud, tamaños, arranque.
