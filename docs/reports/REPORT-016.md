@@ -17,32 +17,32 @@
 
 ## Metadatos
 
-Origen · Loop · DESIGN · PR / rama · Commit verificado · Iteraciones (dev n, verify n, devops n)
+Origen: `docs/backlog/HIST-016.md` · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-016.md` (+ `ADR-018`) · PR: #8 / rama `feature/hist-016-audit-logs` · Commit verificado: `2279dc8` · Iteraciones: dev 1 (4 commits), verify 1, devops 1
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | ✅/❌/n.a. | comando | sha |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
-| 9 | Regresión (Bugfix) | | | |
-| 10 | Tests intactos (Refactor) | | | |
-| 11 | Documentación | | | |
-| 12 | Operación | ✅ | Ver sección **Operación**: build y rebuild sin caché OK, `docker compose config` OK, `up -d --wait` healthy, `V4` aplicada y `ddl-auto=validate`, recuperación tras reinicio, variables de retención con defecto, 0 secretos, usuario no root | ac8cc57 + edición de `docker-compose.yml` de esta etapa |
-| 13 | Trazabilidad | | | |
+| 1 | Compila | ✅ | `./mvnw -B -ntp -l /tmp/HIST-016/mvn-verify.log verify` → BUILD SUCCESS | 2279dc8 |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | Misma ejecución: 520 ejecutados, 0 fallos, 0 errores, 0 omitidos | 2279dc8 |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | `python3 scripts/jacoco-coverage.py` → 98.4 % (1134/1152 líneas, nivel clase); global 98.5 % (informativo); Sonar `new_coverage` 96.8 % (2076 líneas nuevas) | 2279dc8 |
+| 4 | Duplicación | ✅ | SonarQube (MCP `sonarqube`, proyecto `app-house-backend`, análisis por `sonar-maven-plugin:4.0.0.4121`): `duplicated_lines_density` 0.8 % (74 líneas), `new_duplicated_lines_density` 0.355 % (≤ 5 %). Observación: quality gate Sonar en ERROR solo por 1 violación preexistente S3330 fuera del diff (ver Detalle) | 2279dc8 |
+| 5 | Criterios de aceptación | ✅ | 13/13 con evidencia (ver Detalle, CA1–CA13) | 2279dc8 |
+| 6 | Secretos | ✅ | `python3 scripts/secret-scan.py --base origin/master` → 0 ficheros de entorno versionados, 0 secretos confirmados, 0 a revisar, 0 lint; Sonar hotspots 0 | 2279dc8 |
+| 7 | Vulnerabilidades críticas | ✅ | `mvn dependency:list` + `python3 scripts/osv-check.py /tmp/HIST-016/deps.txt` → 175 coordenadas, control log4j-core:2.14.1 con 8 avisos (consulta fiable), 0 vulnerabilidades; `pom.xml` sin cambios frente a la base | 2279dc8 |
+| 8 | Seguridad de código | ✅ | Lectura con fichero:línea (validación, errores centralizados, autorización, sin datos sensibles en logs/endpoints; ver Detalle). Sin hallazgos Crítico/Alto/Medio nuevos | 2279dc8 |
+| 9 | Regresión (Bugfix) | n.a. | Loop Feature | — |
+| 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
+| 11 | Documentación | ✅ | `backend/README.md` (+121/-13) documenta arquitectura, tablas, eventos, catálogo, endpoints/filtros, alcance, retención y variables; `docs/api/audit-actions.md`; `.env.example` con `APP_LOGS_RETENTION_MONTHS`/`APP_LOGS_RETENTION_CRON`; OpenAPI generado desde anotaciones y verificado en perfil `local` | 2279dc8 |
+| 12 | Operación | ✅ | Ver sección **Operación**: build y rebuild sin caché OK, `docker compose config` OK, `up -d --wait` healthy, `V4` aplicada y `ddl-auto=validate`, recuperación tras reinicio, variables de retención con defecto, 0 secretos, usuario no root. Ficheros de despliegue sin cambios desde `2279dc8` (`git diff --stat 2279dc8..HEAD` vacío) | 2279dc8 |
+| 13 | Trazabilidad | ✅ | `docs/backlog/HIST-016.md` → `DESIGN-016` + `ADR-018` → commits `bea84ca`..`2279dc8` → tests → `docs/reports/REPORT-016.md` → PR #8 | 2279dc8 |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 
-_Sin hallazgos abiertos de Operación._
+_Sin hallazgos abiertos de verificación (VAL-/SEC-) ni de Operación._
 
 ## Riesgos abiertos y excepciones
 
@@ -55,7 +55,7 @@ Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor técnico, ¿distinto del autor?
+`docs/backlog/HIST-016.md` (CA1–CA13) → `docs/design/DESIGN-016.md` (+ `docs/adr/ADR-018.md`) → implementación en `audit`, `auth`, `users`, `groups`, `modules`, migración `V4` y documentación → pruebas unitarias/integración/API/ArchUnit → `docs/reports/REPORT-016.md` → PR #8 (`feature/hist-016-audit-logs`, OPEN, autor `LuisMiguel`). Revisor técnico distinto del autor: pendiente de asignar (PR sin `reviewRequests`); se comprobará en `review`/G2.
 
 ## Operación (solo si aplica)
 
@@ -120,8 +120,42 @@ Aplica: Feature, con nuevas variables de entorno, migración Flyway `V4` y artef
 
 ## Detalle de verificación (solo valores medidos)
 
-Cobertura, duplicación, dependencias (vulnerables / desactualizadas), comandos ejecutados.
+**Comandos y resultados medidos (commit `2279dc8`; árbol de trabajo sin cambios de código salvo este REPORT):**
+
+- `cd backend && ./mvnw -B -ntp -l /tmp/HIST-016/mvn-verify.log verify` → **BUILD SUCCESS** (09:19 min); **520 tests**, 0 fallos, 0 errores, 0 omitidos; genera `backend/target/site/jacoco/jacoco.csv` y `jacoco.xml`.
+- `python3 scripts/jacoco-coverage.py` (base `6ced9e0e8f1d`) → **nuevo/modificado (nivel clase): 98.4 % (1134/1152 líneas), CUMPLE ≥ 80 %**; global informativo 98.5 % (2387/2423). Sonar `new_coverage`: **96.8 %** (2076 líneas a cubrir).
+- `cd backend && ./mvnw -B -ntp -l /tmp/HIST-016/mvn-sonar.log org.sonarsource.scanner.maven:sonar-maven-plugin:4.0.0.4121:sonar -Dsonar.projectKey=app-house-backend ...` → **ANALYSIS SUCCESSFUL** (SonarQube Community 26.12.0; la edición no admite `sonar.branch.name`, por lo que se analiza el proyecto por defecto `app-house-backend` con el árbol actual).
+- Medidas Sonar leídas con MCP `sonarqube`: `ncloc` 7476, `coverage` 97.2 %, `duplicated_lines_density` **0.8 %** (74 líneas), `new_duplicated_lines_density` **0.355 %** (≤ 5 %), `new_coverage` 96.8 %, `vulnerabilities` 1, `security_hotspots` **0**, `bugs` 0, `code_smells` 1, `complexity` 865. **Quality gate `ERROR`** únicamente por `new_violations=1`: `java:S3330` (MINOR, VULNERABILITY, impacto LOW) en `backend/src/main/java/com/apphouse/auth/infrastructure/security/SecurityConfiguration.java:115` (`CookieCsrfTokenRepository.withHttpOnlyFalse()`), línea introducida en `508a850` (HIST-010), **no modificada por HIST-016** (el diff de este fichero solo añade imports y el bean `oauth2LoginFailureHandler`); el token CSRF `XSRF-TOKEN` debe ser legible por el cliente por diseño (patrón SPA). No afecta a la duplicación (gate 4) ni a ningún otro gate.
+- `python3 scripts/secret-scan.py --base origin/master` → ficheros de entorno versionados (no ejemplo): 0; secretos confirmados (patrón de token): 0; a revisar (clave con valor literal): 0; lint en líneas añadidas: 0.
+- `cd backend && ./mvnw -B -ntp -l /tmp/HIST-016/mvn-deps.log dependency:list -DoutputFile=/tmp/HIST-016/deps.txt` → 175 coordenadas Maven únicas. `python3 scripts/osv-check.py /tmp/HIST-016/deps.txt` → `CONTROL log4j-core:2.14.1 -> 8 avisos` (consulta fiable), **VULNERABILIDADES (ids): 0**. `backend/pom.xml` sin cambios frente a `origin/master` (`git diff --stat 6ced9e0..HEAD -- backend/pom.xml` vacío).
+- `cd backend && ./mvnw -B -ntp -l /tmp/HIST-016/mvn-outdated.log org.codehaus.mojo:versions-maven-plugin:2.23.0:display-dependency-updates` → única dependencia directa con actualización: `org.springdoc:springdoc-openapi-starter-webmvc-ui 3.3.0 -> 3.3.1`; sin vulnerabilidad conocida en OSV, preexistente y fuera del alcance de HIST-016 (informativo/Baja, no bloquea).
+- `git diff --stat 2279dc8..HEAD -- docker-compose.yml backend/Dockerfile backend/.dockerignore .env.example` → vacío (la sección Operación de devops corresponde a los ficheros actuales).
+
+**Criterios de aceptación (CA1–CA13, evidencia concreta):**
+
+- **CA1** `mvn verify` compila y pasa todas las pruebas: BUILD SUCCESS; 520 tests, 0 fallos (`target/surefire-reports`, log `/tmp/HIST-016/mvn-verify.log`).
+- **CA2** Eventos de acceso por login correcto, cada denegación (según causa), fallo y logout, con email, fecha/hora, IP y user agent: `AccessLogType.java:6-15` (8 tipos); `AccessLogTypeMapper.java:16-40` (todos los `AccessEventOutcome`/`AccessDenialReason`, incluido `PROFILE_INCOMPLETE → LOGIN_FAILED`); `GoogleAuthenticationService.java:110-117,139-147` (publica `SUCCESS`/`DENIED` con `ip`/`userAgent`); `OAuth2LoginSuccessHandler.java:62-63` (`getRemoteAddr`/`User-Agent`); `OAuth2LoginFailureHandler.java:45-52` (`FAILED`); `AuthController.java:106-113` + `LogoutService.java:27-35` (`LOGOUT`); tests `GoogleAuthenticationServiceTest.java:87-176,178-260` (feliz y todas las causas), `OAuth2LoginSuccessHandlerTest.java:81-118`, `OAuth2LoginFailureHandlerTest.java:37-69`, `LogoutServiceTest.java:24-54`, `AccessLogTypeMapperTest.java:14-56`, `AuditPersistenceIntegrationTest.java:590-655` (login real, logout y pendiente con email/IP/UA) y `AuditApiIntegrationTest.java:493-515` (logout por API).
+- **CA3** Las 13 acciones administrativas registradas con actor y valores anterior/nuevo: catálogo `AuditActions.java:12-24`; llamadas en `UserAdministrationService.java:136,162,220,278,302,324,355,375` (8 acciones), `GroupManagementService.java:82,127,158,207` (4), `ModuleCatalogService.java:72` (1); `AuditApiIntegrationTest.java:517-715` ejecuta las 13 operaciones y verifica 13 entradas, `actorId`, `entityType/entityId/groupId` y `previousValue/newValue` de cada una; pruebas unitarias `UserAdministrationServiceTest.java:639-675`, `GroupManagementServiceTest.java:622-670`, `ModuleCatalogServiceTest.java:254-299`.
+- **CA4** Puerto reutilizable y catálogo extensible sin migrar: `AuditLogRecorder.java:9-12` (`record(AuditEvent)` con `action` como `String`), `AuditEvent.java`, `AuditActions.java:10` (`^[A-Z][A-Z0-9_]{0,63}$`), `V4__create_access_and_audit_logs.sql:17,19` (`VARCHAR(64)`), `AuditConfiguration.java:83-87` (bean inyectable), `docs/api/audit-actions.md:1-74` (catálogo y cómo añadir códigos sin migración); `AuditDomainCatalogTest.java:9-31` y `AuditLogQueryServiceTest.java:78-104` validan el patrón.
+- **CA5** Sin tokens, códigos de autorización, contraseñas ni datos sensibles: los `AuditEvent` solo incluyen `status`, `groupId`, `roles`, `moduleCode`, `role`, `name`, `description`, `parentId`, `firstName`, `lastName`, `active` (`UserAdministrationService.java:142-143,168-169,226-227,284-288,308-309,330-331,361-362,381-382`; `GroupManagementService.java:89-92,133-134,164-168,213-214`; `ModuleCatalogService.java:78-85`); `AccessLogEntry` solo contiene email/IP/user-agent exigidos por el modelo (`AccessLogService.java:62-69`, `AccessLogResponse.java:8-15`); `grep` de `password|secret|token|authorization_code|private key` en `audit` y servicios tocados sin hallazgos salvo nombre de clase `UsernamePasswordAuthenticationToken` ya existente; los tests usan valores ficticios.
+- **CA6** Fallo de escritura del log no rompe la operación y queda `log.error`: `AccessEventPublisherAdapter.java:26-42` y `AuditLogRecorderAdapter.java:24-36` capturan `RuntimeException` y registran solo tipo/acción/entidad y causa; `GoogleAuthenticationService.java:150-156`, `OAuth2LoginFailureHandler.java:53-55`, `LogoutService.java:30-35`, `UserAdministrationService.java:497-503`, `GroupManagementService.java:261-267`, `ModuleCatalogService.java:90-96` no propagan; pruebas `AccessEventPublisherAdapterTest.java:45-64` (comprueba `log.error` y ausencia de email/IP/UA), `AuditLogRecorderAdapterTest.java:39-58` (comprueba `log.error` y ausencia de valores sensibles), `GoogleAuthenticationServiceTest.java:114-127,289-300`, `OAuth2LoginFailureHandlerTest.java:91-110`, `LogoutServiceTest.java:56-66`, `UserAdministrationServiceTest.java:663-674`, `GroupManagementServiceTest.java:652-670`, `ModuleCatalogServiceTest.java:285-299`; `LogRetentionSchedulerTest.java:34-45`.
+- **CA7** Login correcto actualiza `last_access_at`: `GoogleAuthenticationService.java:110-115` guarda `user.withLastAccess(now)` antes de publicar; `User.java:210-229` (`withLastAccess`); `GoogleAuthenticationServiceTest.java:87-112` (save con `lastAccessAt = now`, versión conservada y orden save→publish) y `AuditPersistenceIntegrationTest.java:590-622` (login real recarga `lastAccessAt` no nulo y coincide con el evento `LOGIN_OK`).
+- **CA8** Endpoints paginados, orden descendente y filtros documentados en OpenAPI: `AccessLogController.java:38-119` (`GET /api/v1/access-logs`; `userId`, `type`, `from`, `to`, `page`, `size`) y `AuditLogController.java:38-115` (`GET /api/v1/audit-logs`; `userId`, `action`, `from`, `to`, `page`, `size`); orden `occurred_at DESC, id DESC` en `AccessLogSpringDataRepository.java:38` y `AuditLogPersistenceAdapter.java:61-63`; filtros en `AccessLogSpringDataRepository.java:29-37,43-51` y `AuditLogPersistenceAdapter.java:43-60`; pruebas `AuditPersistenceIntegrationTest.java:350-486` (filtros inclusivos, orden y paginación) y `AuditApiIntegrationTest.java:308-491` (filtros, orden, paginación y validaciones 400/401/404); OpenAPI en `AuditApiIntegrationTest.java:717-764`.
+- **CA9** Alcance por subárbol y solo raíz para no registrados/sin grupo/sin `group_id`: `AccessLogSpringDataRepository.java:26-53` (join `app_user`, `u.group_id IN (:visibleGroupIds)`, no agrupados/sin usuario solo con `includesRoot`); `AuditLogPersistenceAdapter.java:43-44` + `GroupScopeSpecification.java:18-31` (`groupId` nulo solo con `includeUngrouped`); autorización de módulo/rol/alcance en `AccessLogQueryService.java:36-38` y `AuditLogQueryService.java:37-39`; pruebas `AuditPersistenceIntegrationTest.java:207-349` (subárbol de 3 niveles, fuera de alcance, sin grupo, no registrado, `group_id` nulo) y `AuditApiIntegrationTest.java:182-290` (READER/ADMIN, NO_ACCESS/sin rol/sin grupo → 404, pendiente → 401, 404 módulo inactivo en :292-307).
+- **CA10** Retención configurable (12 meses por defecto), programada, idempotente y concurrente: `application.yml:72-74`; `AuditConfiguration.java:103-115` (falla al arrancar si `retention-months <= 0`); `LogRetentionService.java:34-40` (corte UTC con `minusMonths`); `LogRetentionScheduler.java:24-38` (`@Scheduled(cron = "${app.logs.retention-cron:0 0 3 * * *}")`, `@EnableScheduling` en `AuditConfiguration.java:39`); `LogRetentionPersistenceAdapter.java:25-31` (`@Transactional`, dos `DELETE` condicionales en orden fijo); `AccessLogSpringDataRepository.java:22-24`, `AuditLogSpringDataRepository.java:17-19`; pruebas `LogRetentionServiceTest.java:22-49`, `AuditConfigurationTest.java:67-76`, `LogRetentionPersistenceAdapterTest.java`, `AuditPersistenceIntegrationTest.java:488-588` (purga, conserva recientes, segunda ejecución 0 y dos hilos concurrentes sin error borrando cada fila una vez).
+- **CA11** Contrato OpenAPI generado desde el código e incluye los endpoints: anotaciones `@Operation/@Parameter/@ApiResponse/@SecurityRequirement` en ambos controladores; `AuditApiIntegrationTest.java:717-764` (perfil `local`) valida `/v3/api-docs` con paths `/api/v1/access-logs` y `/api/v1/audit-logs`, respuestas 200/400/401/404, `security`, parámetros y esquemas `AccessLogResponse`, `AccessLogPageResponse`, `AuditLogResponse`, `AuditLogPageResponse`, `ErrorResponse`.
+- **CA12** JaCoCo genera CSV en `mvn verify` y cobertura ≥ 80 % del código nuevo: `backend/target/site/jacoco/jacoco.csv` presente; `scripts/jacoco-coverage.py` 98.4 % (nivel clase); Sonar `new_coverage` 96.8 % (precisión de líneas nuevas).
+- **CA13** Ningún secreto en código ni configuración: `secret-scan.py` 0/0/0/0; `application.yml:5-7,32-33,66` usa variables de entorno; `.env.example` solo documenta defectos no secretos; Sonar hotspots 0; configuración de compose/imagen revisada por devops en la sección Operación.
+
+**Seguridad de código (gate 8, fichero:línea):**
+
+- **Validación de entrada**: `AccessLogController.java:95-108` (`@Pattern` sobre los 8 tipos, `@DateTimeFormat` ISO-8601, `@Min(0)`, `@Min(1) @Max(100)`); `AuditLogController.java:92-105` (`@Pattern(AuditActions.ACTION_PATTERN)` y mismos límites); revalidación en `AccessLogQueryService.java:39-66` y `AuditLogQueryService.java:40-70` (`from <= to`, `page >= 0`, `1 <= size <= 100`, `action`); `AccessLogService.java:45-69` valida tipo y trunca email/IP/user-agent (320/45/512).
+- **Autenticación/autorización**: ambos endpoints exigen sesión y rol `READER`/`ADMIN` sobre el módulo `access-logs` con alcance disponible (`AccessLogQueryService.java:36-38`, `AuditLogQueryService.java:37-39`); la visibilidad se aplica siempre en la consulta (`AccessLogSpringDataRepository.java:33-37`, `AuditLogPersistenceAdapter.java:43-44`); 401/404 uniformes en `AccessLogController.java:121-132`, `AuditLogController.java:117-128` y tests de API.
+- **Errores centralizados**: `GlobalExceptionHandler.java:32-122` (400 validación/tipo, 401, 403, 404, 405, 409, 415, 500; traza solo en log); los controladores nuevos traducen a `ApiException`/`InsufficientAuthenticationException` y no devuelven trazas ni mensajes internos.
+- **Sin datos sensibles en logs/endpoints**: `AccessEventPublisherAdapter.java:36-42` registra solo tipo y causa (sin email/IP/user-agent); `AuditLogRecorderAdapter.java:29-36` registra solo `action`, `entityType` y causa (sin `previous/newValue`); `LogRetentionScheduler.java:28-36` registra conteos/causa; no hay logs nuevos en `auth` con datos de usuario; los DTO `AccessLogResponse.java:8-15` y `AuditLogResponse.java:9-18` no exponen tokens/contraseñas y los valores de auditoría excluyen credenciales/email; `AccessLogController.java`/`AuditLogController.java` no registran nada.
+- **Tolerancia a fallos sin datos sensibles**: `AccessEventPublisherAdapterTest.java:46-63` y `AuditLogRecorderAdapterTest.java:40-57` comprueban que el error queda en el log y no incluye email/IP/user-agent ni valores anterior/nuevo.
+- **Observación no bloqueante**: Sonar reporta 1 vulnerabilidad LOW preexistente `java:S3330` en `SecurityConfiguration.java:115` (fuera del diff); es el patrón CSRF de cookie legible por SPA (`withHttpOnlyFalse()`), no relacionado con los datos de HIST-016.
 
 ## Historial
 
-- it.1 (fecha): resultado y motivo en una línea.
+- it.1 (2026-12-25): verificación OK — gates 1-8, 11-13 cumplidos; 520 tests en verde; cobertura nueva 98.4 %; duplicación 0.8 %; 0 hallazgos abiertos.
