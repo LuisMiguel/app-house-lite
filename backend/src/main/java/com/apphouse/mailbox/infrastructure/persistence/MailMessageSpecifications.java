@@ -4,6 +4,7 @@ import com.apphouse.mailbox.domain.model.MailMessageFilter;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,27 @@ public final class MailMessageSpecifications {
             if (effective.to() != null) {
                 predicates.add(criteriaBuilder.lessThanOrEqualTo(
                         root.get("receivedAt"), effective.to()));
+            }
+            return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    /**
+     * Prefiltro SQL seguro de candidatos para la coincidencia de filtros de correo: cuenta, fecha
+     * desde inclusiva y {@code has_attachments} exacto cuando el filtro lo indica.
+     */
+    public static Specification<MailMessageJpaEntity> matchCandidates(
+            Long accountId, Instant receivedFrom, Boolean hasAttachments) {
+        return (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("accountId"), accountId));
+            if (receivedFrom != null) {
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(
+                        root.get("receivedAt"), receivedFrom));
+            }
+            if (hasAttachments != null) {
+                predicates.add(criteriaBuilder.equal(
+                        root.get("hasAttachments"), hasAttachments));
             }
             return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
         };

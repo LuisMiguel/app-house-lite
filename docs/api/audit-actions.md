@@ -28,12 +28,26 @@ de datos.
 | `MAIL_ACCOUNT_CONNECTED` | `MAIL_ACCOUNT` | Conectar o reconectar la cuenta por OAuth2 | `{status}` | `{status}` |
 | `MAIL_ACCOUNT_ERROR` | `MAIL_ACCOUNT` | Error o denegación en el flujo OAuth2 | `{status}` (si existe la cuenta) | `{status, reason}` (sin `status` si la cuenta no existe) |
 | `MAIL_ACCOUNT_DELETED` | `MAIL_ACCOUNT` | Eliminar cuenta de correo | `{name, groupId, status}` | `null` |
+| `MAIL_FILTER_CREATED` | `MAIL_FILTER` | Crear filtro de correo | `null` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_UPDATED` | `MAIL_FILTER` | Modificar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_ACTIVATED` | `MAIL_FILTER` | Activar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_DEACTIVATED` | `MAIL_FILTER` | Desactivar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_DELETED` | `MAIL_FILTER` | Eliminar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `null` (borrado físico) o `{deleted: true, active: false}` (borrado lógico con histórico) |
 
 Notas de los valores de `mailbox`:
 
 - Nunca se incluyen email, token (ni cifrado) ni contenido de correos.
 - `reason` es uno de `MAIL_ACCOUNT_EMAIL_DUPLICATED`, `MAIL_ACCOUNT_EMAIL_MISMATCH`,
   `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`, `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` o `USER_DENIED`.
+
+Notas de los valores de `mailfilters`:
+
+- `criteria` es el objeto JSON de criterios con la misma forma que expone la API
+  (`sender`, `subject`, `hasAttachment`, `attachment`, `receivedFrom`); nunca incluye contenido de
+  correos, asunto, remitente ni adjuntos concretos.
+- Activar o desactivar un filtro ya en ese estado no genera entrada de auditoría.
+- En `MAIL_FILTER_DELETED` con histórico de procesado (borrado lógico) `new_value` se reduce a
+  `{deleted: true, active: false}`.
 
 Notas de los valores:
 
@@ -69,6 +83,7 @@ con alcance sobre el grupo raíz.
 | `GROUP_DELETED` | Grupo padre que tenía el grupo eliminado. |
 | `MODULE_UPDATED` | Nulo (el catálogo de módulos es global y solo lo ve el alcance raíz). |
 | `MAIL_ACCOUNT_CREATED`, `MAIL_ACCOUNT_UPDATED`, `MAIL_ACCOUNT_CONNECTED`, `MAIL_ACCOUNT_ERROR`, `MAIL_ACCOUNT_DELETED` | `group_id` es el grupo propietario de la cuenta de correo (`mail_account.group_id`); las cuentas de correo siempre pertenecen a un grupo. |
+| `MAIL_FILTER_CREATED`, `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED`, `MAIL_FILTER_DELETED` | `group_id` es el grupo propietario de la cuenta de correo del filtro (`mail_account.group_id`); si una modificación cambia `account_id`, se registra el grupo de la cuenta nueva. |
 
 Como la tabla no tiene claves foráneas (ADR-018), las entradas sobreviven a cambios o borrados
 de grupos y entidades.

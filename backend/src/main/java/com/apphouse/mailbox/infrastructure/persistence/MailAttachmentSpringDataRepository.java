@@ -10,4 +10,6 @@ public interface MailAttachmentSpringDataRepository
         extends JpaRepository<MailAttachmentJpaEntity, Long> {
 
     List<MailAttachmentJpaEntity> findByMessageIdOrderByIdAsc(Long messageId);
+
+    List<MailAttachmentJpaEntity> findByMessageIdInOrderByIdAsc(List<Long> messageIds);
 }

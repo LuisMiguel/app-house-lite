@@ -73,7 +73,7 @@ class MailboxConfigurationTest {
                         mock(MailSyncStateSpringDataRepository.class),
                         configuration.mailSyncStateMapper());
         MailAccountUsageAdapter usagePort =
-                (MailAccountUsageAdapter) configuration.mailAccountUsagePort(messageRepository);
+                (MailAccountUsageAdapter) configuration.mailAccountUsagePort(messageRepository, accountId -> false);
         TokenCipher tokenCipher = configuration.tokenCipher(settings);
         OAuthStateSession stateSession = configuration.oauthStateSession(settings);
         MailboxFrontendRedirects redirects = (MailboxFrontendRedirects)
@@ -125,7 +125,7 @@ class MailboxConfigurationTest {
                         mock(MailSyncStateSpringDataRepository.class),
                         configuration.mailSyncStateMapper());
         MailAccountUsageAdapter usagePort =
-                (MailAccountUsageAdapter) configuration.mailAccountUsagePort(messageRepository);
+                (MailAccountUsageAdapter) configuration.mailAccountUsagePort(messageRepository, accountId -> false);
         TokenCipher tokenCipher = configuration.tokenCipher(settings);
         OAuthStateSession stateSession = configuration.oauthStateSession(settings);
         MailboxFrontendRedirects redirects = (MailboxFrontendRedirects)

@@ -14,6 +14,7 @@ import com.apphouse.mailbox.domain.port.in.MailSyncUseCase;
 import com.apphouse.mailbox.domain.port.out.GoogleOAuthPort;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAccountUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
 import com.apphouse.mailbox.domain.port.out.MailSyncLockPort;
@@ -142,8 +143,9 @@ public class MailboxConfiguration {
 
     @Bean
     public MailAccountUsagePort mailAccountUsagePort(
-            MailMessageRepository mailMessageRepository) {
-        return new MailAccountUsageAdapter(mailMessageRepository);
+            MailMessageRepository mailMessageRepository,
+            MailFilterUsagePort mailFilterUsagePort) {
+        return new MailAccountUsageAdapter(mailMessageRepository, mailFilterUsagePort);
     }
 
     @Bean

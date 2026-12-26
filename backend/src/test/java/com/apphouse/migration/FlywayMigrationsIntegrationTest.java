@@ -1,6 +1,7 @@
 package com.apphouse.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.apphouse.support.PostgresTestSupport;
 import java.io.IOException;
@@ -196,6 +197,84 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void v10CreatesMailFilterTableWithJsonbChecksPartialUniqueIndexesAndForeignKey()
+            throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "10");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '10' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.tables "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name = 'mail_filter'"))
+                        .isEqualTo(1);
+                assertThat(columnDataType(connection, "mail_filter", "criteria"))
+                        .isEqualTo("jsonb");
+                assertThat(columnDataType(connection, "mail_filter", "created_at"))
+                        .isEqualTo("timestamp with time zone");
+
+                assertThat(indexes(connection, "mail_filter")).contains(
+                        "ux_mail_filter_account_name",
+                        "ix_mail_filter_account_id",
+                        "ix_mail_filter_account_active");
+                assertThat(indexDefinition(connection, "ux_mail_filter_account_name"))
+                        .containsIgnoringCase("unique")
+                        .containsIgnoringCase("lower")
+                        .containsIgnoringCase("deleted = false");
+                assertThat(indexDefinition(connection, "ix_mail_filter_account_active"))
+                        .containsIgnoringCase("active")
+                        .containsIgnoringCase("deleted = false");
+
+                long groupId = insertGroup(connection, "hist021-v10-group");
+                long accountA = insertMailAccount(connection, "hist021-v10-acc-a", groupId);
+                long accountB = insertMailAccount(connection, "hist021-v10-acc-b", groupId);
+
+                long firstId = insertMailFilter(connection, accountA, "Factura Luz",
+                        "{\"sender\":{\"mode\":\"CONTAINS\",\"value\":\"@iberdrola.es\"}}",
+                        "EXAMPLE_LIGHT_INVOICE", 5);
+                assertThat(firstId).isPositive();
+                assertThatThrownBy(() -> insertMailFilter(connection, accountA, "factura luz",
+                        "{}", "EXAMPLE_LIGHT_INVOICE", 5))
+                        .isInstanceOf(SQLException.class);
+                assertThat(insertMailFilter(connection, accountB, "FACTURA LUZ",
+                        "{}", "EXAMPLE_LIGHT_INVOICE", 5)).isPositive();
+                assertThat(insertMailFilter(connection, accountA, "Factura Agua",
+                        "{\"sender\":{\"mode\":\"CONTAINS\",\"value\":\"@iberdrola.es\"}}",
+                        "EXAMPLE_WATER_INVOICE", 1)).isPositive();
+
+                execute(connection,
+                        "UPDATE mail_filter SET deleted = TRUE WHERE id = " + firstId);
+                assertThat(insertMailFilter(connection, accountA, "factura luz",
+                        "{}", "EXAMPLE_LIGHT_INVOICE", 5)).isPositive();
+
+                assertThatThrownBy(() -> insertMailFilter(connection, accountA,
+                        "bad-periodicity", "{}", "EXAMPLE_LIGHT_INVOICE", 0))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilter(connection, accountA,
+                        "bad-code-lower", "{}", "bad", 5))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilter(connection, accountA,
+                        "bad-code-digit", "{}", "1ABC", 5))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilter(connection, accountA,
+                        "bad-code-long", "{}", "A".repeat(65), 5))
+                        .isInstanceOf(SQLException.class);
+                assertThat(insertMailFilter(connection, accountA,
+                        "valid-code", "{}", "A", 1)).isPositive();
+                assertThatThrownBy(() -> insertMailFilter(connection, 999999L,
+                        "orphan", "{}", "EXAMPLE_LIGHT_INVOICE", 5))
+                        .isInstanceOf(SQLException.class);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
     private static void migrate(String schema, String target) {
         Flyway.configure()
                 .dataSource(postgres().getJdbcUrl(), postgres().getUsername(),
@@ -315,6 +394,105 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
             statement.setLong(2, moduleId);
             statement.setString(3, role);
             statement.executeUpdate();
+        }
+    }
+
+    private static String columnDataType(
+            Connection connection, String table, String column) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT data_type FROM information_schema.columns "
+                        + "WHERE table_schema = current_schema() "
+                        + "AND table_name = ? AND column_name = ?")) {
+            statement.setString(1, table);
+            statement.setString(2, column);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException("Column not found: " + table + "." + column);
+                }
+                return resultSet.getString(1);
+            }
+        }
+    }
+
+    private static List<String> indexes(Connection connection, String table)
+            throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT indexname FROM pg_indexes "
+                        + "WHERE schemaname = current_schema() AND tablename = ?")) {
+            statement.setString(1, table);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    names.add(resultSet.getString(1));
+                }
+            }
+        }
+        return names;
+    }
+
+    private static String indexDefinition(Connection connection, String indexName)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT indexdef FROM pg_indexes "
+                        + "WHERE schemaname = current_schema() AND indexname = ?")) {
+            statement.setString(1, indexName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException("Index not found: " + indexName);
+                }
+                return resultSet.getString(1);
+            }
+        }
+    }
+
+    private static long insertGroup(Connection connection, String name) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO app_group (name, description, parent_id) "
+                        + "SELECT ?, ?, id FROM app_group WHERE parent_id IS NULL "
+                        + "RETURNING id")) {
+            statement.setString(1, name);
+            statement.setString(2, "desc " + name);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertMailAccount(
+            Connection connection, String name, long groupId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO mail_account (name, group_id, status) "
+                        + "VALUES (?, ?, 'PENDING_AUTH') RETURNING id")) {
+            statement.setString(1, name);
+            statement.setLong(2, groupId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertMailFilter(
+            Connection connection,
+            long accountId,
+            String name,
+            String criteriaJson,
+            String processorCode,
+            int periodicityMinutes) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO mail_filter "
+                        + "(account_id, name, criteria, processor_code, periodicity_minutes) "
+                        + "VALUES (?, ?, CAST(? AS jsonb), ?, ?) RETURNING id")) {
+            statement.setLong(1, accountId);
+            statement.setString(2, name);
+            statement.setString(3, criteriaJson);
+            statement.setString(4, processorCode);
+            statement.setInt(5, periodicityMinutes);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
         }
     }
 

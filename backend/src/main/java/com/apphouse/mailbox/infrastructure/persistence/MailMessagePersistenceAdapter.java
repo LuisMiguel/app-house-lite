@@ -5,6 +5,7 @@ import com.apphouse.mailbox.domain.model.MailMessageFilter;
 import com.apphouse.mailbox.domain.model.MailMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -87,6 +88,30 @@ public class MailMessagePersistenceAdapter implements MailMessageRepository {
     @Override
     public List<MailAttachmentRecord> findAttachmentsByMessageId(Long messageId) {
         return attachmentRepository.findByMessageIdOrderByIdAsc(messageId).stream()
+                .map(attachmentMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<MailMessageRecord> findMatchCandidates(
+            Long accountId, Instant receivedFrom, Boolean hasAttachments, int page, int size) {
+        Specification<MailMessageJpaEntity> specification =
+                MailMessageSpecifications.matchCandidates(accountId, receivedFrom, hasAttachments);
+        PageRequest pageRequest = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Order.desc("receivedAt"), Sort.Order.desc("id")));
+        return messageRepository.findAll(specification, pageRequest).getContent().stream()
+                .map(messageMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<MailAttachmentRecord> findAttachmentsByMessageIds(List<Long> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) {
+            return List.of();
+        }
+        return attachmentRepository.findByMessageIdInOrderByIdAsc(messageIds).stream()
                 .map(attachmentMapper::toDomain)
                 .toList();
     }

@@ -292,6 +292,71 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(mailAccountUsagePort.hasData(empty.id())).isFalse();
     }
 
+    @Test
+    void findMatchCandidatesPrefiltersByAccountDateAndAttachmentOrderingAndPagination() {
+        MailAccount account = saveAccount("mail-msg-it-account-match");
+        MailAccount other = saveAccount("mail-msg-it-account-match-other");
+        MailMessageRecord old = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "m1", D1, false), List.of());
+        MailMessageRecord midAttach = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "m2", D2, true), List.of());
+        MailMessageRecord midNoAttach = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "m3", D2, false), List.of());
+        MailMessageRecord newestAttach = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "m4", D3, true), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(other.id(), "o1", D3, true), List.of());
+
+        List<MailMessageRecord> all = mailMessageRepository.findMatchCandidates(
+                account.id(), null, null, 0, 10);
+        assertThat(all).extracting(MailMessageRecord::id)
+                .containsExactly(newestAttach.id(), midNoAttach.id(), midAttach.id(), old.id());
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), null, null, 0, 2))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m4", "m3");
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), null, null, 1, 2))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m2", "m1");
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), null, null, 2, 2))
+                .isEmpty();
+
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), D2, null, 0, 10))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m4", "m3", "m2");
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), null, true, 0, 10))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m4", "m2");
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), null, false, 0, 10))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m3", "m1");
+        assertThat(mailMessageRepository.findMatchCandidates(account.id(), D3, true, 0, 10))
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m4");
+    }
+
+    @Test
+    void findAttachmentsByMessageIdsReturnsBatchOrderedByIdAndHandlesEmptyInput() {
+        MailAccount account = saveAccount("mail-msg-it-account-batch");
+        MailMessageRecord first = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "batch-1", D1, true),
+                List.of(attachment("p1", "a.pdf"), attachment("p2", "b.pdf")));
+        MailMessageRecord second = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "batch-2", D2, true),
+                List.of(attachment("p3", "c.pdf")));
+
+        List<MailAttachmentRecord> batch = mailMessageRepository.findAttachmentsByMessageIds(
+                List.of(first.id(), second.id()));
+        assertThat(batch).extracting(MailAttachmentRecord::partId)
+                .containsExactly("p1", "p2", "p3");
+        assertThat(batch).extracting(MailAttachmentRecord::messageId)
+                .containsExactly(first.id(), first.id(), second.id());
+        assertThat(mailMessageRepository.findAttachmentsByMessageIds(List.of())).isEmpty();
+        assertThat(mailMessageRepository.findAttachmentsByMessageIds(null)).isEmpty();
+        assertThat(mailMessageRepository.findAttachmentsByMessageIds(List.of(second.id())))
+                .extracting(MailAttachmentRecord::partId)
+                .containsExactly("p3");
+    }
+
     private MailAccount saveAccount(String name) {
         return mailAccountRepository.save(new MailAccount(
                 null, name, null, team.id(), MailAccountStatus.PENDING_AUTH, null, null, null,
@@ -300,6 +365,20 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
 
     private static MailMessageRecord message(Long accountId, String gmailMessageId, Instant date) {
         return message(accountId, gmailMessageId, date, "sender@example.com", "Subject");
+    }
+
+    private static MailMessageRecord messageWithAttachments(
+            Long accountId, String gmailMessageId, Instant date, boolean hasAttachments) {
+        return new MailMessageRecord(
+                null, accountId, gmailMessageId, "thread-" + gmailMessageId,
+                "sender@example.com", List.of("to@example.com"), "Subject", date, NOW,
+                hasAttachments, "snippet");
+    }
+
+    private static MailAttachmentRecord attachment(String partId, String filename) {
+        return new MailAttachmentRecord(
+                null, null, partId, null, filename, "application/pdf", 10L,
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null);
     }
 
     private static MailMessageRecord message(
