@@ -33,12 +33,17 @@ de datos.
 | `MAIL_FILTER_ACTIVATED` | `MAIL_FILTER` | Activar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
 | `MAIL_FILTER_DEACTIVATED` | `MAIL_FILTER` | Desactivar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
 | `MAIL_FILTER_DELETED` | `MAIL_FILTER` | Eliminar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `null` (borrado físico) o `{deleted: true, active: false}` (borrado lógico con histórico) |
+| `MAIL_ATTACHMENT_DOWNLOADED` | `MAIL_ATTACHMENT` | Descargar bajo demanda un adjunto de correo | `null` | `{status: "DOWNLOADED", sizeBytes}` (sin contenido ni nombre) |
 
 Notas de los valores de `mailbox`:
 
 - Nunca se incluyen email, token (ni cifrado) ni contenido de correos.
 - `reason` es uno de `MAIL_ACCOUNT_EMAIL_DUPLICATED`, `MAIL_ACCOUNT_EMAIL_MISMATCH`,
   `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`, `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` o `USER_DENIED`.
+- `MAIL_ATTACHMENT_DOWNLOADED` se emite solo en descargas bajo demanda de usuario; las descargas
+  programadas y las purgas de retención únicamente van al log de aplicación. El `new_value` no
+  incluye contenido, nombre de fichero, ruta local ni ids de Gmail; `entity_id` es el id interno del
+  adjunto. Las descargas locales desde disco también se auditan.
 
 Notas de los valores de `mailfilters`:
 
@@ -84,6 +89,7 @@ con alcance sobre el grupo raíz.
 | `MODULE_UPDATED` | Nulo (el catálogo de módulos es global y solo lo ve el alcance raíz). |
 | `MAIL_ACCOUNT_CREATED`, `MAIL_ACCOUNT_UPDATED`, `MAIL_ACCOUNT_CONNECTED`, `MAIL_ACCOUNT_ERROR`, `MAIL_ACCOUNT_DELETED` | `group_id` es el grupo propietario de la cuenta de correo (`mail_account.group_id`); las cuentas de correo siempre pertenecen a un grupo. |
 | `MAIL_FILTER_CREATED`, `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED`, `MAIL_FILTER_DELETED` | `group_id` es el grupo propietario de la cuenta de correo del filtro (`mail_account.group_id`); si una modificación cambia `account_id`, se registra el grupo de la cuenta nueva. |
+| `MAIL_ATTACHMENT_DOWNLOADED` | `group_id` es el grupo propietario de la cuenta de correo del adjunto (`mail_account.group_id`). |
 
 Como la tabla no tiene claves foráneas (ADR-018), las entradas sobreviven a cambios o borrados
 de grupos y entidades.

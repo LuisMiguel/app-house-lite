@@ -51,8 +51,10 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `PROCESSOR_NOT_FOUND` | 400 | El código de procesador del filtro no existe en el catálogo de procesadores registrados. |
 | `INVALID_PERIODICITY` | 400 | La periodicidad del filtro es inferior al mínimo configurado (`app.mail-filters.min-periodicity-minutes`). |
 | `MAIL_FILTER_ACCOUNT_DISABLED` | 409 | No se puede activar un filtro cuya cuenta de correo está `DISABLED`; hay que rehabilitar la cuenta antes. |
+| `MAIL_ACCOUNT_NOT_AVAILABLE` | 409 | El adjunto solicitado no está disponible en local y hay que recuperarlo de Gmail, pero la cuenta propietaria no está `CONNECTED` (`PENDING_AUTH`, `ERROR` o `DISABLED`). |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | El `Content-Type` de la petición no está soportado. |
 | `INTERNAL_ERROR` | 500 | Error interno no esperado; no se exponen detalles internos. |
+| `ATTACHMENT_DOWNLOAD_TIMEOUT` | 504 | La descarga bajo demanda del adjunto superó el tiempo máximo configurable (`app.mailbox.attachments.download-timeout`, 30s por defecto); el adjunto queda `ERROR` con motivo `DOWNLOAD_TIMEOUT` y es reintentable. |
 
 ## Códigos de error de campo (`FieldErrorCode`)
 

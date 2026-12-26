@@ -81,6 +81,13 @@ app:
     sync:
       cron: "${APP_MAILBOX_SYNC_CRON:0 0 4 * * *}"
       start-date: ${APP_MAILBOX_SYNC_START_DATE:}
+    attachments:
+      base-dir: ${APP_MAILBOX_ATTACHMENTS_BASE_DIR:/data/attachments}
+      max-size-bytes: ${APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES:26214400}
+      download-timeout: ${APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT:30s}
+      retention-days: ${APP_MAILBOX_ATTACHMENTS_RETENTION_DAYS:30}
+      download-cron: "${APP_MAILBOX_ATTACHMENTS_DOWNLOAD_CRON:0 0 5 * * *}"
+      retention-cron: "${APP_MAILBOX_ATTACHMENTS_RETENTION_CRON:0 30 3 * * *}"
   mail-filters:
     min-periodicity-minutes: ${APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES:5}
     regex:
@@ -96,3 +103,9 @@ app:
     mail-sync:
       lock-at-most-for: ${APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR:30m}
       lock-at-least-for: ${APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR:0s}
+    mail-attachment-download:
+      lock-at-most-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_AT_MOST_FOR:30m}
+      lock-at-least-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_AT_LEAST_FOR:0s}
+    mail-attachment-retention:
+      lock-at-most-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_AT_MOST_FOR:10m}
+      lock-at-least-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_AT_LEAST_FOR:1m}
