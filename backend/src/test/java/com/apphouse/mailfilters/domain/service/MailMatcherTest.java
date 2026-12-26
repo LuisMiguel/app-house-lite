@@ -339,7 +339,7 @@ class MailMatcherTest {
             Long id, Long messageId, String filename, String mimeType) {
         return new MailAttachmentRecord(
                 id, messageId, "p" + id, null, filename, mimeType, 10L,
-                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null);
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
     }
 
     private static final class FakeMailMessageRepository implements MailMessageRepository {

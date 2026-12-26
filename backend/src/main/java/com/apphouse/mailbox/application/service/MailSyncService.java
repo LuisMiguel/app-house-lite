@@ -460,6 +460,7 @@ public class MailSyncService implements MailSyncUseCase {
                             null,
                             null,
                             MailAttachmentStatus.NOT_DOWNLOADED,
+                            null,
                             null));
                 }
             }

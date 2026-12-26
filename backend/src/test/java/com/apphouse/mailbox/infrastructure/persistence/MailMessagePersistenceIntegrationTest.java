@@ -81,10 +81,10 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
         List<MailAttachmentRecord> attachments = List.of(
                 new MailAttachmentRecord(
                         null, null, "1.2", "att-1", "doc.pdf", "application/pdf", 42L,
-                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null),
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null),
                 new MailAttachmentRecord(
                         null, null, "1.3", null, null, "text/plain", 0L,
-                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null));
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null));
 
         MailMessageRecord saved =
                 mailMessageRepository.saveMessageWithAttachments(message, attachments);
@@ -162,7 +162,7 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
                 message(account.id(), "constraints-1", D1),
                 List.of(new MailAttachmentRecord(
                         null, null, "1.2", "att-1", "doc.pdf", "application/pdf", 42L,
-                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null)));
+                        null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null)));
 
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO mail_attachment (message_id, part_id, size_bytes, status) "
@@ -184,10 +184,10 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
                 List.of(
                         new MailAttachmentRecord(
                                 null, null, "p1", null, "a.pdf", "application/pdf", 1L,
-                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null),
+                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null),
                         new MailAttachmentRecord(
                                 null, null, "p1", null, "b.pdf", "application/pdf", 1L,
-                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null))))
+                                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null))))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(mailMessageRepository.existsByAccountIdAndGmailMessageId(account.id(),
                 "duplicate-part")).isFalse();
@@ -378,7 +378,7 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
     private static MailAttachmentRecord attachment(String partId, String filename) {
         return new MailAttachmentRecord(
                 null, null, partId, null, filename, "application/pdf", 10L,
-                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null);
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
     }
 
     private static MailMessageRecord message(

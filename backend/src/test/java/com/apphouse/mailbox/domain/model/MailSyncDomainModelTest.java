@@ -60,7 +60,7 @@ class MailSyncDomainModelTest {
     void attachmentRecordValidatesFieldsAndRedactsToString() {
         MailAttachmentRecord attachment = new MailAttachmentRecord(
                 5L, 6L, "1.2", "att-1", "secret-file.pdf", "application/pdf", 42L,
-                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null);
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
 
         assertThat(attachment.partId()).isEqualTo("1.2");
         assertThat(attachment.sizeBytes()).isEqualTo(42L);
@@ -71,27 +71,27 @@ class MailSyncDomainModelTest {
                 .doesNotContain("att-1");
         assertThat(new MailAttachmentRecord(
                 null, null, "p", null, null, null, 0L, null, null,
-                MailAttachmentStatus.ERROR, NOW))
+                MailAttachmentStatus.ERROR, NOW, "SIZE_LIMIT_EXCEEDED"))
                 .extracting(MailAttachmentRecord::status)
                 .isEqualTo(MailAttachmentStatus.ERROR);
 
         assertThatThrownBy(() -> new MailAttachmentRecord(
                 null, null, " ", null, null, null, 0L, null, null,
-                MailAttachmentStatus.NOT_DOWNLOADED, null))
+                MailAttachmentStatus.NOT_DOWNLOADED, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("partId");
         assertThatThrownBy(() -> new MailAttachmentRecord(
                 null, null, "x".repeat(256), null, null, null, 0L, null, null,
-                MailAttachmentStatus.NOT_DOWNLOADED, null))
+                MailAttachmentStatus.NOT_DOWNLOADED, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("255");
         assertThatThrownBy(() -> new MailAttachmentRecord(
                 null, null, "p", null, null, null, -1L, null, null,
-                MailAttachmentStatus.NOT_DOWNLOADED, null))
+                MailAttachmentStatus.NOT_DOWNLOADED, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sizeBytes");
         assertThatThrownBy(() -> new MailAttachmentRecord(
-                null, null, "p", null, null, null, 0L, null, null, null, null))
+                null, null, "p", null, null, null, 0L, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("status");
     }
@@ -162,7 +162,7 @@ class MailSyncDomainModelTest {
                 null, 1L, "g1", null, null, List.of(), null, NOW, NOW, false, null);
         MailAttachmentRecord attachment = new MailAttachmentRecord(
                 null, 2L, "p1", null, null, null, 0L, null, null,
-                MailAttachmentStatus.NOT_DOWNLOADED, null);
+                MailAttachmentStatus.NOT_DOWNLOADED, null, null);
         MailMessageDetail detail = new MailMessageDetail(message, null);
         assertThat(detail.attachments()).isEmpty();
         MailMessageDetail detailWithAttachment =
