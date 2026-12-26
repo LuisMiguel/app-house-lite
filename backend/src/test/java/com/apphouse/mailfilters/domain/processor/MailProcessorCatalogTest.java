@@ -75,7 +75,7 @@ class MailProcessorCatalogTest {
         assertThat(failure.reason()).isEqualTo("Invoice missing");
         assertThat(failure).isEqualTo(new ProcessingResult(false, "Invoice missing"));
         assertThat(failure).isNotEqualTo(success);
-        assertThat(failure).isNotEqualTo("other");
+        assertThat(failure).isNotEqualTo(ProcessingResult.failure("Other reason"));
         assertThat(ProcessingResult.failure("a".repeat(500)).reason()).hasSize(500);
 
         assertThatThrownBy(() -> new ProcessingResult(true, "reason"))
