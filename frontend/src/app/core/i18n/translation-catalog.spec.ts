@@ -7,7 +7,7 @@ interface JsonObject {
 }
 
 const LANGUAGES = ['es', 'en'] as const;
-const FEATURES = ['errors', 'menu', 'layout', 'shared'] as const;
+const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth'] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
@@ -141,6 +141,9 @@ describe('translation catalog', () => {
         'layout.home.title',
         'layout.home.welcome',
         'layout.home.description',
+        'layout.home.greeting',
+        'layout.home.modulesTitle',
+        'layout.home.noModules',
         'layout.errorPages.forbiddenTitle',
         'layout.errorPages.notFoundTitle',
         'layout.errorPages.backHome',
@@ -156,6 +159,22 @@ describe('translation catalog', () => {
         'shared.placeholder.description',
       ],
       errors: ['errors.FORBIDDEN', 'errors.RESOURCE_NOT_FOUND', 'errors.UNKNOWN_CODE'],
+      auth: [
+        'auth.login.title',
+        'auth.login.subtitle',
+        'auth.login.googleButton',
+        'auth.login.sessionExpired',
+        'auth.login.errors.PENDING',
+        'auth.login.errors.REJECTED',
+        'auth.login.errors.DISABLED',
+        'auth.login.errors.DOMAIN_NOT_ALLOWED',
+        'auth.login.errors.EMAIL_NOT_VERIFIED',
+        'auth.login.errors.ERROR',
+        'auth.login.errors.GENERIC',
+        'auth.menu.userMenu',
+        'auth.menu.logout',
+        'auth.user.greeting',
+      ],
     };
 
     for (const feature of FEATURES) {

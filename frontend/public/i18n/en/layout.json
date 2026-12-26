@@ -10,7 +10,10 @@
     "home": {
       "title": "Home",
       "welcome": "Welcome to App House Lite",
-      "description": "Select a section from the menu to get started."
+      "description": "Select a section from the menu to get started.",
+      "greeting": "Hello",
+      "modulesTitle": "Your modules",
+      "noModules": "You do not have access to any modules yet."
     },
     "errorPages": {
       "forbiddenTitle": "Access denied",
