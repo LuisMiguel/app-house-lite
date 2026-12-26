@@ -1,28 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const ACTIVE_MODULES = [
-  { id: 1, code: 'users', name: 'Users', description: 'Users module', active: true, role: 'ADMIN' },
-  { id: 2, code: 'groups', name: 'Groups', description: 'Groups module', active: true, role: 'ADMIN' },
-  { id: 3, code: 'modules', name: 'Modules', description: 'Modules module', active: true, role: 'ADMIN' },
-  {
-    id: 4,
-    code: 'access-logs',
-    name: 'Access logs',
-    description: 'Access logs module',
-    active: true,
-    role: 'READER',
-  },
-  { id: 5, code: 'mailbox', name: 'Mailbox', description: 'Mailbox module', active: true, role: 'READER' },
-  {
-    id: 6,
-    code: 'mail-filters',
-    name: 'Mail filters',
-    description: 'Mail filters module',
-    active: true,
-    role: 'ADMIN',
-  },
-];
+import { ACTIVE_MODULES, TEST_USER } from './fixtures';
+
+async function mockSession(page: Page): Promise<void> {
+  await page.route('**/api/v1/auth/me', (route) =>
+    route.fulfill({ status: 200, json: TEST_USER }),
+  );
+}
 
 async function mockModules(page: Page): Promise<void> {
   await page.route('**/api/v1/me/modules', async (route) => {
@@ -31,6 +16,7 @@ async function mockModules(page: Page): Promise<void> {
 }
 
 async function openHome(page: Page): Promise<void> {
+  await mockSession(page);
   await mockModules(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
@@ -64,12 +50,12 @@ test('boots with responsive navigation without horizontal overflow at 360px', as
     await page.getByRole('button', { name: 'Abrir menú' }).click();
     await expect(sidenav).toHaveClass(/mat-drawer-opened/);
     await expect(navigation).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Usuarios' })).toBeVisible();
+    await expect(navigation.getByRole('link', { name: 'Usuarios' })).toBeVisible();
 
     const openOverflow = await horizontalOverflow(page);
     expect(openOverflow.documentWidth).toBeLessThanOrEqual(openOverflow.viewportWidth);
 
-    await page.getByRole('link', { name: 'Usuarios' }).click();
+    await navigation.getByRole('link', { name: 'Usuarios' }).click();
     await expect(page).toHaveURL(/\/users$/);
     await expect(sidenav).not.toHaveClass(/mat-drawer-opened/);
     return;
@@ -80,8 +66,8 @@ test('boots with responsive navigation without horizontal overflow at 360px', as
   await expect(page.getByRole('button', { name: 'Abrir menú' })).toHaveCount(0);
   await expect(navigation).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mantenimiento' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Usuarios' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Filtros de correo' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Usuarios' })).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Filtros de correo' })).toBeVisible();
 });
 
 test('has no serious or critical axe violations', async ({ page }, testInfo) => {
