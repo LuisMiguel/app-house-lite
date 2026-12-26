@@ -22,12 +22,16 @@ RUN --mount=type=cache,target=/root/.m2 \
 # --- Etapa de runtime -------------------------------------------------------
 FROM eclipse-temurin:21.0.13_9-jre-alpine@sha256:ac05c3c42b7c2f1a52c9bd52f01041fa1958231b15ebeae7420429cbc5baf474 AS runtime
 
-# Endurecimiento: parches publicados de Alpine 3.24 (E0: 31 avisos corregibles) y limpieza
-# del índice de apk. Se ejecuta al construir la imagen, nunca al arrancar el contenedor.
+# Endurecimiento: parches publicados de Alpine 3.24 (E0: 31 avisos corregibles), limpieza
+# del índice de apk y directorio del volumen persistente de adjuntos (HIST-022) propiedad
+# del uid 10001 para que el volumen nombrado herede ese propietario (compatible read_only).
+# Se ejecuta al construir la imagen, nunca al arrancar el contenedor.
 RUN apk upgrade --no-cache \
  && rm -rf /var/cache/apk/* \
  && addgroup -S -g 10001 app \
- && adduser -S -u 10001 -G app -h /app -s /sbin/nologin app
+ && adduser -S -u 10001 -G app -h /app -s /sbin/nologin app \
+ && mkdir -p /data/attachments \
+ && chown 10001:10001 /data/attachments
 
 WORKDIR /app
 

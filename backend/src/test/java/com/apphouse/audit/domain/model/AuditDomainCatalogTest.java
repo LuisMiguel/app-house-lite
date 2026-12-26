@@ -32,7 +32,8 @@ class AuditDomainCatalogTest {
                 AuditActions.MAIL_FILTER_UPDATED,
                 AuditActions.MAIL_FILTER_ACTIVATED,
                 AuditActions.MAIL_FILTER_DEACTIVATED,
-                AuditActions.MAIL_FILTER_DELETED}) {
+                AuditActions.MAIL_FILTER_DELETED,
+                AuditActions.MAIL_ATTACHMENT_DOWNLOADED}) {
             assertThat(action).matches(AuditActions.ACTION_PATTERN);
         }
         assertThat(AuditEntityTypes.USER).isEqualTo("USER");
@@ -40,6 +41,7 @@ class AuditDomainCatalogTest {
         assertThat(AuditEntityTypes.MODULE).isEqualTo("MODULE");
         assertThat(AuditEntityTypes.MAIL_ACCOUNT).isEqualTo("MAIL_ACCOUNT");
         assertThat(AuditEntityTypes.MAIL_FILTER).isEqualTo("MAIL_FILTER");
+        assertThat(AuditEntityTypes.MAIL_ATTACHMENT).isEqualTo("MAIL_ATTACHMENT");
         assertThat(AccessLogType.values()).hasSize(8);
     }
 }

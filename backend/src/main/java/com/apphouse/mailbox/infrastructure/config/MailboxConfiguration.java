@@ -5,15 +5,24 @@ import com.apphouse.auth.infrastructure.config.AuthSettings;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.mailbox.application.service.MailAccountOAuthService;
 import com.apphouse.mailbox.application.service.MailAccountService;
+import com.apphouse.mailbox.application.service.MailAttachmentDownloadService;
+import com.apphouse.mailbox.application.service.MailAttachmentRetentionService;
 import com.apphouse.mailbox.application.service.MailMessageService;
 import com.apphouse.mailbox.application.service.MailSyncService;
+import com.apphouse.mailbox.application.service.MailboxAccessTokenProvider;
+import com.apphouse.mailbox.domain.model.MailAttachmentSettings;
 import com.apphouse.mailbox.domain.port.in.MailAccountOAuthUseCase;
 import com.apphouse.mailbox.domain.port.in.MailAccountUseCase;
+import com.apphouse.mailbox.domain.port.in.MailAttachmentDownloadUseCase;
+import com.apphouse.mailbox.domain.port.in.MailAttachmentRetentionUseCase;
 import com.apphouse.mailbox.domain.port.in.MailMessageUseCase;
 import com.apphouse.mailbox.domain.port.in.MailSyncUseCase;
 import com.apphouse.mailbox.domain.port.out.GoogleOAuthPort;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAccountUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentLockPort;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentStoragePort;
 import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
@@ -33,6 +42,7 @@ import com.apphouse.mailbox.infrastructure.persistence.MailAccountPersistenceAda
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountSpringDataRepository;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountUsageAdapter;
 import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentMapper;
+import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentPersistenceAdapter;
 import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentSpringDataRepository;
 import com.apphouse.mailbox.infrastructure.persistence.MailMessageMapper;
 import com.apphouse.mailbox.infrastructure.persistence.MailMessagePersistenceAdapter;
@@ -40,10 +50,15 @@ import com.apphouse.mailbox.infrastructure.persistence.MailMessageSpringDataRepo
 import com.apphouse.mailbox.infrastructure.persistence.MailSyncStateMapper;
 import com.apphouse.mailbox.infrastructure.persistence.MailSyncStatePersistenceAdapter;
 import com.apphouse.mailbox.infrastructure.persistence.MailSyncStateSpringDataRepository;
+import com.apphouse.mailbox.infrastructure.scheduler.MailAttachmentRetentionScheduler;
 import com.apphouse.mailbox.infrastructure.scheduler.MailSyncScheduler;
+import com.apphouse.mailbox.infrastructure.scheduling.MailAttachmentLockAdapter;
 import com.apphouse.mailbox.infrastructure.scheduling.MailSyncAsyncExecutorAdapter;
 import com.apphouse.mailbox.infrastructure.scheduling.MailSyncLockAdapter;
+import com.apphouse.mailbox.infrastructure.storage.FileSystemMailAttachmentStorage;
 import java.net.http.HttpClient;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.regex.Matcher;
@@ -71,6 +86,9 @@ public class MailboxConfiguration {
     private static final int MAIL_SYNC_CORE_POOL_SIZE = 2;
     private static final int MAIL_SYNC_MAX_POOL_SIZE = 2;
     private static final int MAIL_SYNC_QUEUE_CAPACITY = 50;
+    private static final int ATTACHMENT_DOWNLOAD_CORE_POOL_SIZE = 2;
+    private static final int ATTACHMENT_DOWNLOAD_MAX_POOL_SIZE = 2;
+    private static final int ATTACHMENT_DOWNLOAD_QUEUE_CAPACITY = 20;
     private static final Pattern SHORT_DURATION =
             Pattern.compile("^(\\d+)(ms|s|m|h|d)$");
 
@@ -117,6 +135,12 @@ public class MailboxConfiguration {
     @Bean
     public MailSyncStateMapper mailSyncStateMapper() {
         return new MailSyncStateMapper();
+    }
+
+    @Bean
+    public MailAttachmentRepository mailAttachmentRepository(
+            MailAttachmentSpringDataRepository repository, MailAttachmentMapper mapper) {
+        return new MailAttachmentPersistenceAdapter(repository, mapper);
     }
 
     @Bean
@@ -175,6 +199,62 @@ public class MailboxConfiguration {
     }
 
     @Bean
+    public MailAttachmentSettings mailAttachmentSettings(
+            @Value("${app.mailbox.attachments.max-size-bytes:}") String rawMaxSizeBytes,
+            @Value("${app.mailbox.attachments.download-timeout:}") String rawDownloadTimeout,
+            @Value("${app.mailbox.attachments.retention-days:}") String rawRetentionDays) {
+        return MailAttachmentSettings.from(
+                rawMaxSizeBytes, rawDownloadTimeout, rawRetentionDays);
+    }
+
+    @Bean
+    public MailAttachmentStoragePort mailAttachmentStoragePort(
+            @Value("${app.mailbox.attachments.base-dir:/data/attachments}") String baseDir) {
+        if (baseDir == null || baseDir.isBlank()) {
+            throw new IllegalStateException(
+                    "app.mailbox.attachments.base-dir "
+                            + "(APP_MAILBOX_ATTACHMENTS_BASE_DIR) must not be blank");
+        }
+        Path path;
+        try {
+            path = Path.of(baseDir.trim());
+        } catch (InvalidPathException ex) {
+            throw new IllegalStateException(
+                    "app.mailbox.attachments.base-dir "
+                            + "(APP_MAILBOX_ATTACHMENTS_BASE_DIR) must be a valid path");
+        }
+        return new FileSystemMailAttachmentStorage(path);
+    }
+
+    @Bean
+    public MailboxAccessTokenProvider mailboxAccessTokenProvider(
+            TokenCipher tokenCipher, GoogleOAuthPort googleOAuthPort) {
+        return new MailboxAccessTokenProvider(tokenCipher, googleOAuthPort);
+    }
+
+    @Bean
+    public MailAttachmentLockPort mailAttachmentLockPort(
+            LockProvider lockProvider,
+            MailAttachmentSettings mailAttachmentSettings,
+            @Value("${app.scheduling.mail-attachment-download.lock-at-most-for:30m}")
+                    String lockAtMostForRaw,
+            @Value("${app.scheduling.mail-attachment-download.lock-at-least-for:0s}")
+                    String lockAtLeastForRaw) {
+        Duration lockAtMostFor = parseDurationProperty(
+                lockAtMostForRaw, "30m",
+                "app.scheduling.mail-attachment-download.lock-at-most-for "
+                        + "(APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_AT_MOST_FOR)");
+        Duration lockAtLeastFor = parseDurationProperty(
+                lockAtLeastForRaw, "0s",
+                "app.scheduling.mail-attachment-download.lock-at-least-for "
+                        + "(APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_AT_LEAST_FOR)");
+        Duration attachmentLockAtMostFor =
+                mailAttachmentSettings.downloadTimeout().plus(Duration.ofMinutes(1));
+        return new MailAttachmentLockAdapter(
+                lockProvider, lockAtMostFor, lockAtLeastFor, attachmentLockAtMostFor);
+    }
+
+    @Bean
     public MailSyncLockPort mailSyncLockPort(
             LockProvider lockProvider,
             JdbcTemplate jdbcTemplate,
@@ -230,6 +310,16 @@ public class MailboxConfiguration {
         return executor;
     }
 
+    @Bean(name = "attachmentDownloadThreadPoolTaskExecutor")
+    public ThreadPoolTaskExecutor attachmentDownloadThreadPoolTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(ATTACHMENT_DOWNLOAD_CORE_POOL_SIZE);
+        executor.setMaxPoolSize(ATTACHMENT_DOWNLOAD_MAX_POOL_SIZE);
+        executor.setQueueCapacity(ATTACHMENT_DOWNLOAD_QUEUE_CAPACITY);
+        executor.setThreadNamePrefix("attachment-download-");
+        return executor;
+    }
+
     @Bean
     public MailSyncAsyncExecutor mailSyncAsyncExecutor(
             @Qualifier("mailSyncThreadPoolTaskExecutor") ThreadPoolTaskExecutor executor) {
@@ -281,8 +371,7 @@ public class MailboxConfiguration {
             MailSyncStateRepository mailSyncStateRepository,
             MailSyncLockPort mailSyncLockPort,
             MailSyncAsyncExecutor mailSyncAsyncExecutor,
-            TokenCipher tokenCipher,
-            GoogleOAuthPort googleOAuthPort,
+            MailboxAccessTokenProvider mailboxAccessTokenProvider,
             MailboxGateway mailboxGateway,
             AuthorizationUseCase authorizationUseCase,
             MailboxSettings settings) {
@@ -292,12 +381,60 @@ public class MailboxConfiguration {
                 mailSyncStateRepository,
                 mailSyncLockPort,
                 mailSyncAsyncExecutor,
-                tokenCipher,
-                googleOAuthPort,
+                mailboxAccessTokenProvider,
                 mailboxGateway,
                 authorizationUseCase,
                 Clock.systemUTC(),
                 settings.syncStartDate());
+    }
+
+    @Bean
+    public MailAttachmentDownloadUseCase mailAttachmentDownloadUseCase(
+            MailAttachmentRepository mailAttachmentRepository,
+            MailAccountRepository mailAccountRepository,
+            MailMessageRepository mailMessageRepository,
+            MailboxGateway mailboxGateway,
+            MailboxAccessTokenProvider mailboxAccessTokenProvider,
+            MailAttachmentStoragePort mailAttachmentStoragePort,
+            MailAttachmentLockPort mailAttachmentLockPort,
+            MailAttachmentSettings mailAttachmentSettings,
+            AuthorizationUseCase authorizationUseCase,
+            AuditLogRecorder auditLogRecorder,
+            @Qualifier("attachmentDownloadThreadPoolTaskExecutor")
+                    ThreadPoolTaskExecutor attachmentDownloadExecutor) {
+        return new MailAttachmentDownloadService(
+                mailAttachmentRepository,
+                mailAccountRepository,
+                mailMessageRepository,
+                mailboxGateway,
+                mailboxAccessTokenProvider,
+                mailAttachmentStoragePort,
+                mailAttachmentLockPort,
+                mailAttachmentSettings,
+                authorizationUseCase,
+                auditLogRecorder,
+                attachmentDownloadExecutor,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    public MailAttachmentRetentionUseCase mailAttachmentRetentionUseCase(
+            MailAttachmentRepository mailAttachmentRepository,
+            MailAttachmentStoragePort mailAttachmentStoragePort,
+            MailAttachmentLockPort mailAttachmentLockPort,
+            MailAttachmentSettings mailAttachmentSettings) {
+        return new MailAttachmentRetentionService(
+                mailAttachmentRepository,
+                mailAttachmentStoragePort,
+                mailAttachmentLockPort,
+                mailAttachmentSettings,
+                Clock.systemUTC());
+    }
+
+    @Bean
+    public MailAttachmentRetentionScheduler mailAttachmentRetentionScheduler(
+            MailAttachmentRetentionUseCase mailAttachmentRetentionUseCase) {
+        return new MailAttachmentRetentionScheduler(mailAttachmentRetentionUseCase);
     }
 
     @Bean

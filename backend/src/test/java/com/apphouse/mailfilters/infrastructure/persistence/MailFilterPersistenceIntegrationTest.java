@@ -250,6 +250,32 @@ class MailFilterPersistenceIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void findActiveByAccountIdReturnsOnlyActiveNonDeletedFiltersOrderedById() {
+        MailAccount account = saveAccount("mail-filter-it-account-active", team.id());
+        MailAccount otherAccount = saveAccount("mail-filter-it-account-active-other", team.id());
+        MailFilter inactive = mailFilterRepository.save(newFilter(
+                account.id(), "Inactive", CRITERIA, "EXAMPLE_A", 5));
+        MailFilter activeFirst = mailFilterRepository.save(newFilter(
+                account.id(), "Active first", CRITERIA, "EXAMPLE_A", 5).activate());
+        MailFilter activeSecond = mailFilterRepository.save(newFilter(
+                account.id(), "Active second", CRITERIA, "EXAMPLE_A", 5).activate());
+        MailFilter deleted = mailFilterRepository.save(newFilter(
+                account.id(), "Deleted active", CRITERIA, "EXAMPLE_A", 5).activate());
+        mailFilterRepository.save(deleted.markDeleted());
+        mailFilterRepository.save(newFilter(
+                otherAccount.id(), "Other active", CRITERIA, "EXAMPLE_A", 5).activate());
+
+        assertThat(mailFilterRepository.findActiveByAccountId(account.id()))
+                .extracting(MailFilter::id)
+                .containsExactly(activeFirst.id(), activeSecond.id());
+        assertThat(mailFilterRepository.findActiveByAccountId(otherAccount.id()))
+                .extracting(MailFilter::name)
+                .containsExactly("Other active");
+        assertThat(mailFilterRepository.findActiveByAccountId(999999L)).isEmpty();
+        assertThat(inactive.active()).isFalse();
+    }
+
+    @Test
     void usagePortsIncludeDeletedFiltersAndHistoryAdapterReturnsFalse() {
         MailAccount account = saveAccount("mail-filter-it-account-usage", team.id());
 

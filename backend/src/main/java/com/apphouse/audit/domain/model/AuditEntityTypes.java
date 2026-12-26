@@ -10,4 +10,5 @@ public interface AuditEntityTypes {
     String MODULE = "MODULE";
     String MAIL_ACCOUNT = "MAIL_ACCOUNT";
     String MAIL_FILTER = "MAIL_FILTER";
+    String MAIL_ATTACHMENT = "MAIL_ATTACHMENT";
 }

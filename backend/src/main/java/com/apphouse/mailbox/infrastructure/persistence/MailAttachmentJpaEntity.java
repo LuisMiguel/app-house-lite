@@ -56,6 +56,9 @@ public class MailAttachmentJpaEntity {
     @Column(name = "downloaded_at")
     private Instant downloadedAt;
 
+    @Column(name = "error_reason", length = 500)
+    private String errorReason;
+
     protected MailAttachmentJpaEntity() {
         // Requerido por JPA
     }
@@ -71,7 +74,8 @@ public class MailAttachmentJpaEntity {
             String sha256,
             String localPath,
             MailAttachmentStatus status,
-            Instant downloadedAt) {
+            Instant downloadedAt,
+            String errorReason) {
         this.id = id;
         this.messageId = messageId;
         this.partId = partId;
@@ -83,6 +87,7 @@ public class MailAttachmentJpaEntity {
         this.localPath = localPath;
         this.status = status;
         this.downloadedAt = downloadedAt;
+        this.errorReason = errorReason;
     }
 
     public Long getId() {
@@ -127,5 +132,9 @@ public class MailAttachmentJpaEntity {
 
     public Instant getDownloadedAt() {
         return downloadedAt;
+    }
+
+    public String getErrorReason() {
+        return errorReason;
     }
 }

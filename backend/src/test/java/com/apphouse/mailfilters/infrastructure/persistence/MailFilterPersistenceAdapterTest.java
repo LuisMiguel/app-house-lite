@@ -111,6 +111,22 @@ class MailFilterPersistenceAdapterTest {
     }
 
     @Test
+    void findActiveByAccountIdMapsActiveNonDeletedMatches() {
+        MailFilterJpaEntity first = entity(7L);
+        MailFilterJpaEntity second = entity(8L);
+        given(repository.findByAccountIdAndActiveTrueAndDeletedFalseOrderByIdAsc(3L))
+                .willReturn(List.of(first, second));
+        given(repository.findByAccountIdAndActiveTrueAndDeletedFalseOrderByIdAsc(4L))
+                .willReturn(List.of());
+
+        assertThat(adapter.findActiveByAccountId(3L))
+                .extracting(MailFilter::id)
+                .containsExactly(7L, 8L);
+        assertThat(adapter.findActiveByAccountId(4L)).isEmpty();
+        verify(repository).findByAccountIdAndActiveTrueAndDeletedFalseOrderByIdAsc(3L);
+    }
+
+    @Test
     void findVisiblePageFiltersByScopeSortsByIdAscendingAndPaginates() {
         Page<MailFilterJpaEntity> springPage = new PageImpl<>(
                 List.of(entity(1L), entity(2L)), PageRequest.of(0, 2), 5);

@@ -145,7 +145,7 @@ class MailMessageServiceTest {
         MailMessageRecord message = message(MESSAGE_ID, ACCOUNT_ID);
         List<MailAttachmentRecord> attachments = List.of(new MailAttachmentRecord(
                 5L, MESSAGE_ID, "1.2", "att-1", "doc.pdf", "application/pdf", 42L,
-                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null));
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null));
         given(mailMessageRepository.findById(MESSAGE_ID)).willReturn(Optional.of(message));
         given(mailMessageRepository.findAttachmentsByMessageId(MESSAGE_ID)).willReturn(attachments);
 

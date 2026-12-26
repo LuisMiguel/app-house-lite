@@ -283,6 +283,14 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES` → `app.mail-filters.min-periodicity-minutes` | `5` | periodicidad mínima en minutos que debe tener un filtro (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
 | `APP_MAIL_FILTERS_REGEX_MAX_LENGTH` → `app.mail-filters.regex.max-length` | `200` | longitud máxima del patrón de expresión regular del asunto (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
 | `APP_MAIL_FILTERS_REGEX_TIMEOUT` → `app.mail-filters.regex.timeout` | `100ms` | tiempo máximo de evaluación de una expresión regular (duración positiva `ms`/`s`/`m`/`h`/`d` o ISO-8601); si es inválida el arranque falla sin mostrar el valor |
+| `APP_MAILBOX_ATTACHMENTS_BASE_DIR` → `app.mailbox.attachments.base-dir` | `/data/attachments` | ruta base del volumen persistente de adjuntos; relativa al contenedor, nunca se expone por la API; si está vacía el arranque falla |
+| `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES` → `app.mailbox.attachments.max-size-bytes` | `26214400` (25 MiB) | tamaño máximo de adjunto (`> 0`); si se supera queda `ERROR` con `SIZE_LIMIT_EXCEEDED`; si es inválido el arranque falla sin mostrar el valor |
+| `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT` → `app.mailbox.attachments.download-timeout` | `30s` | tiempo máximo de descarga bajo demanda y de espera del lock (duración positiva); al agotarse responde `504 ATTACHMENT_DOWNLOAD_TIMEOUT`; si es inválido el arranque falla sin mostrar el valor |
+| `APP_MAILBOX_ATTACHMENTS_RETENTION_DAYS` → `app.mailbox.attachments.retention-days` | `30` | días de retención de adjuntos descargados antes de purgar el fichero (`> 0`); si es inválido el arranque falla sin mostrar el valor |
+| `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_CRON` → `app.mailbox.attachments.download-cron` | `0 0 5 * * *` | cron de Spring (UTC) de la descarga programada de adjuntos de correos que coinciden con filtros activos; opcional |
+| `APP_MAILBOX_ATTACHMENTS_RETENTION_CRON` → `app.mailbox.attachments.retention-cron` | `0 30 3 * * *` | cron de Spring (UTC) de la purga programada de adjuntos vencidos; opcional |
+| `APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_AT_MOST_FOR` / `..._AT_LEAST_FOR` → `app.scheduling.mail-attachment-download.lock-at-most-for` / `lock-at-least-for` | `30m` / `0s` | duraciones ShedLock por cuenta (`mail-attachment-account-<accountId>`) durante la descarga programada; opcionales |
+| `APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_AT_MOST_FOR` / `..._AT_LEAST_FOR` → `app.scheduling.mail-attachment-retention.lock-at-most-for` / `lock-at-least-for` | `10m` / `1m` | duraciones ShedLock de la tarea `mail-attachment-retention`; opcionales |
 
 Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
 administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
@@ -324,6 +332,9 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
   (`ON DELETE RESTRICT`), checks de periodicidad (`>= 1`) y formato de `processor_code`
   (`^[A-Z][A-Z0-9_]{0,63}$`), índice único parcial `(account_id, lower(name))` para filtros no
   eliminados e índices `account_id` y `(account_id, active)` parcial.
+- `V11__add_mail_attachment_download_fields.sql`: añade `error_reason VARCHAR(500)` a
+  `mail_attachment` (nulo salvo en estado `ERROR`, con código breve sin contenido) y el índice
+  `ix_mail_attachment_status_downloaded_at (status, downloaded_at)` para la retención.
 
 Tablas:
 
@@ -338,7 +349,7 @@ Tablas:
 | `shedlock` | `name` `VARCHAR(64)` PK; `lock_until`, `locked_at` `TIMESTAMP` y `locked_by` `VARCHAR(255)`, todos obligatorios. Almacena los bloqueos distribuidos de las tareas programadas. |
 | `mail_account` | `id` identity PK; `name` (`VARCHAR(120)`); `email` (`VARCHAR(320)`, nulo hasta conectar) con índice único parcial sobre `lower(email)` para emails no nulos; `group_id` FK a `app_group` (`ON DELETE RESTRICT`); `status` con CHECK `PENDING_AUTH | CONNECTED | ERROR | DISABLED`; `refresh_token_encrypted` `TEXT` (AES-256-GCM, nunca texto plano); `connected_at`, `last_error_at` `TIMESTAMPTZ`; `last_error_message` `VARCHAR(500)` con un código estable de motivo; `created_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
 | `mail_message` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `gmail_message_id` `VARCHAR(255)`; `thread_id`; `sender` (`VARCHAR(1000)`); `recipients` `TEXT` con la lista unida por `, `; `subject` (`VARCHAR(1000)`); `received_at` y `read_at` `TIMESTAMPTZ` obligatorios; `has_attachments` booleano (falso por defecto); `snippet` (`VARCHAR(1000)`); nunca guarda el cuerpo; único `(account_id, gmail_message_id)` e índice `(account_id, received_at DESC, id DESC)`. |
-| `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` y `downloaded_at` nulos hasta descargar; `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)` e índice en `message_id`. |
+| `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` (relativo al directorio base desde V11) y `downloaded_at` nulos hasta descargar; `error_reason` `VARCHAR(500)` añadido en V11 (nulo salvo en `ERROR`); `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)`, índice en `message_id` e índice `(status, downloaded_at)` para retención. |
 | `mail_sync_state` | `account_id` PK y FK a `mail_account` (`ON DELETE CASCADE`); `watermark` `TIMESTAMPTZ` opcional; `last_sync_at` `TIMESTAMPTZ` obligatorio; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; `new_messages_count` entero con CHECK `>= 0`. Una fila por cuenta, creada/actualizada al sincronizar. |
 | `mail_filter` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `name` (`VARCHAR(120)`); `description` (`VARCHAR(500)` nulable); `criteria` `JSONB` con al menos un criterio; `processor_code` (`VARCHAR(64)` con CHECK `^[A-Z][A-Z0-9_]{0,63}$`); `periodicity_minutes` con CHECK `>= 1`; `active` (falso al crear); `deleted` (borrado lógico); `created_at` `TIMESTAMPTZ`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice único parcial `(account_id, lower(name))` donde `deleted = FALSE`, índices `account_id` e `(account_id, active)` parcial. El grupo propietario es siempre el de la cuenta y no se almacena. |
 
@@ -890,6 +901,122 @@ y los procesadores reales de facturas quedan fuera de HIST-021.
   cubriendo CA15 y el contrato OpenAPI; `DuplicateProcessorStartupTest` comprueba que dos
   procesadores con el mismo código impiden el arranque de Spring.
 
+## Descarga y retención de adjuntos de correo (HIST-022)
+
+Permite descargar bajo demanda (`POST /api/v1/mailbox/attachments/{id}/download`) y de forma
+programada los adjuntos de correos sincronizados que coinciden con filtros activos, almacenarlos
+en un volumen persistente con escritura atómica, limitar tamaño y timeout, coordinar descargas y
+purgarlos por retención. Reutiliza `MailMatcher` (HIST-021), el cifrado de tokens y el bloqueo
+distribuido ShedLock; no ejecuta procesadores (`HIST-023`) ni modifica correos en Gmail.
+
+- **Arquitectura hexagonal** (`com.apphouse.mailbox`):
+  - Dominio Java puro: `MailAttachmentRecord` con `errorReason` y transiciones `withDownloaded`,
+    `withError` y `withPurged`; `MailAttachmentSettings` validado al construir; `MailAttachmentContent`
+    inmutable con copia defensiva; excepciones `MailAttachmentNotFoundException`,
+    `MailAccountNotAvailableException`, `MailAttachmentDownloadTimeoutException` y
+    `MailAttachmentDownloadException`; puertos `MailAttachmentRepository`, `MailAttachmentStoragePort`,
+    `MailAttachmentLockPort`/`MailAttachmentLock`, casos de uso de descarga y retención y códigos
+    `MailAttachmentErrorReasons`.
+  - Aplicación Java pura: `MailboxAccessTokenProvider` compartido (descifra el refresh token y
+    refresca con `GoogleOAuthPort`, devolviendo `TOKEN_UNAVAILABLE`, `AUTH_REJECTED` o
+    `REFRESH_FAILED`; lo reutiliza `MailSyncService` conservando su comportamiento), y
+    `MailAttachmentDownloadService` y `MailAttachmentRetentionService`.
+  - Infraestructura: `FileSystemMailAttachmentStorage`, `MailAttachmentLockAdapter`, ejecutor
+    acotado `attachment-download-` (hilos y cola limitados), `MailAttachmentRetentionScheduler`,
+    persistencia JPA de `error_reason` y wiring en `MailboxConfiguration` y
+    `MailFiltersConfiguration`; `mailfilters.application` contiene `MailAttachmentAutoDownloadService`
+    y su scheduler.
+- **Descarga bajo demanda**: valida sesión, módulo `mailbox` y alcance de la cuenta propietaria
+  (cualquier rol `READER` o `ADMIN` puede leer; no exige `requireWrite`). Si el adjunto está
+  `DOWNLOADED` y el fichero existe de forma segura en disco se sirve sin consultar Gmail ni exigir
+  la cuenta `CONNECTED`. Si falta el fichero o el estado es `NOT_DOWNLOADED`, `PURGED` o `ERROR`,
+  exige cuenta `CONNECTED` (`409 MAIL_ACCOUNT_NOT_AVAILABLE` si no lo está), espera al lock por
+  adjunto hasta el timeout configurable y descarga con `MailboxGateway.downloadAttachment` usando
+  el `partId` guardado (nunca `gmailAttachmentId`). Comprueba `maxSizeBytes` antes de escribir,
+  calcula SHA-256, guarda el fichero y persiste `DOWNLOADED` con `localPath` relativo,
+  `sha256`, `sizeBytes` real, `downloadedAt` y `errorReason = null`. Un fallo de Gmail, token,
+  almacenamiento o tamaño deja el adjunto `ERROR` con un código de motivo
+  (`GMAIL_DOWNLOAD_FAILED`, `GMAIL_AUTH_REJECTED`, `TOKEN_UNAVAILABLE`, `SIZE_LIMIT_EXCEEDED`,
+  `STORAGE_FAILED`, `DOWNLOAD_TIMEOUT`, `DOWNLOAD_CANCELLED`) sin contenido ni rutas; la API
+  responde `500 INTERNAL_ERROR` sin detalles.
+- **Timeout y concurrencia**: la descarga remota se ejecuta en el ejecutor acotado y se espera con
+  `Future.get(downloadTimeout)`; al agotarse se marca el adjunto `ERROR` con `DOWNLOAD_TIMEOUT`, se
+  cancela la tarea con token de cancelación e interrupción, se borran temporales si no llegó a
+  renombrarse y se responde `504 ATTACHMENT_DOWNLOAD_TIMEOUT` (reintentable). La tarea comprueba la
+  cancelación antes de almacenar y antes de guardar en BBDD. Un lock por adjunto evita descargas
+  simultáneas; si otro proceso completa el fichero durante la espera se sirve desde local sin
+  descargar dos veces. Las descargas programadas usan además un lock por cuenta
+  (`mail-attachment-account-<accountId>`).
+- **Almacenamiento seguro**: `FileSystemMailAttachmentStorage` usa `app.mailbox.attachments.base-dir`
+  y rutas relativas derivadas de ids internos (`<accountId>/<messageId>/<attachmentId>/<nombre-saneado>`).
+  Sanea el nombre original (sin separadores ni caracteres de control, caracteres inseguros a `_`,
+  sin `..`, longitud recortada y fallback `attachment-<attachmentId>` si queda vacío o reservado),
+  rechaza rutas absolutas, `..`, segmentos `.` y symlinks que escapen del directorio base, y escribe
+  en un temporal único del mismo directorio con cierre forzado y `ATOMIC_MOVE` con
+  `REPLACE_EXISTING`; ante error o cancelación borra el temporal y nunca deja fichero parcial.
+  `read`/`delete` validan igualmente la ruta antes de tocar disco.
+- **Descarga programada**: `MailAttachmentAutoDownloadService` recorre cuentas `CONNECTED` con lock
+  por cuenta, consulta los filtros activos (`MailFilterRepository.findActiveByAccountId`), pagina
+  las coincidencias con `MailMatcher.findMatches` y, para cada adjunto en estado `NOT_DOWNLOADED`,
+  `ERROR` o `PURGED` deduplicado por cuenta entre filtros, invoca
+  `MailAttachmentDownloadUseCase.downloadIfNeeded`. No procesa adjuntos `DOWNLOADED` ni correos que
+  no coincidan con ningún filtro activo; los fallos de un filtro o adjunto se registran y no
+  detienen los demás. Un filtro nuevo nace inactivo (HIST-021) y sus coincidencias empiezan a
+  descargarse en la primera ejecución tras activarlo. `MailAttachmentDownloadScheduler` usa
+  `app.mailbox.attachments.download-cron` (05:00 UTC por defecto).
+- **Retención**: `MailAttachmentRetentionService` calcula `cutoff = ahora - retentionDays`, recorre
+  en lotes de 100 los `DOWNLOADED` vencidos, toma el lock por adjunto (si está ocupado lo deja para
+  la siguiente ejecución), borra el fichero de forma segura (si ya no existe continúa) y persiste
+  `PURGED` con `localPath = null` conservando `filename`, `mimeType`, `sizeBytes`, `sha256` y
+  `downloadedAt`. Un fallo de borrado o guardado se registra y no detiene los demás; si el borrado
+  falla el adjunto permanece `DOWNLOADED`. `MailAttachmentRetentionScheduler` usa
+  `app.mailbox.attachments.retention-cron` (03:30 UTC por defecto) y `@SchedulerLock` con nombre
+  `mail-attachment-retention`.
+- **API REST**: `POST /api/v1/mailbox/attachments/{id}/download` (CSRF por ser `POST`, `READER` o
+  `ADMIN`) responde `200` con el contenido binario, `Content-Type` = MIME guardado (o
+  `application/octet-stream` si falta o no es parseable), `Content-Length` real,
+  `X-Content-Type-Options: nosniff` y `Content-Disposition: attachment; filename="<ascii seguro>";
+  filename*=UTF-8''<percent-encoded>` sin CR/LF ni comillas; nunca expone `localPath`,
+  `gmailMessageId`, `gmailAttachmentId` ni motivo interno. Errores: `401 UNAUTHENTICATED`,
+  `403 CSRF_TOKEN_INVALID`, `404 RESOURCE_NOT_FOUND` (módulo inaccesible, adjunto/mensaje/cuenta
+  inexistente o fuera del alcance), `409 MAIL_ACCOUNT_NOT_AVAILABLE`,
+  `504 ATTACHMENT_DOWNLOAD_TIMEOUT` y `500 INTERNAL_ERROR` sin detalles. OpenAPI se genera desde
+  las anotaciones (`@Operation` y respuestas 200 binario, 401, 403, 404, 409 y 504).
+- **Auditoría y logs**: las descargas bajo demanda de usuario registran
+  `MAIL_ATTACHMENT_DOWNLOADED` (entidad `MAIL_ATTACHMENT`, `entity_id` = id interno del adjunto,
+  `group_id` = grupo de la cuenta y `new_value = {status, sizeBytes}` sin contenido ni nombre); un
+  fallo de auditoría no revierte la descarga. Las descargas programadas y las purgas solo van al
+  log de aplicación. Los logs incluyen ids, estado, origen, tamaño y motivo, nunca bytes, asunto,
+  remitente, nombre de fichero, ruta local ni tokens.
+- **Configuración**: propiedades `app.mailbox.attachments.*` (`base-dir`, `max-size-bytes`,
+  `download-timeout`, `retention-days`, `download-cron`, `retention-cron`) y
+  `app.scheduling.mail-attachment-download.*` / `app.scheduling.mail-attachment-retention.*`,
+  documentadas en `.env.example`; los valores inválidos hacen fallar el arranque nombrando la
+  propiedad/variable sin mostrar el valor. La duración del lock por adjunto se deriva del timeout
+  de descarga con al menos 1 minuto de margen. El despliegue necesita un volumen persistente en
+  `/data/attachments` escribible por uid `10001` (tarea `devops`, tarea 12 del plan).
+- **Pruebas**: `FileSystemMailAttachmentStorageTest` (saneado, traversal, symlinks, escritura
+  atómica, reemplazo y borrado), `MailAttachmentLockAdapterTest` (nombres/duraciones ShedLock y
+  `close` idempotente), `MailboxAccessTokenProviderTest`, `MailAttachmentDownloadServiceTest`
+  (local, remota, tamaño, timeout/cancelación, locks, idempotencia, errores, auditoría y modo
+  sistema), `MailAttachmentRetentionServiceTest` (purga, metadatos, locks, fallos y lotes),
+  `MailAttachmentAutoDownloadServiceTest` (filtros activos, deduplicación, paginación, aislamiento
+  y locks por cuenta), schedulers, `MailAttachmentResponseMapperTest`,
+  `MailAttachmentControllerTest` y las configuraciones de `mailbox`/`mailfilters`; pruebas de
+  integración con PostgreSQL efímero, doble de Gmail y disco temporal:
+  `MailAttachmentPersistenceIntegrationTest` (transiciones y consultas de retención),
+  `MailFilterPersistenceIntegrationTest` (`findActiveByAccountId`) y
+  `MailAttachmentDownloadApiIntegrationTest` (401/403/404 por sesión, rol, alcance y CSRF, cabeceras
+  `Content-Disposition`/MIME/`nosniff`, uso de `partId`, descarga local sin cuenta `CONNECTED`,
+  recuperación de fichero ausente o `PURGED`, `409 MAIL_ACCOUNT_NOT_AVAILABLE`, `504
+  ATTACHMENT_DOWNLOAD_TIMEOUT` con `ERROR`/`DOWNLOAD_TIMEOUT` y reintento, límite de tamaño con
+  `SIZE_LIMIT_EXCEEDED`, path traversal en `local_path` y nombre, concurrencia sin doble descarga ni
+  temporales, auditoría `MAIL_ATTACHMENT_DOWNLOADED`, logs sin contenido y contrato OpenAPI) y
+  `MailAttachmentSchedulerIntegrationTest` (filtros creados/activados por API, descarga solo de
+  coincidentes con deduplicación, aislamiento de fallos y reintento de `ERROR`, lock por cuenta,
+  cuentas no `CONNECTED`, retención con `PURGED` y metadatos conservados, lock distribuido de
+  retención y re-descarga tras la purga en la siguiente ejecución).
+
 ## Errores, códigos estables y bloqueo optimista
 
 Todas las respuestas de error usan `ErrorResponse` con `status`, `code`, `message`, `details`,
@@ -1204,6 +1331,7 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mailbox/accounts/{id}/sync-state` | `200` con `MailSyncStateResponse` (`accountId`, `watermark`, `lastSyncAt`, `result`, `newMessagesCount`, `inProgress`); campos nulos y `newMessagesCount=0` si nunca se sincronizó; requiere rol `READER`/`ADMIN` y alcance; `401`/`404` |
 | `GET /api/v1/mailbox/accounts/{id}/messages` | `200` con `MailMessagePageResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenado por `receivedAt DESC, id DESC`; filtros opcionales `sender`, `subject`, `from`, `to` y paginación `page`/`size`; requiere rol `READER`/`ADMIN` y alcance; `400`/`401`/`404` |
 | `GET /api/v1/mailbox/messages/{id}` | `200` con `MailMessageDetailResponse` y sus adjuntos (`partId`, `filename`, `mimeType`, `sizeBytes`, `sha256`, `status`, `downloadedAt`); sin `gmailMessageId`, `gmailAttachmentId` ni `localPath`; `404` si no existe o la cuenta propietaria está fuera de alcance; requiere rol `READER`/`ADMIN`; `401`/`404` |
+| `POST /api/v1/mailbox/attachments/{id}/download` | `200` con el contenido binario del adjunto, `Content-Type` guardado (o `application/octet-stream`), `Content-Length`, `X-Content-Type-Options: nosniff` y `Content-Disposition` seguro con fallback ASCII y `filename*`; sirve de local si ya está descargado o lo recupera de Gmail si la cuenta está `CONNECTED`; requiere rol `READER`/`ADMIN` sobre `mailbox`, sesión y CSRF; `401`/`403 CSRF_TOKEN_INVALID`/`404 RESOURCE_NOT_FOUND`/`409 MAIL_ACCOUNT_NOT_AVAILABLE`/`504 ATTACHMENT_DOWNLOAD_TIMEOUT` |
 | `POST /api/v1/mail-filters` | `201` con `MailFilterResponse` siempre inactivo; cuerpo `{name, description?, accountId, criteria, processorCode, periodicityMinutes}`; nombre único por cuenta, criterios válidos, regex acotada, procesador del catálogo y periodicidad ≥ mínima; requiere rol `ADMIN` sobre `mail-filters`, sesión y CSRF; `400 INVALID_REGEX`/`PROCESSOR_NOT_FOUND`/`INVALID_PERIODICITY`/`VALIDATION_ERROR`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED` |
 | `GET /api/v1/mail-filters` | `200` con `MailFilterPageResponse` de filtros no eliminados visibles ordenados por `id` ascendente; filtros opcionales `accountId`, `active` y paginación `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN` sobre `mail-filters`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` (`groupId` de la cuenta); `401`/`404` si no existe, está eliminado o queda fuera del subárbol visible; requiere rol `READER`/`ADMIN` |
@@ -1264,7 +1392,10 @@ operación) y los esquemas `CreateMailFilterRequest`, `UpdateMailFilterRequest`,
 `MailFilterResponse`, `MailFilterCriteriaDto`, `TextCriterionDto`, `AttachmentCriteriaDto`,
 `MailFilterPageResponse`, `MailFilterMatchPageResponse`, `MailFilterMatchMessageResponse` y
 `ProcessorResponse`; los DTOs de criterios admiten `mode` y `value` y revalidan límites en
-dominio.
+dominio. HIST-022 añade al contrato `POST /api/v1/mailbox/attachments/{id}/download` con
+`sessionCookie`, respuesta `200` binaria (`string`/`binary`), cabecera CSRF por ser `POST` y
+respuestas de error `ErrorResponse` (401/403/404/409/504) para
+`MAIL_ACCOUNT_NOT_AVAILABLE` y `ATTACHMENT_DOWNLOAD_TIMEOUT`.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1307,7 +1438,15 @@ El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` 
     debe coincidir con la registrada en Google Cloud) y `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`
     (secreta, Base64 de 32 bytes, solo por entorno), y pasa opcionalmente
     `APP_MAILBOX_OAUTH_STATE_TTL` (por defecto `10m`). La clave no se hornea en la imagen ni se
-    versiona; `.env.example` la deja vacía.
+    versiona; `.env.example` la deja vacía. Desde HIST-022 el servicio necesita un volumen
+    persistente montado en `/data/attachments` y escribible por el uid `10001`, configurable con
+    `APP_MAILBOX_ATTACHMENTS_BASE_DIR`, y las variables no secretas
+    `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES`, `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT`,
+    `APP_MAILBOX_ATTACHMENTS_RETENTION_DAYS`, `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_CRON`,
+    `APP_MAILBOX_ATTACHMENTS_RETENTION_CRON` y los bloqueos
+    `APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_*` / `APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_*`
+    documentados en `.env.example`; el volumen y estas variables en `docker-compose.yml` se
+    incorporan en la tarea de `devops` (tarea 12 del plan).
 - `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
   secreto entra en el contexto de build.
 
@@ -1332,6 +1471,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-26 | Development Backend (HIST-022, tandas 1, 2 y 3): migración `V11__add_mail_attachment_download_fields.sql` (`error_reason` e índice `(status, downloaded_at)`); dominio `mailbox` ampliado (`MailAttachmentRecord.errorReason` y transiciones `withDownloaded`/`withError`/`withPurged`, `MailAttachmentSettings`, `MailAttachmentContent`, excepciones, puertos de repositorio/almacenamiento/lock/descarga/retención y motivos de error) y persistencia JPA de adjuntos con `findPurgeable`; `MailFilterRepository.findActiveByAccountId`; `MailboxAccessTokenProvider` compartido con `MailSyncService`; `MailAttachmentDownloadService` (bajo demanda y sistema, lock por adjunto con espera, ejecutor acotado, timeout y cancelación, límite de tamaño, SHA-256, auditoría `MAIL_ATTACHMENT_DOWNLOADED` y logs sin contenido) y `MailAttachmentRetentionService`; `FileSystemMailAttachmentStorage` seguro y atómico, `MailAttachmentLockAdapter`, ejecutor `attachment-download-` y schedulers de descarga y retención; `MailAttachmentAutoDownloadService` sobre filtros activos con `MailMatcher` y deduplicación; `POST /api/v1/mailbox/attachments/{id}/download` con cabeceras seguras y OpenAPI; `ErrorCode.MAIL_ACCOUNT_NOT_AVAILABLE` y `ErrorCode.ATTACHMENT_DOWNLOAD_TIMEOUT`; `AuditEntityTypes.MAIL_ATTACHMENT`; configuración `app.mailbox.attachments.*`/`app.scheduling.mail-attachment-*`, `.env.example`, `docs/api/error-codes.md`, `docs/api/audit-actions.md` y README; pruebas unitarias de almacenamiento, lock, token, servicios de descarga/retención, auto-descarga, schedulers, mapper/controlador y configuración; en la tanda 3, pruebas de integración API/scheduler con PostgreSQL efímero, Gmail simulado y disco temporal (`MailAttachmentDownloadApiIntegrationTest` y `MailAttachmentSchedulerIntegrationTest`) que cubren roles/alcance, cabeceras seguras, `partId`, `409`/`504`, límite de tamaño, path traversal, concurrencia, auditoría, logs sin contenido, OpenAPI, filtros activos con deduplicación, reintentos, locks, retención, re-descarga tras purga y cobertura JaCoCo ≥ 80 % del código nuevo |
 | 2026-12-26 | Development Backend (HIST-021): módulo `mailfilters` (dominio Java puro `MailFilter`, criterios combinados con AND en `JSONB`, `MailFilterSettings`, `MailMatcher` único con regex acotada por longitud y plazo, SPI `MailProcessor`/contexto/resultado y catálogo con fallo de arranque por código duplicado), migración `V10__create_mail_filter.sql`, persistencia JPA con índice único parcial de nombre por cuenta, integración con `mailbox` (`MailFilterUsagePort` en `MailAccountUsageAdapter`), caso de uso `MailFilterService` con autorización/alcance/roles, auditoría y borrado con/sin histórico, API REST `/api/v1/mail-filters` con vista previa `matches` y catálogo `processors`, códigos de error nuevos en `docs/api/error-codes.md` y acciones nuevas en `docs/api/audit-actions.md`, propiedades `app.mail-filters.*` en `application.yml`/`.env.example` y README; pruebas unitarias de dominio, persistencia, configuración y servicio e integración API con procesadores de ejemplo (`MailFiltersApiIntegrationTest`, CA15) y fallo de arranque por código de procesador duplicado |
 | 2026-12-25 | Development Backend (HIST-020): sincronización diaria y manual de metadatos y lista de adjuntos de cuentas Gmail `CONNECTED`; migración `V9__create_mail_sync_tables.sql` (`mail_message`, `mail_attachment`, `mail_sync_state` con FK `RESTRICT`/`CASCADE`, checks, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e índices); dominio/puertos/servicios `MailSyncService` (marca de agua incremental con `after:<epoch>`, fecha de inicio configurable `APP_MAILBOX_SYNC_START_DATE`, paginación 500, idempotencia por id de Gmail, adjuntos `NOT_DOWNLOADED` con `partId`, fallos parciales `PARTIAL`, marca de agua sin huecos, `FAILED` y paso a `ERROR` con `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` por `invalid_grant`) y `MailMessageService` (listado filtrado `sender`/`subject` con comodines escapados, rango `from`/`to` inclusivo, orden y paginación, detalle con adjuntos y alcance); `MailSyncLockAdapter` ShedLock por cuenta `mail-sync-<accountId>` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR`/`AT_LEAST_FOR`), `MailSyncScheduler` con cron configurable `APP_MAILBOX_SYNC_CRON`, ejecutor acotado `mail-sync-`; API REST `POST .../sync` (202/409 `SYNC_IN_PROGRESS`/409 no `CONNECTED`), `GET .../sync-state`, `GET .../messages`, `GET .../messages/{id}` sin `gmailMessageId`/`gmailAttachmentId`/`localPath`; `MailAccountUsageAdapter` real sobre `mail_message`; `ErrorCode.SYNC_IN_PROGRESS`, `docs/api/error-codes.md`, `.env.example`, `docker-compose.yml` y README; pruebas unitarias, persistencia PostgreSQL (`V9`, `ddl-auto=validate`), bloqueo, scheduler, API/OpenAPI sin contacto con Google y cobertura JaCoCo |
 | 2026-12-25 | Development Backend (HIST-019): módulo `mailbox` (dominio/aplicación Java puro, persistencia JPA, API REST y adaptadores REST con `RestClient`); migración `V8__create_mail_account.sql` (`mail_account` con FK a `app_group`, check de estado, índice de grupo e índice único parcial `lower(email)`); CRUD y estados con autorización HIST-015, bloqueo optimista y auditoría (`MAIL_ACCOUNT_*`, entidad `MAIL_ACCOUNT`); flujo OAuth2 propio con Google (`gmail.readonly`, `access_type=offline`, `prompt=consent`), `state` de un solo uso en sesión (`HttpSessionOAuthStateStore`, TTL configurable, máximo 5 entradas), cifrado AES-256-GCM del refresh token (`AesGcmTokenCipher`, clave por entorno), `GoogleOAuthClient`, `GmailMailboxGateway` (solo lecturas), `MailboxFrontendRedirects` y callback público `/api/v1/mailbox/oauth/callback`; `MailAccountUsagePort` devuelve `false` hasta HIST-020/021; códigos `MAIL_ACCOUNT_HAS_DATA` y `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` y códigos de motivo de último error; OpenAPI, `docs/api/error-codes.md`, `docs/api/audit-actions.md`, `.env.example`, `docker-compose.yml` y README actualizados; pruebas unitarias, de adaptadores (`MockRestServiceServer`), de dominio, configuración/arranque, persistencia PostgreSQL e integración MockMvc sin contacto con Google; ArchUnit ampliado |

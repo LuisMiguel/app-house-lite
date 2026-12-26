@@ -2,13 +2,17 @@ package com.apphouse.mailfilters.infrastructure.config;
 
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.mailbox.domain.port.in.MailAttachmentDownloadUseCase;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentLockPort;
 import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailfilters.application.service.MailAttachmentAutoDownloadService;
 import com.apphouse.mailfilters.application.service.MailFilterService;
 import com.apphouse.mailfilters.domain.model.MailFilterSettings;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
+import com.apphouse.mailfilters.domain.port.in.MailAttachmentAutoDownloadUseCase;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
@@ -19,6 +23,7 @@ import com.apphouse.mailfilters.infrastructure.persistence.MailFilterMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterPersistenceAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterUsageAdapter;
+import com.apphouse.mailfilters.infrastructure.scheduler.MailAttachmentDownloadScheduler;
 import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,5 +108,28 @@ public class MailFiltersConfiguration {
                 authorizationUseCase,
                 auditLogRecorder,
                 Clock.systemUTC());
+    }
+
+    @Bean
+    public MailAttachmentAutoDownloadUseCase mailAttachmentAutoDownloadUseCase(
+            MailAccountRepository mailAccountRepository,
+            MailFilterRepository mailFilterRepository,
+            MailMatcher mailMatcher,
+            MailMessageRepository mailMessageRepository,
+            MailAttachmentLockPort mailAttachmentLockPort,
+            MailAttachmentDownloadUseCase mailAttachmentDownloadUseCase) {
+        return new MailAttachmentAutoDownloadService(
+                mailAccountRepository,
+                mailFilterRepository,
+                mailMatcher,
+                mailMessageRepository,
+                mailAttachmentLockPort,
+                mailAttachmentDownloadUseCase);
+    }
+
+    @Bean
+    public MailAttachmentDownloadScheduler mailAttachmentDownloadScheduler(
+            MailAttachmentAutoDownloadUseCase mailAttachmentAutoDownloadUseCase) {
+        return new MailAttachmentDownloadScheduler(mailAttachmentAutoDownloadUseCase);
     }
 }

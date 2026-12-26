@@ -19,7 +19,8 @@ public class MailAttachmentMapper {
                 entity.getSha256(),
                 entity.getLocalPath(),
                 entity.getStatus(),
-                entity.getDownloadedAt());
+                entity.getDownloadedAt(),
+                entity.getErrorReason());
     }
 
     public MailAttachmentJpaEntity toEntity(MailAttachmentRecord attachment, Long messageId) {
@@ -34,6 +35,7 @@ public class MailAttachmentMapper {
                 attachment.sha256(),
                 attachment.localPath(),
                 attachment.status(),
-                attachment.downloadedAt());
+                attachment.downloadedAt(),
+                attachment.errorReason());
     }
 }

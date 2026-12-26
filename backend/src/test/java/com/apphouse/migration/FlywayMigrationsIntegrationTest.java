@@ -275,6 +275,78 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void v11AddsErrorReasonAndStatusDownloadedAtIndexToMailAttachment() throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "11");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '11' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(columnDataType(connection, "mail_attachment", "error_reason"))
+                        .isEqualTo("character varying");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name = 'mail_attachment' "
+                                + "AND column_name = 'error_reason' "
+                                + "AND is_nullable = 'YES' "
+                                + "AND character_maximum_length = 500"))
+                        .isEqualTo(1);
+                assertThat(indexes(connection, "mail_attachment")).contains(
+                        "ix_mail_attachment_message_id",
+                        "ix_mail_attachment_status_downloaded_at");
+                assertThat(indexDefinition(connection,
+                        "ix_mail_attachment_status_downloaded_at"))
+                        .containsIgnoringCase("status")
+                        .containsIgnoringCase("downloaded_at");
+
+                long groupId = insertGroup(connection, "hist022-v11-group");
+                long accountId = insertMailAccount(connection, "hist022-v11-account", groupId);
+                long messageId = insertMailMessage(connection, accountId, "hist022-v11-gmail");
+                execute(connection,
+                        "INSERT INTO mail_attachment "
+                                + "(message_id, part_id, size_bytes, status) VALUES ("
+                                + messageId + ", '1.2', 0, 'NOT_DOWNLOADED')");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_attachment "
+                                + "WHERE message_id = " + messageId
+                                + " AND part_id = '1.2' AND error_reason IS NULL"))
+                        .isEqualTo(1);
+                execute(connection,
+                        "INSERT INTO mail_attachment "
+                                + "(message_id, part_id, size_bytes, status, error_reason) VALUES ("
+                                + messageId + ", '1.3', 10, 'ERROR', 'SIZE_LIMIT_EXCEEDED')");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_attachment "
+                                + "WHERE message_id = " + messageId
+                                + " AND part_id = '1.3' AND status = 'ERROR' "
+                                + "AND error_reason = 'SIZE_LIMIT_EXCEEDED'"))
+                        .isEqualTo(1);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO mail_attachment "
+                                + "(message_id, part_id, size_bytes, status) VALUES ("
+                                + messageId + ", '1.4', -1, 'NOT_DOWNLOADED')"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO mail_attachment "
+                                + "(message_id, part_id, size_bytes, status) VALUES ("
+                                + messageId + ", '1.5', 0, 'UNKNOWN')"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO mail_attachment "
+                                + "(message_id, part_id, size_bytes, status, error_reason) VALUES ("
+                                + messageId + ", '1.6', 0, 'ERROR', '"
+                                + "x".repeat(501) + "')"))
+                        .isInstanceOf(SQLException.class);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
     private static void migrate(String schema, String target) {
         Flyway.configure()
                 .dataSource(postgres().getJdbcUrl(), postgres().getUsername(),
@@ -452,6 +524,22 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
                         + "RETURNING id")) {
             statement.setString(1, name);
             statement.setString(2, "desc " + name);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertMailMessage(
+            Connection connection, long accountId, String gmailMessageId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO mail_message "
+                        + "(account_id, gmail_message_id, received_at, read_at, has_attachments) "
+                        + "VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, TRUE) "
+                        + "RETURNING id")) {
+            statement.setLong(1, accountId);
+            statement.setString(2, gmailMessageId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 resultSet.next();
                 return resultSet.getLong(1);

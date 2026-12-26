@@ -1,5 +1,6 @@
 package com.apphouse.mailfilters.infrastructure.persistence;
 
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -14,6 +15,9 @@ public interface MailFilterSpringDataRepository
     boolean existsByAccountId(Long accountId);
 
     Optional<MailFilterJpaEntity> findByIdAndDeletedFalse(Long id);
+
+    List<MailFilterJpaEntity> findByAccountIdAndActiveTrueAndDeletedFalseOrderByIdAsc(
+            Long accountId);
 
     boolean existsByAccountIdAndDeletedFalseAndNameIgnoreCase(Long accountId, String name);
 

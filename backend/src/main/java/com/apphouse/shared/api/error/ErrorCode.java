@@ -34,8 +34,10 @@ public enum ErrorCode {
     PROCESSOR_NOT_FOUND(400, "Procesador de correo no encontrado en el catálogo"),
     INVALID_PERIODICITY(400, "Periodicidad del filtro inferior al mínimo permitido"),
     MAIL_FILTER_ACCOUNT_DISABLED(409, "La cuenta de correo del filtro está deshabilitada"),
+    MAIL_ACCOUNT_NOT_AVAILABLE(409, "La cuenta de correo no está disponible para recuperar el adjunto"),
     UNSUPPORTED_MEDIA_TYPE(415, "Tipo de contenido no soportado"),
-    INTERNAL_ERROR(500, "Error interno");
+    INTERNAL_ERROR(500, "Error interno"),
+    ATTACHMENT_DOWNLOAD_TIMEOUT(504, "La descarga del adjunto superó el tiempo máximo");
 
     private final int status;
     private final String message;

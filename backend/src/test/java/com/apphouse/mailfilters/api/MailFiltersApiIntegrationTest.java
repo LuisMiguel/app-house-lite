@@ -1014,7 +1014,7 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
     private static MailAttachmentRecord attachment(String filename, String mimeType) {
         return new MailAttachmentRecord(
                 null, null, "1.2", null, filename, mimeType, 10L,
-                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null);
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
     }
 
     private User saveUserWithRole(
