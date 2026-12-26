@@ -101,3 +101,19 @@ incluir nunca el token ni el email en los motivos.
 
 El callback también audita el motivo `USER_DENIED` cuando el usuario deniega el consentimiento
 (`error=access_denied`), sin guardarlo en `last_error_message` ni modificar la cuenta.
+
+## Códigos de motivo del último error de una ejecución de filtro (`lastError`)
+
+`MailFilterExecutionResponse.lastError` no es un `ErrorCode` de la respuesta HTTP: es el motivo
+estable almacenado en `mail_filter_execution.last_error` (hasta 500 caracteres, sin contenido del
+correo ni de los adjuntos) cuando la pareja filtro-correo queda en `ERROR` o `FAILED`. Los códigos
+propios del motor de ejecución son:
+
+| Código (`lastError`) | Significado |
+|---|---|
+| `ATTACHMENT_DOWNLOAD_FAILED` | Algún adjunto del correo no está `DOWNLOADED` o su fichero no existe en disco y no se pudo descargar o leer antes de procesar; la pareja no invoca al procesador y se reintenta. |
+| `PROCESSOR_EXCEPTION` | El `MailProcessor` lanzó una excepción; solo se registra la clase simple en el log (nunca el mensaje). |
+| `PROCESSOR_INVALID_RESULT` | El `MailProcessor` devolvió un `ProcessingResult` nulo. |
+
+En los fallos informados por el procesador mediante `ProcessingResult.failure(reason)`, `lastError`
+es el motivo no vacío devuelto por el propio procesador (hasta 500 caracteres).
