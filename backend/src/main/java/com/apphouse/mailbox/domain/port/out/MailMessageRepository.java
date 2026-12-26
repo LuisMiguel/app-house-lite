@@ -4,6 +4,7 @@ import com.apphouse.mailbox.domain.model.MailAttachmentRecord;
 import com.apphouse.mailbox.domain.model.MailMessageFilter;
 import com.apphouse.mailbox.domain.model.MailMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,4 +26,9 @@ public interface MailMessageRepository {
     Optional<MailMessageRecord> findById(Long messageId);
 
     List<MailAttachmentRecord> findAttachmentsByMessageId(Long messageId);
+
+    List<MailMessageRecord> findMatchCandidates(
+            Long accountId, Instant receivedFrom, Boolean hasAttachments, int page, int size);
+
+    List<MailAttachmentRecord> findAttachmentsByMessageIds(List<Long> messageIds);
 }

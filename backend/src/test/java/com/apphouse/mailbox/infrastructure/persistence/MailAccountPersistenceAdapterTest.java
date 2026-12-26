@@ -11,6 +11,8 @@ import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountEmailDuplicatedException;
 import com.apphouse.mailbox.domain.model.MailAccountPage;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
+import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -140,7 +142,23 @@ class MailAccountPersistenceAdapterTest {
                 mock(com.apphouse.mailbox.domain.port.out.MailMessageRepository.class);
         given(mailMessageRepository.existsByAccountId(1L)).willReturn(true);
         given(mailMessageRepository.existsByAccountId(2L)).willReturn(false);
-        MailAccountUsageAdapter usage = new MailAccountUsageAdapter(mailMessageRepository);
+        MailAccountUsageAdapter usage =
+                new MailAccountUsageAdapter(mailMessageRepository, accountId -> false);
+
+        assertThat(usage.hasData(1L)).isTrue();
+        assertThat(usage.hasData(2L)).isFalse();
+    }
+
+    @Test
+    void usageAdapterReportsExistingFilters() {
+        MailMessageRepository mailMessageRepository = mock(MailMessageRepository.class);
+        given(mailMessageRepository.existsByAccountId(1L)).willReturn(false);
+        given(mailMessageRepository.existsByAccountId(2L)).willReturn(false);
+        MailFilterUsagePort filterUsagePort = mock(MailFilterUsagePort.class);
+        given(filterUsagePort.hasFilters(1L)).willReturn(true);
+        given(filterUsagePort.hasFilters(2L)).willReturn(false);
+        MailAccountUsageAdapter usage =
+                new MailAccountUsageAdapter(mailMessageRepository, filterUsagePort);
 
         assertThat(usage.hasData(1L)).isTrue();
         assertThat(usage.hasData(2L)).isFalse();

@@ -1,0 +1,79 @@
+package com.apphouse.mailfilters.infrastructure.config;
+
+import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
+import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailfilters.domain.model.MailFilterSettings;
+import com.apphouse.mailfilters.domain.processor.MailProcessor;
+import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
+import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
+import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
+import com.apphouse.mailfilters.domain.service.MailMatcher;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterCriteriaJsonMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterHistoryAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterUsageAdapter;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * Wiring de beans del módulo {@code mailfilters} (constructor injection, sin anotaciones en
+ * dominio). {@code MailFilterSettings} valida al arrancar la periodicidad mínima y los límites de
+ * evaluación de expresiones regulares.
+ */
+@Configuration
+public class MailFiltersConfiguration {
+
+    @Bean
+    public MailFilterSettings mailFilterSettings(
+            @Value("${app.mail-filters.min-periodicity-minutes:5}")
+                    String rawMinPeriodicityMinutes,
+            @Value("${app.mail-filters.regex.max-length:200}")
+                    String rawRegexMaxLength,
+            @Value("${app.mail-filters.regex.timeout:100ms}")
+                    String rawRegexTimeout) {
+        return MailFilterSettings.from(
+                rawMinPeriodicityMinutes, rawRegexMaxLength, rawRegexTimeout);
+    }
+
+    @Bean
+    public MailProcessorCatalog mailProcessorCatalog(List<MailProcessor> processors) {
+        return new MailProcessorCatalog(processors);
+    }
+
+    @Bean
+    public MailMatcher mailMatcher(
+            MailMessageRepository mailMessageRepository, MailFilterSettings mailFilterSettings) {
+        return new MailMatcher(mailMessageRepository, mailFilterSettings);
+    }
+
+    @Bean
+    public MailFilterCriteriaJsonMapper mailFilterCriteriaJsonMapper() {
+        return new MailFilterCriteriaJsonMapper();
+    }
+
+    @Bean
+    public MailFilterMapper mailFilterMapper(
+            MailFilterCriteriaJsonMapper mailFilterCriteriaJsonMapper) {
+        return new MailFilterMapper(mailFilterCriteriaJsonMapper);
+    }
+
+    @Bean
+    public MailFilterRepository mailFilterRepository(
+            MailFilterSpringDataRepository repository, MailFilterMapper mapper) {
+        return new MailFilterPersistenceAdapter(repository, mapper);
+    }
+
+    @Bean
+    public MailFilterHistoryPort mailFilterHistoryPort() {
+        return new MailFilterHistoryAdapter();
+    }
+
+    @Bean
+    public MailFilterUsagePort mailFilterUsagePort(MailFilterSpringDataRepository repository) {
+        return new MailFilterUsageAdapter(repository);
+    }
+}

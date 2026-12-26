@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.auth.infrastructure.config.AuthSettings;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.infrastructure.persistence.MailAccountSpringDataRepository;
 import com.apphouse.mailbox.infrastructure.persistence.MailAttachmentSpringDataRepository;
 import com.apphouse.mailbox.infrastructure.persistence.MailMessageSpringDataRepository;
@@ -34,6 +35,7 @@ class MailboxStartupFailureTest {
                 .withUserConfiguration(MailboxConfiguration.class)
                 .withBean(MailAccountSpringDataRepository.class,
                         () -> mock(MailAccountSpringDataRepository.class))
+                .withBean(MailFilterUsagePort.class, () -> accountId -> false)
                 .withBean(MailMessageSpringDataRepository.class,
                         () -> mock(MailMessageSpringDataRepository.class))
                 .withBean(MailAttachmentSpringDataRepository.class,
