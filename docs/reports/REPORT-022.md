@@ -13,7 +13,7 @@
 | **Verificado (Ver Gates)** | 11 de 11 gates aplicables cumplidos (9/10 n.a. por Feature) · hallazgos abiertos: C/A/M/B = 0/0/0/1 (`VAL-019`) |
 | **Debes mirar tú** | 1) Confirmar los riesgos aceptados en G1 `RSK-148`…`RSK-151` (Media) y sus mitigaciones. 2) Abrir la PR con push y asignar **revisor técnico distinto del autor** antes del merge (`git.md`; la PR aún no está abierta). 3) Aceptar la acción planificada de `VAL-019` (Baja, `java:S6218` en `MailAttachmentDownloadService.java:574`). 4) No hay excepciones a estándares (`EXC-*`) ni desviaciones respecto al DESIGN. 5) Registrar tu decisión G2 (`aprobado` / `aprobado con observaciones` / `rechazado`); el merge lo hace una persona. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Aprobado · Responsable: la persona que responde · 2026-12-26 · distinto de quien generó el cambio: Sí · Aprobado (riesgos RSK-148…RSK-151 confirmados; VAL-019 Baja se mantiene como observación con acción planificada; PR y revisión técnica de persona distinta del autor pendientes antes del merge) |
 
 ## Metadatos
 
@@ -130,3 +130,4 @@ Medido en HEAD `924e3a6` (árbol de trabajo sin cambios en código; solo `docs/r
 
 - it.1 (2026-12-26): verify OK — 11 de 11 gates aplicables cumplidos (9/10 n.a.); 1 hallazgo Baja abierto (`VAL-019`, Sonar `java:S6218` en `MailAttachmentDownloadService.java:574`); 933 pruebas/0 fallos; cobertura 91.8 % nuevo/modificado (Sonar `new_coverage` 94.6 %); duplicación 0.8 % (nueva 0.35 %); OSV 0 vulnerabilidades; secretos 0; Operación coherente con `924e3a6`.
 - it.1 (2026-12-26): review — **Aprobado con observaciones** (sin retorno de etapa). Re-verificación `924e3a6..HEAD` sin cambios en código/pom/frontend; diseño ↔ código ↔ docs ↔ despliegue coherentes; 0 desviaciones; 0 excepciones; trazabilidad completa salvo PR (no abierta; requiere revisor técnico distinto del autor antes del merge); abiertos: 0 Crítico / 0 Alto / 0 Media / 1 Baja (`VAL-019`). Riesgos `RSK-148`…`RSK-151` aceptados en G1, se confirman en G2.
+- it.2 (2026-12-26): G2 — **Aprobado** por persona responsable distinta de quien generó el cambio; riesgos `RSK-148`…`RSK-151` confirmados; `VAL-019` (Baja) registrado con acción planificada; pendiente antes del merge: push/PR y revisión técnica por persona distinta del autor.
