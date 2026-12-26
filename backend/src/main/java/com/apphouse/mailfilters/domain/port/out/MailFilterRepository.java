@@ -18,6 +18,8 @@ public interface MailFilterRepository {
 
     List<MailFilter> findActiveByAccountId(Long accountId);
 
+    List<MailFilter> findAllActive();
+
     boolean existsByAccountIdIncludingDeleted(Long accountId);
 
     boolean existsVisibleName(Long accountId, String name, Long excludeId);
