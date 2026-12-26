@@ -6,6 +6,8 @@ const TEST_TRANSLATIONS: Translation = {
     UNKNOWN_CODE: 'Unknown error',
     VALIDATION_ERROR: 'Validation error',
     OPTIMISTIC_LOCK_CONFLICT: 'Data was modified by another user',
+    REQUIRED: 'Required field',
+    SIZE: 'Out of range',
   },
   shared: {
     actions: {

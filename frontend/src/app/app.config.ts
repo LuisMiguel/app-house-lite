@@ -1,11 +1,21 @@
-import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners, provideZonelessChangeDetection } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
+import {
+  ApplicationConfig,
+  ErrorHandler,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+  provideZonelessChangeDetection,
+} from '@angular/core';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideTransloco } from '@jsverse/transloco';
 
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { ApiConfiguration } from './core/api/generated/api-configuration';
+import { csrfInterceptor } from './core/csrf/csrf.interceptor';
+import { errorInterceptor } from './core/errors/error.interceptor';
+import { GlobalErrorHandler } from './core/errors/global-error-handler';
 import { FeatureTranslocoLoader } from './core/i18n/feature-transloco-loader';
 import { AVAILABLE_LANGUAGES, DEFAULT_LANGUAGE, LanguageService } from './core/i18n/language.service';
 
@@ -13,7 +23,8 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
-    provideHttpClient(),
+    provideHttpClient(withInterceptors([errorInterceptor, csrfInterceptor])),
+    { provide: ErrorHandler, useClass: GlobalErrorHandler },
     {
       provide: ApiConfiguration,
       useFactory: () => {
