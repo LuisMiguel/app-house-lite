@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 10 de 13 gates (9, 10 y 12 no aplican) · hallazgos abiertos: C/A/M/B = 0/0/2/2 |
 | **Debes mirar tú** | 1) Revisor técnico de la PR #16: no hay ninguno asignado ni reviews; debe ser persona distinta del autor antes del merge. 2) Confirmar `git push` de los 20 commits locales pendientes (remoto/PR en `9bb8ac7`, solo DESIGN-024 y ADR-025; HEAD local `949be14`) y actualizar la descripción de la PR enlazando REPORT-024. 3) Aceptar riesgos RSK-158…RSK-163 con sus mitigaciones y mantener SEC-011/SEC-012/SEC-013/REV-024 abiertos con acción planificada (no hay excepciones EXC formales). 4) Aviso informativo de presupuesto de `build:prod`: 509.98 kB > 500 kB (límite de error 1 MB), no bloquea. 5) No commitear artefactos sin seguimiento (`frontend/.scannerwork/`, `backend/.sonar/`). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona distinta de quien generó el cambio (G2) · 2026-12-26 · distinto de quien generó el cambio: Sí · **Aprobado** (observaciones SEC-011, SEC-012, SEC-013 y REV-024 con acción planificada; riesgos RSK-158–RSK-163 aceptados en G2) |
 
 ## Metadatos
 
@@ -178,3 +178,4 @@ Vitest V8 (`frontend/angular.json:104-123`, `coverageInclude: src/app/**/*.ts`, 
 ## Historial
 
 - it.1 (2026-12-26): verify — gates 1–8, 11 y 13 ✅ (0 fallos); 129/129 Vitest, 4/4 Playwright, cobertura 98.77 % statements / 99.26 % lines, duplicación 0.0 %, 0 secretos, 0 vulnerabilidades críticas; hallazgos abiertos C/A/M/B = 0/0/1/2 (SEC-011 Media, SEC-012 Baja, SEC-013 Baja); RESULTADO: OK.
+- it.2 (2026-12-26): G2 — **Aprobado** por persona distinta de quien generó el cambio; observaciones SEC-011/SEC-012/SEC-013/REV-024 aceptadas con acción planificada y riesgos RSK-158–RSK-163 aceptados. Sin push ni merge (acción de la persona).
