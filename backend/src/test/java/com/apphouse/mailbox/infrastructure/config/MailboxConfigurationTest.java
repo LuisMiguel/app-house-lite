@@ -11,6 +11,7 @@ import com.apphouse.mailbox.application.service.MailAccountOAuthService;
 import com.apphouse.mailbox.application.service.MailAccountService;
 import com.apphouse.mailbox.application.service.MailMessageService;
 import com.apphouse.mailbox.application.service.MailSyncService;
+import com.apphouse.mailbox.application.service.MailboxAccessTokenProvider;
 import com.apphouse.mailbox.domain.port.out.MailboxGateway;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
@@ -140,6 +141,8 @@ class MailboxConfigurationTest {
         executor.initialize();
         MailSyncAsyncExecutor asyncExecutor =
                 configuration.mailSyncAsyncExecutor(executor);
+        MailboxAccessTokenProvider tokenProvider =
+                configuration.mailboxAccessTokenProvider(tokenCipher, oauthClient);
         AuthorizationUseCase authorization = mock(AuthorizationUseCase.class);
         AuditLogRecorder audit = mock(AuditLogRecorder.class);
 
@@ -152,7 +155,7 @@ class MailboxConfigurationTest {
                 .isInstanceOf(MailAccountOAuthService.class);
         assertThat(configuration.mailSyncUseCase(
                         repository, messageRepository, syncStateRepository, lockPort,
-                        asyncExecutor, tokenCipher, oauthClient, gateway, authorization, settings))
+                        asyncExecutor, tokenProvider, gateway, authorization, settings))
                 .isInstanceOf(MailSyncService.class);
         assertThat(configuration.mailMessageUseCase(
                         messageRepository, repository, authorization))
@@ -160,7 +163,7 @@ class MailboxConfigurationTest {
         assertThat(configuration.mailSyncScheduler(
                         configuration.mailSyncUseCase(
                                 repository, messageRepository, syncStateRepository, lockPort,
-                                asyncExecutor, tokenCipher, oauthClient, gateway, authorization,
+                                asyncExecutor, tokenProvider, gateway, authorization,
                                 settings)))
                 .isInstanceOf(MailSyncScheduler.class);
     }
