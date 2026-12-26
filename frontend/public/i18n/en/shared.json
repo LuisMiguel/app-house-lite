@@ -9,6 +9,16 @@
     },
     "dialog": {
       "conflictTitle": "Outdated data"
+    },
+    "states": {
+      "loading": "Loading…"
+    },
+    "table": {
+      "label": "Data table",
+      "empty": "No data to display."
+    },
+    "placeholder": {
+      "description": "This section will be available soon."
     }
   }
 }

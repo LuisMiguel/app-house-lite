@@ -9,6 +9,16 @@
     },
     "dialog": {
       "conflictTitle": "Datos desactualizados"
+    },
+    "states": {
+      "loading": "Cargando…"
+    },
+    "table": {
+      "label": "Tabla de datos",
+      "empty": "No hay datos para mostrar."
+    },
+    "placeholder": {
+      "description": "Esta sección estará disponible próximamente."
     }
   }
 }
