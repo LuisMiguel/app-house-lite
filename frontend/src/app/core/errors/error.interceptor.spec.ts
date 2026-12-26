@@ -13,7 +13,7 @@ import { FormControl, FormGroup } from '@angular/forms';
 import { Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 
-import { SessionExpiryService } from '../auth-session/session-expiry.service';
+import { SessionService } from '../auth-session/session.service';
 import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { errorInterceptor } from './error.interceptor';
 import { FIELD_ERRORS_CONTROL, OPTIMISTIC_LOCK_RELOAD, SKIP_ERROR_INTERCEPTOR } from './error-context';
@@ -39,14 +39,14 @@ describe('errorInterceptor', () => {
     showErrorCode: ReturnType<typeof vi.fn>;
     showErrorKey: ReturnType<typeof vi.fn>;
   };
-  let sessionExpiry: { notifyExpired: ReturnType<typeof vi.fn> };
+  let session: { handleUnauthorized: ReturnType<typeof vi.fn> };
   let router: { navigate: ReturnType<typeof vi.fn> };
   let confirmDialog: { confirm: ReturnType<typeof vi.fn> };
   let documentMock: { defaultView: { location: { reload: ReturnType<typeof vi.fn> } } };
 
   beforeEach(() => {
     notifications = { showErrorCode: vi.fn(), showErrorKey: vi.fn() };
-    sessionExpiry = { notifyExpired: vi.fn() };
+    session = { handleUnauthorized: vi.fn() };
     router = { navigate: vi.fn().mockResolvedValue(true) };
     confirmDialog = { confirm: vi.fn().mockReturnValue(of(false)) };
     documentMock = { defaultView: { location: { reload: vi.fn() } } };
@@ -56,7 +56,7 @@ describe('errorInterceptor', () => {
         provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
         { provide: NotificationService, useValue: notifications },
-        { provide: SessionExpiryService, useValue: sessionExpiry },
+        { provide: SessionService, useValue: session },
         { provide: Router, useValue: router },
         { provide: ConfirmDialogService, useValue: confirmDialog },
         { provide: DOCUMENT, useValue: documentMock as unknown as Document },
@@ -141,12 +141,12 @@ describe('errorInterceptor', () => {
     expect(notifications.showErrorCode).toHaveBeenCalledWith('MALFORMED_REQUEST');
   });
 
-  it('emits session expiry on 401 without an additional message', () => {
+  it('delegates 401 to SessionService without an additional message', () => {
     const { error } = sendPost();
     flush(401, errorPayload('UNAUTHENTICATED'), 'Unauthorized');
 
     expect(error()).toBeInstanceOf(HttpErrorResponse);
-    expect(sessionExpiry.notifyExpired).toHaveBeenCalledTimes(1);
+    expect(session.handleUnauthorized).toHaveBeenCalledTimes(1);
     expect(notifications.showErrorCode).not.toHaveBeenCalled();
     expect(notifications.showErrorKey).not.toHaveBeenCalled();
     expect(router.navigate).not.toHaveBeenCalled();

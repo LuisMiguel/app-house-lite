@@ -10,7 +10,7 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, Observable, throwError } from 'rxjs';
 
-import { SessionExpiryService } from '../auth-session/session-expiry.service';
+import { SessionService } from '../auth-session/session.service';
 import type { ErrorResponse, FieldErrorDetail } from '../api/generated/models';
 import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { FIELD_ERRORS_CONTROL, OPTIMISTIC_LOCK_RELOAD, SKIP_ERROR_INTERCEPTOR } from './error-context';
@@ -50,7 +50,7 @@ export const errorInterceptor: HttpInterceptorFn = (
   next: HttpHandlerFn,
 ): Observable<HttpEvent<unknown>> => {
   const notifications = inject(NotificationService);
-  const sessionExpiry = inject(SessionExpiryService);
+  const session = inject(SessionService);
   const router = inject(Router);
   const fieldErrorsService = inject(ServerFieldErrorsService);
   const confirmDialog = inject(ConfirmDialogService);
@@ -73,7 +73,7 @@ export const errorInterceptor: HttpInterceptorFn = (
       if (error.status === 0) {
         notifications.showErrorKey('errors.NETWORK_ERROR');
       } else if (error.status === 401) {
-        sessionExpiry.notifyExpired();
+        session.handleUnauthorized();
       } else if (error.status === 403) {
         if (code !== CSRF_ERROR_CODE) {
           navigateToErrorPage(router, '/forbidden', code ?? 'FORBIDDEN');
