@@ -1,0 +1,128 @@
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { MatIconModule } from '@angular/material/icon';
+import { MatSidenavModule } from '@angular/material/sidenav';
+import { MatToolbarModule } from '@angular/material/toolbar';
+import { RouterOutlet } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+
+import { AccessService } from '../access.service';
+import { AppIconsService } from '../icons/app-icons.service';
+import { MenuComponent } from '../menu/menu.component';
+import { LanguageSelectorComponent } from '../../shared/ui/language-selector/language-selector.component';
+import { ViewportService } from './viewport.service';
+
+@Component({
+  selector: 'app-main-layout',
+  imports: [
+    LanguageSelectorComponent,
+    MatButtonModule,
+    MatIconModule,
+    MatSidenavModule,
+    MatToolbarModule,
+    MenuComponent,
+    RouterOutlet,
+    TranslocoPipe,
+  ],
+  template: `
+    <div class="app-layout">
+      <mat-toolbar class="app-layout__toolbar">
+        @if (!viewport.isDesktop()) {
+          <button
+            mat-icon-button
+            type="button"
+            [attr.aria-label]="'layout.openMenu' | transloco"
+            (click)="toggleSidenav()"
+          >
+            <mat-icon svgIcon="menu" aria-hidden="true" />
+          </button>
+        }
+        <span class="app-layout__title min-w-0 truncate">{{ 'layout.appName' | transloco }}</span>
+        <span class="app-layout__spacer"></span>
+        <app-language-selector />
+      </mat-toolbar>
+
+      <mat-sidenav-container class="app-layout__container">
+        <mat-sidenav
+          class="app-layout__sidenav"
+          [mode]="viewport.isDesktop() ? 'side' : 'over'"
+          [opened]="sidenavOpened()"
+          (openedChange)="onSidenavOpenedChange($event)"
+        >
+          <app-menu (itemSelected)="onMenuSelected()" />
+        </mat-sidenav>
+        <mat-sidenav-content class="app-layout__content">
+          <main class="app-layout__main min-w-0">
+            <router-outlet />
+          </main>
+        </mat-sidenav-content>
+      </mat-sidenav-container>
+    </div>
+  `,
+  styles: `
+    .app-layout {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    .app-layout__toolbar {
+      gap: 0.5rem;
+    }
+
+    .app-layout__title {
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+
+    .app-layout__spacer {
+      flex: 1 1 auto;
+    }
+
+    .app-layout__container {
+      flex: 1 1 auto;
+    }
+
+    .app-layout__sidenav {
+      width: 16rem;
+      max-width: 80vw;
+    }
+
+    .app-layout__main {
+      max-width: 100%;
+      padding: 1rem;
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MainLayoutComponent {
+  protected readonly viewport = inject(ViewportService);
+  protected readonly sidenavOpened = signal(this.viewport.isDesktop());
+  private readonly access = inject(AccessService);
+
+  constructor() {
+    inject(AppIconsService);
+    this.access
+      .load()
+      .pipe(takeUntilDestroyed())
+      .subscribe({ error: () => undefined });
+    effect(() => {
+      this.sidenavOpened.set(this.viewport.isDesktop());
+    });
+  }
+
+  protected toggleSidenav(): void {
+    this.sidenavOpened.update((opened) => !opened);
+  }
+
+  protected onSidenavOpenedChange(opened: boolean): void {
+    this.sidenavOpened.set(opened);
+  }
+
+  protected onMenuSelected(): void {
+    if (!this.viewport.isDesktop()) {
+      this.sidenavOpened.set(false);
+    }
+  }
+}

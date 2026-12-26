@@ -1,0 +1,21 @@
+{
+  "layout": {
+    "appName": "App House Lite",
+    "language": "Idioma",
+    "openMenu": "Abrir menú",
+    "languages": {
+      "es": "Español",
+      "en": "Inglés"
+    },
+    "home": {
+      "title": "Inicio",
+      "welcome": "Bienvenido a App House Lite",
+      "description": "Selecciona una sección del menú para empezar."
+    },
+    "errorPages": {
+      "forbiddenTitle": "Acceso denegado",
+      "notFoundTitle": "Página no encontrada",
+      "backHome": "Volver al inicio"
+    }
+  }
+}

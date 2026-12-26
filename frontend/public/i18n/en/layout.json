@@ -1,0 +1,21 @@
+{
+  "layout": {
+    "appName": "App House Lite",
+    "language": "Language",
+    "openMenu": "Open menu",
+    "languages": {
+      "es": "Spanish",
+      "en": "English"
+    },
+    "home": {
+      "title": "Home",
+      "welcome": "Welcome to App House Lite",
+      "description": "Select a section from the menu to get started."
+    },
+    "errorPages": {
+      "forbiddenTitle": "Access denied",
+      "notFoundTitle": "Page not found",
+      "backHome": "Back to home"
+    }
+  }
+}
