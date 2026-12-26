@@ -12,13 +12,21 @@ import com.apphouse.mailfilters.domain.processor.MailProcessingContext;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
 import com.apphouse.mailfilters.domain.processor.ProcessingResult;
+import com.apphouse.mailfilters.domain.port.out.MailFilterExecutionRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
+import com.apphouse.mailfilters.domain.port.out.MailFilterRunRepository;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterCriteriaJsonMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterHistoryAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterUsageAdapter;
 import java.time.Duration;
@@ -57,9 +65,28 @@ class MailFiltersConfigurationTest {
                 configuration.mailFilterRepository(springRepository, mapper);
         assertThat(repository).isInstanceOf(MailFilterPersistenceAdapter.class);
 
-        MailFilterHistoryPort historyPort = configuration.mailFilterHistoryPort();
+        MailFilterRunSpringDataRepository runSpringRepository =
+                mock(MailFilterRunSpringDataRepository.class);
+        MailFilterRunMapper runMapper = configuration.mailFilterRunMapper();
+        assertThat(runMapper).isNotNull();
+        MailFilterRunRepository runRepository =
+                configuration.mailFilterRunRepository(runSpringRepository, runMapper);
+        assertThat(runRepository).isInstanceOf(MailFilterRunPersistenceAdapter.class);
+
+        MailFilterExecutionSpringDataRepository executionSpringRepository =
+                mock(MailFilterExecutionSpringDataRepository.class);
+        MailFilterExecutionMapper executionMapper = configuration.mailFilterExecutionMapper();
+        assertThat(executionMapper).isNotNull();
+        MailFilterExecutionRepository executionRepository =
+                configuration.mailFilterExecutionRepository(executionSpringRepository, executionMapper);
+        assertThat(executionRepository).isInstanceOf(MailFilterExecutionPersistenceAdapter.class);
+
+        MailFilterHistoryPort historyPort =
+                configuration.mailFilterHistoryPort(runRepository, executionRepository);
         assertThat(historyPort).isInstanceOf(MailFilterHistoryAdapter.class);
         assertThat(historyPort.hasProcessingHistory(1L)).isFalse();
+        given(runSpringRepository.existsByFilterId(2L)).willReturn(true);
+        assertThat(historyPort.hasProcessingHistory(2L)).isTrue();
 
         given(springRepository.existsByAccountId(42L)).willReturn(true);
         MailFilterUsagePort usagePort = configuration.mailFilterUsagePort(springRepository);

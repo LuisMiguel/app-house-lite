@@ -14,13 +14,21 @@ import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
 import com.apphouse.mailfilters.domain.port.in.MailAttachmentAutoDownloadUseCase;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
+import com.apphouse.mailfilters.domain.port.out.MailFilterExecutionRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
+import com.apphouse.mailfilters.domain.port.out.MailFilterRunRepository;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterCriteriaJsonMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterHistoryAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunMapper;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunPersistenceAdapter;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterUsageAdapter;
 import com.apphouse.mailfilters.infrastructure.scheduler.MailAttachmentDownloadScheduler;
@@ -79,8 +87,34 @@ public class MailFiltersConfiguration {
     }
 
     @Bean
-    public MailFilterHistoryPort mailFilterHistoryPort() {
-        return new MailFilterHistoryAdapter();
+    public MailFilterRunMapper mailFilterRunMapper() {
+        return new MailFilterRunMapper();
+    }
+
+    @Bean
+    public MailFilterRunRepository mailFilterRunRepository(
+            MailFilterRunSpringDataRepository repository, MailFilterRunMapper mapper) {
+        return new MailFilterRunPersistenceAdapter(repository, mapper);
+    }
+
+    @Bean
+    public MailFilterExecutionMapper mailFilterExecutionMapper() {
+        return new MailFilterExecutionMapper();
+    }
+
+    @Bean
+    public MailFilterExecutionRepository mailFilterExecutionRepository(
+            MailFilterExecutionSpringDataRepository repository,
+            MailFilterExecutionMapper mapper) {
+        return new MailFilterExecutionPersistenceAdapter(repository, mapper);
+    }
+
+    @Bean
+    public MailFilterHistoryPort mailFilterHistoryPort(
+            MailFilterRunRepository mailFilterRunRepository,
+            MailFilterExecutionRepository mailFilterExecutionRepository) {
+        return new MailFilterHistoryAdapter(
+                mailFilterRunRepository, mailFilterExecutionRepository);
     }
 
     @Bean

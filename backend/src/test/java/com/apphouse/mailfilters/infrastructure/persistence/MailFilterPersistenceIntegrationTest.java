@@ -250,6 +250,27 @@ class MailFilterPersistenceIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void findAllActiveReturnsActiveNonDeletedFiltersFromAllAccountsOrderedById() {
+        MailAccount firstAccount = saveAccount("mail-filter-it-global-active-1", team.id());
+        MailAccount secondAccount = saveAccount("mail-filter-it-global-active-2", team.id());
+        mailFilterRepository.save(newFilter(
+                firstAccount.id(), "Global inactive", CRITERIA, "EXAMPLE_A", 5));
+        MailFilter activeFirst = mailFilterRepository.save(newFilter(
+                firstAccount.id(), "Global active first", CRITERIA, "EXAMPLE_A", 5).activate());
+        MailFilter deleted = mailFilterRepository.save(newFilter(
+                firstAccount.id(), "Global deleted", CRITERIA, "EXAMPLE_A", 5).activate());
+        mailFilterRepository.save(deleted.markDeleted());
+        MailFilter activeSecond = mailFilterRepository.save(newFilter(
+                secondAccount.id(), "Global active second", CRITERIA, "EXAMPLE_A", 5).activate());
+
+        assertThat(mailFilterRepository.findAllActive().stream()
+                .filter(filter -> filter.accountId().equals(firstAccount.id())
+                        || filter.accountId().equals(secondAccount.id())))
+                .extracting(MailFilter::id)
+                .containsExactly(activeFirst.id(), activeSecond.id());
+    }
+
+    @Test
     void findActiveByAccountIdReturnsOnlyActiveNonDeletedFiltersOrderedById() {
         MailAccount account = saveAccount("mail-filter-it-account-active", team.id());
         MailAccount otherAccount = saveAccount("mail-filter-it-account-active-other", team.id());

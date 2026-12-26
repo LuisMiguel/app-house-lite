@@ -59,6 +59,14 @@ public class MailFilterPersistenceAdapter implements MailFilterRepository {
     }
 
     @Override
+    public List<MailFilter> findAllActive() {
+        return repository.findByActiveTrueAndDeletedFalseOrderByIdAsc()
+                .stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public boolean existsByAccountIdIncludingDeleted(Long accountId) {
         return repository.existsByAccountId(accountId);
     }

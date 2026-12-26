@@ -19,6 +19,8 @@ public interface MailFilterSpringDataRepository
     List<MailFilterJpaEntity> findByAccountIdAndActiveTrueAndDeletedFalseOrderByIdAsc(
             Long accountId);
 
+    List<MailFilterJpaEntity> findByActiveTrueAndDeletedFalseOrderByIdAsc();
+
     boolean existsByAccountIdAndDeletedFalseAndNameIgnoreCase(Long accountId, String name);
 
     boolean existsByAccountIdAndDeletedFalseAndNameIgnoreCaseAndIdNot(
