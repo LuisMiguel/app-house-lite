@@ -5,6 +5,7 @@ import { provideTransloco } from '@jsverse/transloco';
 
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
+import { ApiConfiguration } from './core/api/generated/api-configuration';
 import { FeatureTranslocoLoader } from './core/i18n/feature-transloco-loader';
 import { AVAILABLE_LANGUAGES, DEFAULT_LANGUAGE, LanguageService } from './core/i18n/language.service';
 
@@ -13,6 +14,14 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideZonelessChangeDetection(),
     provideHttpClient(),
+    {
+      provide: ApiConfiguration,
+      useFactory: () => {
+        const configuration = new ApiConfiguration();
+        configuration.rootUrl = '';
+        return configuration;
+      },
+    },
     provideRouter(routes),
     ...provideTransloco({
       config: {
