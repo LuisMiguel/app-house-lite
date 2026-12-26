@@ -42,7 +42,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest(properties = {
         "app.initial-admin-email=mail-filter-exec-persist-admin@test.local",
-        "app.auth.frontend-url=http://localhost:4200"
+        "app.auth.frontend-url=http://localhost:4200",
+        "app.mail-filters.execution.poll-cron=-"
 })
 class MailFilterExecutionPersistenceIntegrationTest extends PostgresTestSupport {
 

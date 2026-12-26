@@ -65,7 +65,8 @@ import org.springframework.test.web.servlet.MvcResult;
         "app.auth.frontend-url=http://localhost:4200",
         "app.mail-filters.min-periodicity-minutes=5",
         "app.mail-filters.regex.max-length=200",
-        "app.mail-filters.regex.timeout=1ms"
+        "app.mail-filters.regex.timeout=1ms",
+        "app.mail-filters.execution.poll-cron=-"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
