@@ -108,7 +108,8 @@ class HexagonalArchitectureTest {
                             "org.springframework..",
                             "jakarta..",
                             "org.hibernate..",
-                            "org.slf4j..");
+                            "org.slf4j..",
+                            "net.javacrumbs.shedlock..");
 
     private static final ArchRule MAILFILTERS_API_DEPENDS_ONLY_ON_ALLOWED_PACKAGES =
             classes()
