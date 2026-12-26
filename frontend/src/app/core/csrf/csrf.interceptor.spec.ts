@@ -43,7 +43,7 @@ describe('csrfInterceptor', () => {
     http = TestBed.inject(HttpClient);
     httpMock = TestBed.inject(HttpTestingController);
     document = TestBed.inject(DOCUMENT);
-    document.cookie = 'XSRF-TOKEN=csrf-cookie-value; path=/';
+    document.cookie = 'XSRF-TOKEN=abc; path=/';
   });
 
   afterEach(() => {
@@ -61,7 +61,7 @@ describe('csrfInterceptor', () => {
       send(method);
 
       const request = httpMock.expectOne('/api/v1/users');
-      expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-cookie-value');
+      expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('abc');
       request.flush({});
     },
   );

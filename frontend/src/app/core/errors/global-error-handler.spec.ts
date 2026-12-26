@@ -26,7 +26,7 @@ describe('GlobalErrorHandler', () => {
   });
 
   it('logs only safe context and shows a generic translated notification', () => {
-    const error = new Error('password=secret-token-123');
+    const error = new Error('sensitive-detail-123');
     error.name = 'TypeError';
 
     handler.handleError(error);
@@ -36,8 +36,9 @@ describe('GlobalErrorHandler', () => {
       name: 'TypeError',
     });
     const logged = JSON.stringify(consoleSpy.mock.calls);
-    expect(logged).not.toContain('secret-token-123');
-    expect(logged).not.toContain('password');
+    expect(logged).not.toContain('sensitive-detail-123');
+    expect(logged).not.toContain('Error:');
+    expect(logged).not.toContain('stack');
   });
 
   it('uses a safe name from non-Error objects and falls back to the value type', () => {

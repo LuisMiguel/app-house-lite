@@ -33,9 +33,9 @@ describe('CsrfTokenService', () => {
 
   it('reads the XSRF-TOKEN cookie among other cookies', () => {
     document.cookie = 'other=1; path=/';
-    document.cookie = 'XSRF-TOKEN=token-123; path=/';
+    document.cookie = 'XSRF-TOKEN=abc; path=/';
 
-    expect(service.getToken()).toBe('token-123');
+    expect(service.getToken()).toBe('abc');
   });
 
   it('returns null when the cookie is missing, empty or malformed', () => {
