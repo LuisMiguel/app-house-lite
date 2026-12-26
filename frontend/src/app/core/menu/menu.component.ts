@@ -44,7 +44,6 @@ import { MenuService } from './menu.service';
       font-weight: 600;
       letter-spacing: 0.04em;
       text-transform: uppercase;
-      opacity: 0.75;
     }
 
     .app-menu__link--active {
