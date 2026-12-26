@@ -8,10 +8,10 @@
 | | |
 |---|---|
 | **Qué decides** | Si HIST-025 (Login con Google, sesión y guardas) puede cerrarse y mergearse |
-| **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | _(pendiente de verify/review)_ |
-| **Verificado (ver Gates)** | _(pendiente)_ |
-| **Debes mirar tú** | _(pendiente)_ |
+| **Por qué lo decides tú** | Independencia: decide una persona distinta de quien generó el cambio; el agente solo recomienda. Aprobarlo cierra HIST-025 y autoriza el merge tras la revisión técnica de la PR |
+| **Recomendación del agente** | **Aprobado con observaciones**. Gates 1–8 y 11–13 en ✅ (9/10 n.a. Feature; 12 ✅ devops), CA1–CA13 con evidencia, sin VAL/SEC ni Crítico/Alto abiertos. Quedan solo DEP-011 (Baja, warning de presupuesto del bundle, informativo) y RSK-164 (Media, desajuste `@playwright/test` 1.50.0 vs navegador instalado; e2e 20/20 con shim temporal fuera del repo), ambos con acción planificada. Sin gates fallidos ni requisito técnico bloqueante; faltan pasos de persona: revisión técnica de la PR #17, push de los 6 commits locales y merge tras G2 |
+| **Verificado (ver Gates)** | Commit verificado `34b54c1` (HEAD `0df0edf`; `git diff --stat 34b54c1..HEAD` solo modifica REPORT-025). Gates: 1 compila ✅; 2 pruebas ✅ (180 unitarias y e2e 20/20 con `PLAYWRIGHT_BROWSERS_PATH` temporal); 3 cobertura nuevo/modificado ≥ 97.36 % líneas ✅; 4 duplicación 0 % ✅; 5 CA1–CA13 ✅; 6 secretos 0 ✅; 7 vulnerabilidades críticas 0 ✅; 8 seguridad de código ✅ (lectura con fichero:línea); 9/10 n.a. Feature; 11 documentación ✅ (`frontend/README.md`); 12 operación ✅ (sin cambios de despliegue/dependencias; medido en `93b5646`); 13 trazabilidad ✅ (origen → DESIGN → ADR → commits → tests → REPORT; PR #17 abierta). Verify no abrió VAL/SEC. Detalle en «Gates» y «Detalle de verificación» |
+| **Debes mirar tú** | 1) Aceptar las observaciones abiertas y su acción planificada: DEP-011 (Baja: bundle inicial 531.17 kB supera el aviso de 500 kB, no el error de 1 MB) y RSK-164 (Media: alinear `@playwright/test` con el navegador del entorno/CI o instalar la revisión 1155; CA12 se ejecutó 20/20 con shim temporal fuera del repo). 2) Revisión técnica de la PR #17 por una persona distinta del autor (GitHub no muestra reviews ni revisores solicitados; DoD y git.md la exigen antes del merge). 3) Push de los 6 commits locales (`b6afa60..0df0edf`) y actualización de la PR #17 con el estado de etapas y el enlace a REPORT-025 (la PR solo muestra `2b3d0ce..5cde7ea` y no enlaza el REPORT); el merge, tras G2, lo hace una persona. 4) Confirmar la desviación menor de apoyo de tests (`frontend/e2e/fixtures.ts` nuevo y claves `auth` en `frontend/src/testing/transloco-testing.ts`) y los riesgos mitigados RSK-165/166/167 (RSK-166 y RSK-167 aceptados en G1: páginas de error sin layout y `sessionStorage` solo con ruta interna) |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
@@ -43,6 +43,8 @@ Origen: `docs/backlog/HIST-025.md` · Loop: Feature · DESIGN: `docs/design/DESI
 |---|---|---|---|
 | DEP-011 | Baja | `npm run build:prod` emite warning de presupuesto: bundle inicial `531.17 kB` supera el `maximumWarning` de `500 kB` en `frontend/angular.json:66` (exceso `31.17 kB`). El build termina con éxito (exit 0) y no supera `maximumError` de `1 MB`. Informativo. | Planificar revisión del presupuesto o reducción del bundle inicial en una tarea posterior; no bloquea G2. |
 
+Revisión (review, HEAD `0df0edf`): único hallazgo abierto `DEP-011` (Baja, informativo). Verify no abrió VAL/SEC y review no abre REV ni Crítico/Alto. `RSK-164` se registra en Riesgos y excepciones como riesgo abierto Medio con acción planificada.
+
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
@@ -52,13 +54,21 @@ Origen: `docs/backlog/HIST-025.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | RSK-166 | Páginas de error sin layout. | Baja | Aceptado por CA4 (públicas sin sesión); tests de rutas y README actualizados. | G1 (2026-12-26) |
 | RSK-167 | Uso de `sessionStorage` para la ruta de retorno. | Media | Solo clave `app-house-lite.return-url` con ruta interna validada (máx. 512, un solo uso), nunca tokens ni usuario; `return-url.spec.ts`, e2e `fixtures.ts:45-64` (`expectNoSessionInWebStorage`) y ADR-026/README. | G1 (2026-12-26) |
 
+Evaluación review: `RSK-164` sigue abierto (Media) con mitigación verificada (e2e 20/20 con shim temporal fuera del repo) y acción planificada (alinear `@playwright/test` o instalar la revisión esperada); se propone aceptar como observación en G2. `RSK-165`, `RSK-166` y `RSK-167` están mitigados/aceptados en G1 sin cambios. No hay excepciones (`EXC-`) pendientes de aprobación.
+
 ## Desviaciones respecto al DESIGN
 
-Ninguna.
+Sin desviaciones de alcance, decisiones, API, datos o seguridad. Apoyos de test no enumerados en la tabla de Componentes: `frontend/e2e/fixtures.ts` (nuevo, usuario/módulos simulados y utilidades compartidas por `auth.spec.ts` y `smoke.spec.ts`, documentado en `frontend/README.md`) y ampliación de `frontend/src/testing/transloco-testing.ts` con claves `auth`. Detalle de implementación sin cambio de decisión: `handleUnauthorized()` además limpia el retorno pendiente.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: #17, autor dev, revisor técnico pendiente.
+- **Origen:** `docs/backlog/HIST-025.md` (CA1–CA13).
+- **Diseño y ADR:** `docs/design/DESIGN-025.md` (G1 aprobado 2026-12-26) → `docs/adr/ADR-026.md` (Aprobado 2026-12-26).
+- **Commits:** `2b3d0ce..0df0edf` (9 commits, todos con formato `tipo: descripción` y vinculados a HIST-025/DESIGN-025; sin commits ajenos al origen).
+- **Código y tests:** `frontend/src/app/core/auth-session/{session.service,auth.guard,return-url}.ts` y `features/{login,home}`; specs `session.service.spec.ts`, `auth.guard.spec.ts`, `return-url.spec.ts`, `login.component.spec.ts`, `home.component.spec.ts`, `app.routes.spec.ts`, `error.interceptor.spec.ts`; e2e `auth.spec.ts`, `smoke.spec.ts`, `fixtures.ts`; i18n `auth.json`/`layout.json` y `translation-catalog.spec.ts`.
+- **REPORT:** `docs/reports/REPORT-025.md` (commit verificado `34b54c1`; verify en `0df0edf`).
+- **PR:** #17 `OPEN`, autor `LuisMiguel`, base `master`, rama `feature/hist-025-login-sesion-guardas`; GitHub no muestra reviews ni revisores solicitados. En GitHub solo constan 3 commits (`2b3d0ce..5cde7ea`) y la PR no enlaza REPORT-025; la rama local está 6 commits por delante de `origin/feature/hist-025-login-sesion-guardas` (`b6afa60..0df0edf`). Faltan (pasos de persona, no ejecutados por review): push, actualización de la PR con estado de etapas/REPORT-025, revisión técnica por persona distinta del autor y merge tras G2.
+- **Reverificación review:** `git diff --stat 34b54c1..HEAD -- frontend/src frontend/package.json backend/src backend/pom.xml` vacío; `git diff --stat 34b54c1..HEAD` solo muestra `docs/reports/REPORT-025.md`. Lo verificado en `34b54c1` sigue vigente en `0df0edf`.
 
 ## Operación (solo si aplica)
 
