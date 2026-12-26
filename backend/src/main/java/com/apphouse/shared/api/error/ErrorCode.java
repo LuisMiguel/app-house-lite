@@ -29,6 +29,11 @@ public enum ErrorCode {
     MAIL_ACCOUNT_HAS_DATA(409, "La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar"),
     MAIL_ACCOUNT_INVALID_STATE_TRANSITION(409, "Transición de estado de la cuenta de correo no permitida"),
     SYNC_IN_PROGRESS(409, "Ya hay una sincronización en curso para la cuenta de correo"),
+    INVALID_REGEX(400, "Expresión regular del asunto inválida o demasiado larga"),
+    MAIL_FILTER_NAME_DUPLICATED(409, "Ya existe un filtro con ese nombre en la cuenta"),
+    PROCESSOR_NOT_FOUND(400, "Procesador de correo no encontrado en el catálogo"),
+    INVALID_PERIODICITY(400, "Periodicidad del filtro inferior al mínimo permitido"),
+    MAIL_FILTER_ACCOUNT_DISABLED(409, "La cuenta de correo del filtro está deshabilitada"),
     UNSUPPORTED_MEDIA_TYPE(415, "Tipo de contenido no soportado"),
     INTERNAL_ERROR(500, "Error interno");
 

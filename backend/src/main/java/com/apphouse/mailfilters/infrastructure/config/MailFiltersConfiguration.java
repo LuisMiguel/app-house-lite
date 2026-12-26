@@ -1,10 +1,15 @@
 package com.apphouse.mailfilters.infrastructure.config;
 
+import com.apphouse.audit.domain.port.out.AuditLogRecorder;
+import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailfilters.application.service.MailFilterService;
 import com.apphouse.mailfilters.domain.model.MailFilterSettings;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
+import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
@@ -14,6 +19,7 @@ import com.apphouse.mailfilters.infrastructure.persistence.MailFilterMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterPersistenceAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterUsageAdapter;
+import java.time.Clock;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -75,5 +81,27 @@ public class MailFiltersConfiguration {
     @Bean
     public MailFilterUsagePort mailFilterUsagePort(MailFilterSpringDataRepository repository) {
         return new MailFilterUsageAdapter(repository);
+    }
+
+    @Bean
+    public MailFilterUseCase mailFilterUseCase(
+            MailFilterRepository mailFilterRepository,
+            MailFilterHistoryPort mailFilterHistoryPort,
+            MailAccountRepository mailAccountRepository,
+            MailMatcher mailMatcher,
+            MailProcessorCatalog mailProcessorCatalog,
+            MailFilterSettings mailFilterSettings,
+            AuthorizationUseCase authorizationUseCase,
+            AuditLogRecorder auditLogRecorder) {
+        return new MailFilterService(
+                mailFilterRepository,
+                mailFilterHistoryPort,
+                mailAccountRepository,
+                mailMatcher,
+                mailProcessorCatalog,
+                mailFilterSettings,
+                authorizationUseCase,
+                auditLogRecorder,
+                Clock.systemUTC());
     }
 }

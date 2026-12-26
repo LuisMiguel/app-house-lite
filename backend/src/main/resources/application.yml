@@ -81,6 +81,11 @@ app:
     sync:
       cron: "${APP_MAILBOX_SYNC_CRON:0 0 4 * * *}"
       start-date: ${APP_MAILBOX_SYNC_START_DATE:}
+  mail-filters:
+    min-periodicity-minutes: ${APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES:5}
+    regex:
+      max-length: ${APP_MAIL_FILTERS_REGEX_MAX_LENGTH:200}
+      timeout: ${APP_MAIL_FILTERS_REGEX_TIMEOUT:100ms}
   logs:
     retention-months: ${APP_LOGS_RETENTION_MONTHS:12}
     retention-cron: "${APP_LOGS_RETENTION_CRON:0 0 3 * * *}"
