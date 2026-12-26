@@ -280,6 +280,9 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_MAILBOX_SYNC_START_DATE` → `app.mailbox.sync.start-date` | vacío | fecha de inicio de la primera carga de cada cuenta; vacío = sin límite; admite `yyyy-MM-dd` (inicio del día UTC) o instante ISO-8601; si es inválida el arranque falla sin mostrar el valor |
 | `APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR` → `app.scheduling.mail-sync.lock-at-most-for` | `30m` | duración máxima del bloqueo ShedLock por cuenta (`mail-sync-<accountId>`) durante la sincronización; opcional; debe ser positiva |
 | `APP_SCHEDULING_MAIL_SYNC_LOCK_AT_LEAST_FOR` → `app.scheduling.mail-sync.lock-at-least-for` | `0s` | duración mínima del bloqueo por cuenta; opcional; no negativa |
+| `APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES` → `app.mail-filters.min-periodicity-minutes` | `5` | periodicidad mínima en minutos que debe tener un filtro (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
+| `APP_MAIL_FILTERS_REGEX_MAX_LENGTH` → `app.mail-filters.regex.max-length` | `200` | longitud máxima del patrón de expresión regular del asunto (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
+| `APP_MAIL_FILTERS_REGEX_TIMEOUT` → `app.mail-filters.regex.timeout` | `100ms` | tiempo máximo de evaluación de una expresión regular (duración positiva `ms`/`s`/`m`/`h`/`d` o ISO-8601); si es inválida el arranque falla sin mostrar el valor |
 
 Las credenciales de la base de datos, las de Google, las credenciales SMTP y el email del
 administrador inicial se leen **solo** de variables de entorno: no hay secretos en el código ni en
@@ -317,6 +320,10 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
   `mail_sync_state.account_id` → `mail_account.id` `ON DELETE CASCADE`), checks de estado, tamaño
   y contador de nuevos, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e
   índices de listado (`account_id, received_at DESC, id DESC`) y de adjuntos (`message_id`).
+- `V10__create_mail_filter.sql`: crea `mail_filter` con FK `account_id` → `mail_account.id`
+  (`ON DELETE RESTRICT`), checks de periodicidad (`>= 1`) y formato de `processor_code`
+  (`^[A-Z][A-Z0-9_]{0,63}$`), índice único parcial `(account_id, lower(name))` para filtros no
+  eliminados e índices `account_id` y `(account_id, active)` parcial.
 
 Tablas:
 
@@ -333,6 +340,7 @@ Tablas:
 | `mail_message` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `gmail_message_id` `VARCHAR(255)`; `thread_id`; `sender` (`VARCHAR(1000)`); `recipients` `TEXT` con la lista unida por `, `; `subject` (`VARCHAR(1000)`); `received_at` y `read_at` `TIMESTAMPTZ` obligatorios; `has_attachments` booleano (falso por defecto); `snippet` (`VARCHAR(1000)`); nunca guarda el cuerpo; único `(account_id, gmail_message_id)` e índice `(account_id, received_at DESC, id DESC)`. |
 | `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` y `downloaded_at` nulos hasta descargar; `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)` e índice en `message_id`. |
 | `mail_sync_state` | `account_id` PK y FK a `mail_account` (`ON DELETE CASCADE`); `watermark` `TIMESTAMPTZ` opcional; `last_sync_at` `TIMESTAMPTZ` obligatorio; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; `new_messages_count` entero con CHECK `>= 0`. Una fila por cuenta, creada/actualizada al sincronizar. |
+| `mail_filter` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `name` (`VARCHAR(120)`); `description` (`VARCHAR(500)` nulable); `criteria` `JSONB` con al menos un criterio; `processor_code` (`VARCHAR(64)` con CHECK `^[A-Z][A-Z0-9_]{0,63}$`); `periodicity_minutes` con CHECK `>= 1`; `active` (falso al crear); `deleted` (borrado lógico); `created_at` `TIMESTAMPTZ`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice único parcial `(account_id, lower(name))` donde `deleted = FALSE`, índices `account_id` e `(account_id, active)` parcial. El grupo propietario es siempre el de la cuenta y no se almacena. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
@@ -761,6 +769,123 @@ ShedLock y el ejecutor acotado.
   `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` (cuenta no `CONNECTED`) y `404 RESOURCE_NOT_FOUND`;
   catálogo en `docs/api/error-codes.md`.
 
+## Filtros de correo y catálogo de procesadores (HIST-021)
+
+Permite a un administrador del módulo `mail-filters` definir filtros con nombre por cuenta
+(`mail_filter`, `V10`) que seleccionan correos y los asocian a un procesador del catálogo. Un
+único componente de dominio de coincidencia (`MailMatcher`) se reutiliza en la vista previa de esta
+historia y en la descarga (HIST-022) y ejecución (HIST-023). La ejecución periódica, los reintentos
+y los procesadores reales de facturas quedan fuera de HIST-021.
+
+- **Arquitectura hexagonal** (`com.apphouse.mailfilters`): `domain` es Java puro (salvo SLF4J en
+  `MailMatcher`) con `MailFilter`, criterios, excepciones, `MailFilterSettings`, `MailMatcher`,
+  SPI `MailProcessor`/contexto/resultado y `MailProcessorCatalog`; `application` contiene
+  `MailFilterService` (caso de uso `MailFilterUseCase`, precedencia sesión → módulo → alcance →
+  rol → reglas) y audita con `AuditLogRecorder`; `infrastructure.persistence` mapea `criteria` a
+  `JSONB` con `@JdbcTypeCode(SqlTypes.JSON)` y `@Version`; `infrastructure.config` construye
+  settings, catálogo, matcher, repositorios, adaptador inicial de histórico y servicio; `api`
+  expone el controlador, DTOs con `jakarta.validation` y mappers sin lógica de negocio. ArchUnit
+  acota las dependencias entre paquetes. El módulo `mailbox` añade `MailAccountUsagePort` con
+  `MailFilterUsagePort`: una cuenta con cualquier fila de `mail_filter` (aunque esté eliminada
+  lógicamente) no se borra y responde `409 MAIL_ACCOUNT_HAS_DATA`; la FK `RESTRICT` evita el 500.
+- **Criterios** (`criteria` en API y JSONB): combinación con AND; todos opcionales pero se exige al
+  menos uno; `sender` y `subject` admiten `EQUALS`/`CONTAINS` y solo `subject` además `REGEX`;
+  `hasAttachment` booleano; `attachment.filename`/`attachment.mimeType` admiten `EQUALS`/`CONTAINS`
+  (al menos uno); `receivedFrom` instante ISO-8601 inclusivo.
+  ```json
+  {
+    "sender": {"mode": "CONTAINS", "value": "@iberdrola.es"},
+    "subject": {"mode": "REGEX", "value": "^Factura"},
+    "hasAttachment": true,
+    "attachment": {
+      "filename": {"mode": "CONTAINS", "value": "factura"},
+      "mimeType": {"mode": "EQUALS", "value": "application/pdf"}
+    },
+    "receivedFrom": "2026-01-01T00:00:00Z"
+  }
+  ```
+  Los valores no pueden estar vacíos; límites: remitente y asunto ≤ 1000, nombre de adjunto ≤
+  500, MIME ≤ 255; `hasAttachment=false` con criterios de adjunto es inválido (`400`). Criterios
+  inválidos se traducen a `400 VALIDATION_ERROR`. Los criterios se revalidan en el dominio y en el
+  mapper JSONB (claves desconocidas o tipos erróneos se rechazan: RSK-146).
+- **Coincidencia (`MailMatcher`)**: un filtro de otra cuenta nunca coincide; `EQUALS`/`CONTAINS`
+  comparan sin distinguir mayúsculas y fracasan si el dato del correo falta; `REGEX` sobre el
+  asunto usa `Matcher.find()` con las mayúsculas tal cual las define el patrón; `hasAttachment`
+  compara exactamente con `mail_message.has_attachments`; `receivedFrom` es inclusivo; los
+  criterios de adjunto exigen que exista al menos un adjunto que cumpla todos los presentes, y los
+  correos sin adjuntos no los cumplen. Nombres de emisor/asunto/adjunto nunca se registran en
+  logs. La evaluación de regex se acota: el patrón se compila una vez por invocación, un patrón
+  mayor que `app.mail-filters.regex.max-length` o que no compila se rechaza al guardar
+  (`400 INVALID_REGEX`) y, si llega a datos persistidos, se trata como no coincidente; durante la
+  evaluación se aplica un `CharSequence` con plazo `app.mail-filters.regex.timeout` que lanza al
+  superar el tiempo y también se captura `StackOverflowError` por backtracking; ambos casos se
+  tratan como no coincidentes con `log.warn` que incluye solo el id del filtro y el campo, nunca
+  asunto, remitente ni contenido (CA3, RSK-142). `findMatches` pagina candidatos en lotes de 100
+  (`account_id`, `received_from`, `has_attachment` como prefiltro SQL seguro), carga adjuntos por
+  lote solo si hacen falta y devuelve la página exacta (`page`, `size`, total, totalPages); sirve
+  también para filtros inactivos (RSK-141).
+- **Contrato de `MailProcessor`** (SPI en `mailfilters.domain.processor`): `getCode()` devuelve un
+  código estable compatible con `^[A-Z][A-Z0-9_]{0,63}$`; `process(MailProcessingContext)` recibe
+  el `MailMessageRecord`, los adjuntos ya descargados (`MailAttachment`), el `ownerGroupId` de la
+  cuenta y el `MailFilter`, y devuelve `ProcessingResult.success()` o
+  `ProcessingResult.failure(reason)` (motivo no vacío ≤ 500, sin contenido del correo). Las
+  implementaciones son **idempotentes**, no lanzan excepciones para fallos esperados y no incluyen
+  contenido del correo en el motivo. Se registran como beans; `MailProcessorCatalog` falla al
+  arrancar con `IllegalStateException` si hay código nulo, vacío o duplicado. `GET
+  /api/v1/mail-filters/processors` expone los códigos ordenados. Solo existen procesadores de
+  ejemplo en pruebas (`EXAMPLE_LIGHT_INVOICE`, etc.); los reales llegan en historias posteriores.
+- **Endpoints** (bajo `/api/v1/mail-filters`, sesión y CSRF en métodos mutantes; `ADMIN` escribe,
+  `READER` consulta; respuestas `MailFilterResponse` con `id`, `name`, `description`, `accountId`,
+  `groupId` de la cuenta, `criteria`, `processorCode`, `periodicityMinutes`, `active`,
+  `createdAt`, `version`):
+  - `POST /` crea el filtro siempre inactivo (`201`); valida cuenta en alcance, nombre único por
+    cuenta entre no eliminados (sin distinguir mayúsculas), al menos un criterio, regex acotada,
+    procesador del catálogo y periodicidad ≥ mínimo configurado.
+  - `GET /` página visible ordenada por `id` ascendente (`page` ≥ 0, `1 ≤ size ≤ 100`, por defecto
+    0/20; filtros opcionales `accountId` y `active`); nunca lista eliminados.
+  - `GET /{id}` consulta un filtro visible no eliminado; `PUT /{id}` modifica datos editables con
+    `version` y bloqueo optimista (`409 OPTIMISTIC_LOCK_CONFLICT`), valida alcance de la cuenta
+    actual y de la nueva si cambia `accountId`, y no altera `active`/`deleted` ni el histórico de
+    procesado ya registrado (CA11).
+  - `POST /{id}/activate` activa si la cuenta existe y no está `DISABLED` (si lo está, `409
+    MAIL_FILTER_ACCOUNT_DISABLED`); si ya estaba activo no cambia ni audita.
+  - `POST /{id}/deactivate` desactiva sin comprobar el estado de la cuenta; si ya estaba inactivo
+    no cambia ni audita.
+  - `DELETE /{id}` responde `204`: borrado físico si no hay histórico; si
+    `MailFilterHistoryPort.hasProcessingHistory` es `true` se aplica borrado lógico (`deleted =
+    true`, `active = false`), conserva el histórico, libera el nombre y deja de listarse. Hasta
+    HIST-023 no existe la tabla de ejecuciones y el adaptador inicial
+    (`MailFilterHistoryAdapter`) devuelve `false`; HIST-023 debe sustituirlo (RSK-143).
+  - `GET /{id}/matches` devuelve la página exacta de correos ya registrados que coinciden con los
+    criterios actuales, también para filtros inactivos (CA10), con `page`/`size`.
+  - `GET /processors` lista los códigos del catálogo ordenados (catálogo global, sin alcance de
+    grupo).
+- **Errores** (catálogo en `docs/api/error-codes.md`): `400 INVALID_REGEX`,
+  `400 PROCESSOR_NOT_FOUND`, `400 INVALID_PERIODICITY`, `409 MAIL_FILTER_NAME_DUPLICATED`,
+  `409 MAIL_FILTER_ACCOUNT_DISABLED`, `400 VALIDATION_ERROR` (criterios/DTO),
+  `400 MALFORMED_REQUEST`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 RESOURCE_NOT_FOUND` (módulo
+  inaccesible, filtro/cuenta inexistente, fuera del subárbol visible o sin rol) y `409
+  OPTIMISTIC_LOCK_CONFLICT`. Un filtro `NO_ACCESS` o sin rol responde `404`; `READER` escribiendo
+  `403`. El contrato OpenAPI se genera desde las anotaciones del controlador y DTOs (sin contrato
+  estático).
+- **Auditoría**: `AuditEntityTypes.MAIL_FILTER` y acciones `MAIL_FILTER_CREATED`,
+  `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED` y
+  `MAIL_FILTER_DELETED` (detalle en `docs/api/audit-actions.md`); valores `{name, accountId,
+  processorCode, periodicityMinutes, active, criteria}` sin contenido de correos; `groupId` es el
+  de la cuenta del filtro (en un cambio de cuenta, el de la cuenta nueva); un fallo de auditoría no
+  revierte la operación. El borrado físico registra `new_value = null` y el lógico
+  `{deleted: true, active: false}`.
+- **Propiedades**: `app.mail-filters.min-periodicity-minutes`
+  (`APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES`, 5), `app.mail-filters.regex.max-length`
+  (`APP_MAIL_FILTERS_REGEX_MAX_LENGTH`, 200) y `app.mail-filters.regex.timeout`
+  (`APP_MAIL_FILTERS_REGEX_TIMEOUT`, `100ms`), documentadas en `.env.example`; valores inválidos
+  hacen fallar el arranque nombrando la propiedad/variable sin mostrar el valor. Sin secretos
+  nuevos ni datos de correo en logs.
+- **Pruebas**: dominio (`MailFilter`, `MailFilterCriteria`, `MailFilterSettings`, `MailMatcher`,
+  `MailProcessorCatalog`), persistencia/migración `V10`, configuración y `MailFilterService` con
+  dobles de autorización/alcance/roles y auditoría; la integración API completa se añade en la
+  última tanda de HIST-021 (CA15).
+
 ## Errores, códigos estables y bloqueo optimista
 
 Todas las respuestas de error usan `ErrorResponse` con `status`, `code`, `message`, `details`,
@@ -1075,6 +1200,15 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mailbox/accounts/{id}/sync-state` | `200` con `MailSyncStateResponse` (`accountId`, `watermark`, `lastSyncAt`, `result`, `newMessagesCount`, `inProgress`); campos nulos y `newMessagesCount=0` si nunca se sincronizó; requiere rol `READER`/`ADMIN` y alcance; `401`/`404` |
 | `GET /api/v1/mailbox/accounts/{id}/messages` | `200` con `MailMessagePageResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenado por `receivedAt DESC, id DESC`; filtros opcionales `sender`, `subject`, `from`, `to` y paginación `page`/`size`; requiere rol `READER`/`ADMIN` y alcance; `400`/`401`/`404` |
 | `GET /api/v1/mailbox/messages/{id}` | `200` con `MailMessageDetailResponse` y sus adjuntos (`partId`, `filename`, `mimeType`, `sizeBytes`, `sha256`, `status`, `downloadedAt`); sin `gmailMessageId`, `gmailAttachmentId` ni `localPath`; `404` si no existe o la cuenta propietaria está fuera de alcance; requiere rol `READER`/`ADMIN`; `401`/`404` |
+| `POST /api/v1/mail-filters` | `201` con `MailFilterResponse` siempre inactivo; cuerpo `{name, description?, accountId, criteria, processorCode, periodicityMinutes}`; nombre único por cuenta, criterios válidos, regex acotada, procesador del catálogo y periodicidad ≥ mínima; requiere rol `ADMIN` sobre `mail-filters`, sesión y CSRF; `400 INVALID_REGEX`/`PROCESSOR_NOT_FOUND`/`INVALID_PERIODICITY`/`VALIDATION_ERROR`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED` |
+| `GET /api/v1/mail-filters` | `200` con `MailFilterPageResponse` de filtros no eliminados visibles ordenados por `id` ascendente; filtros opcionales `accountId`, `active` y paginación `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN` sobre `mail-filters`; `400`/`401`/`404` |
+| `GET /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` (`groupId` de la cuenta); `401`/`404` si no existe, está eliminado o queda fuera del subárbol visible; requiere rol `READER`/`ADMIN` |
+| `PUT /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` y nueva `version`; cuerpo igual al alta más `version`; no altera `active`/`deleted` ni histórico; valida alcance en cuenta actual y nueva; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED`/`OPTIMISTIC_LOCK_CONFLICT` |
+| `POST /api/v1/mail-filters/{id}/activate` | `200` con `MailFilterResponse`; si la cuenta está `DISABLED` responde `409 MAIL_FILTER_ACCOUNT_DISABLED`; si ya estaba activo no cambia; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `POST /api/v1/mail-filters/{id}/deactivate` | `200` con `MailFilterResponse`; si ya estaba inactivo no cambia; no comprueba el estado de la cuenta; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` |
+| `DELETE /api/v1/mail-filters/{id}` | `204` sin cuerpo; borrado físico sin histórico o lógico (`deleted=true`, `active=false`) conservando histórico y liberando el nombre; audita `MAIL_FILTER_DELETED`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` |
+| `GET /api/v1/mail-filters/{id}/matches` | `200` con `MailFilterMatchPageResponse` de correos ya registrados que coinciden con los criterios actuales (también filtro inactivo), paginados de forma exacta (`page`/`size`); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
+| `GET /api/v1/mail-filters/processors` | `200` con el array de `ProcessorResponse` (`{code}`) ordenado; catálogo global sin alcance de grupo; requiere rol `READER`/`ADMIN` sobre `mail-filters`; `401`/`404` |
 | `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
@@ -1118,7 +1252,15 @@ HIST-020 añade al contrato `POST /api/v1/mailbox/accounts/{id}/sync`,
 esquemas `MailSyncStateResponse`, `MailMessagePageResponse`, `MailMessageResponse`,
 `MailMessageDetailResponse` y `MailMessageAttachmentResponse`, sin `gmailMessageId`,
 `gmailAttachmentId` ni `localPath`; la operación de sincronización manual es mutante (`POST`) y
-lleva la cabecera CSRF.
+lleva la cabecera CSRF. HIST-021 añade al contrato generado desde anotaciones las nueve
+operaciones de `/api/v1/mail-filters` (`POST`, `GET`, `GET /{id}`, `PUT /{id}`, `POST
+/{id}/activate`, `POST /{id}/deactivate`, `DELETE /{id}`, `GET /{id}/matches` y `GET
+/processors`) con `sessionCookie`, respuestas `ErrorResponse` (400/401/403/404/409 según la
+operación) y los esquemas `CreateMailFilterRequest`, `UpdateMailFilterRequest`,
+`MailFilterResponse`, `MailFilterCriteriaDto`, `TextCriterionDto`, `AttachmentCriteriaDto`,
+`MailFilterPageResponse`, `MailFilterMatchPageResponse`, `MailFilterMatchMessageResponse` y
+`ProcessorResponse`; los DTOs de criterios admiten `mode` y `value` y revalidan límites en
+dominio.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1186,6 +1328,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-26 | Development Backend (HIST-021): módulo `mailfilters` (dominio Java puro `MailFilter`, criterios combinados con AND en `JSONB`, `MailFilterSettings`, `MailMatcher` único con regex acotada por longitud y plazo, SPI `MailProcessor`/contexto/resultado y catálogo con fallo de arranque por código duplicado), migración `V10__create_mail_filter.sql`, persistencia JPA con índice único parcial de nombre por cuenta, integración con `mailbox` (`MailFilterUsagePort` en `MailAccountUsageAdapter`), caso de uso `MailFilterService` con autorización/alcance/roles, auditoría y borrado con/sin histórico, API REST `/api/v1/mail-filters` con vista previa `matches` y catálogo `processors`, códigos de error nuevos en `docs/api/error-codes.md` y acciones nuevas en `docs/api/audit-actions.md`, propiedades `app.mail-filters.*` en `application.yml`/`.env.example` y README; pruebas unitarias de dominio, persistencia, configuración y servicio |
 | 2026-12-25 | Development Backend (HIST-020): sincronización diaria y manual de metadatos y lista de adjuntos de cuentas Gmail `CONNECTED`; migración `V9__create_mail_sync_tables.sql` (`mail_message`, `mail_attachment`, `mail_sync_state` con FK `RESTRICT`/`CASCADE`, checks, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e índices); dominio/puertos/servicios `MailSyncService` (marca de agua incremental con `after:<epoch>`, fecha de inicio configurable `APP_MAILBOX_SYNC_START_DATE`, paginación 500, idempotencia por id de Gmail, adjuntos `NOT_DOWNLOADED` con `partId`, fallos parciales `PARTIAL`, marca de agua sin huecos, `FAILED` y paso a `ERROR` con `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` por `invalid_grant`) y `MailMessageService` (listado filtrado `sender`/`subject` con comodines escapados, rango `from`/`to` inclusivo, orden y paginación, detalle con adjuntos y alcance); `MailSyncLockAdapter` ShedLock por cuenta `mail-sync-<accountId>` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR`/`AT_LEAST_FOR`), `MailSyncScheduler` con cron configurable `APP_MAILBOX_SYNC_CRON`, ejecutor acotado `mail-sync-`; API REST `POST .../sync` (202/409 `SYNC_IN_PROGRESS`/409 no `CONNECTED`), `GET .../sync-state`, `GET .../messages`, `GET .../messages/{id}` sin `gmailMessageId`/`gmailAttachmentId`/`localPath`; `MailAccountUsageAdapter` real sobre `mail_message`; `ErrorCode.SYNC_IN_PROGRESS`, `docs/api/error-codes.md`, `.env.example`, `docker-compose.yml` y README; pruebas unitarias, persistencia PostgreSQL (`V9`, `ddl-auto=validate`), bloqueo, scheduler, API/OpenAPI sin contacto con Google y cobertura JaCoCo |
 | 2026-12-25 | Development Backend (HIST-019): módulo `mailbox` (dominio/aplicación Java puro, persistencia JPA, API REST y adaptadores REST con `RestClient`); migración `V8__create_mail_account.sql` (`mail_account` con FK a `app_group`, check de estado, índice de grupo e índice único parcial `lower(email)`); CRUD y estados con autorización HIST-015, bloqueo optimista y auditoría (`MAIL_ACCOUNT_*`, entidad `MAIL_ACCOUNT`); flujo OAuth2 propio con Google (`gmail.readonly`, `access_type=offline`, `prompt=consent`), `state` de un solo uso en sesión (`HttpSessionOAuthStateStore`, TTL configurable, máximo 5 entradas), cifrado AES-256-GCM del refresh token (`AesGcmTokenCipher`, clave por entorno), `GoogleOAuthClient`, `GmailMailboxGateway` (solo lecturas), `MailboxFrontendRedirects` y callback público `/api/v1/mailbox/oauth/callback`; `MailAccountUsagePort` devuelve `false` hasta HIST-020/021; códigos `MAIL_ACCOUNT_HAS_DATA` y `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` y códigos de motivo de último error; OpenAPI, `docs/api/error-codes.md`, `docs/api/audit-actions.md`, `.env.example`, `docker-compose.yml` y README actualizados; pruebas unitarias, de adaptadores (`MockRestServiceServer`), de dominio, configuración/arranque, persistencia PostgreSQL e integración MockMvc sin contacto con Google; ArchUnit ampliado |
 | 2026-12-25 | Development Backend (HIST-018): migraciones Flyway `V5__add_mailbox_and_mail_filters_modules.sql` (alta idempotente de los módulos de negocio `mailbox` y `mail-filters`, activos), `V6__grant_admin_roles_for_new_modules.sql` (`ADMIN` en ambos módulos para usuarios `APPROVED` que ya eran `ADMIN` de `users`, sin pisar roles) y `V7__create_shedlock_table.sql` (tabla `shedlock`); `DeclaredModule` ampliado con `MAILBOX` y `MAIL_FILTERS` no sistema; ShedLock 7.12.0 (`shedlock-spring`, `shedlock-provider-jdbc-template`), `shared.scheduling.SchedulingConfiguration` (`@EnableScheduling`, `@EnableSchedulerLock` y `LockProvider` JDBC con `usingDbTime()`), retirada de `@EnableScheduling` de `AuditConfiguration` y `@SchedulerLock` en `LogRetentionScheduler` con duraciones por tarea (`app.scheduling.log-retention.lock-at-most-for`/`lock-at-least-for`, variables opcionales); pruebas unitarias, integración PostgreSQL (migraciones, visibilidad, administrador inicial, exclusión mutua y override) y ArchUnit; `.env.example` y README actualizados |
