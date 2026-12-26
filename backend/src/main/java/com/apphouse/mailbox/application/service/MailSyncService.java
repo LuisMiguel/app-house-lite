@@ -18,9 +18,7 @@ import com.apphouse.mailbox.domain.model.MailMessageSummary;
 import com.apphouse.mailbox.domain.model.MailSyncResult;
 import com.apphouse.mailbox.domain.model.MailSyncState;
 import com.apphouse.mailbox.domain.model.MailSyncStateView;
-import com.apphouse.mailbox.domain.model.OAuthTokens;
 import com.apphouse.mailbox.domain.port.in.MailSyncUseCase;
-import com.apphouse.mailbox.domain.port.out.GoogleOAuthPort;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
@@ -28,7 +26,6 @@ import com.apphouse.mailbox.domain.port.out.MailSyncLock;
 import com.apphouse.mailbox.domain.port.out.MailSyncLockPort;
 import com.apphouse.mailbox.domain.port.out.MailSyncStateRepository;
 import com.apphouse.mailbox.domain.port.out.MailboxGateway;
-import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailbox.domain.model.MailSyncInProgressException;
 import com.apphouse.modules.domain.model.DeclaredModule;
 import java.time.Clock;
@@ -65,8 +62,7 @@ public class MailSyncService implements MailSyncUseCase {
     private final MailSyncStateRepository mailSyncStateRepository;
     private final MailSyncLockPort mailSyncLockPort;
     private final MailSyncAsyncExecutor mailSyncAsyncExecutor;
-    private final TokenCipher tokenCipher;
-    private final GoogleOAuthPort googleOAuthPort;
+    private final MailboxAccessTokenProvider accessTokenProvider;
     private final MailboxGateway mailboxGateway;
     private final AuthorizationUseCase authorization;
     private final Clock clock;
@@ -78,8 +74,7 @@ public class MailSyncService implements MailSyncUseCase {
             MailSyncStateRepository mailSyncStateRepository,
             MailSyncLockPort mailSyncLockPort,
             MailSyncAsyncExecutor mailSyncAsyncExecutor,
-            TokenCipher tokenCipher,
-            GoogleOAuthPort googleOAuthPort,
+            MailboxAccessTokenProvider accessTokenProvider,
             MailboxGateway mailboxGateway,
             AuthorizationUseCase authorization,
             Clock clock,
@@ -89,8 +84,7 @@ public class MailSyncService implements MailSyncUseCase {
         this.mailSyncStateRepository = mailSyncStateRepository;
         this.mailSyncLockPort = mailSyncLockPort;
         this.mailSyncAsyncExecutor = mailSyncAsyncExecutor;
-        this.tokenCipher = tokenCipher;
-        this.googleOAuthPort = googleOAuthPort;
+        this.accessTokenProvider = accessTokenProvider;
         this.mailboxGateway = mailboxGateway;
         this.authorization = authorization;
         this.clock = clock;
@@ -191,22 +185,40 @@ public class MailSyncService implements MailSyncUseCase {
         Optional<MailSyncState> previousState = mailSyncStateRepository.findByAccountId(accountId);
         Instant previousWatermark = previousState.map(MailSyncState::watermark).orElse(null);
 
-        String refreshToken = decryptRefreshToken(account, accountId);
-        if (!hasText(refreshToken)) {
-            saveFailedState(accountId, previousWatermark, now);
-            log.warn(
-                    "Mail sync finished accountId={} result={} reason={}",
-                    accountId,
-                    MailSyncResult.FAILED,
-                    REASON_TOKEN_UNAVAILABLE);
+        MailboxAccessTokenProvider.Result tokenResult =
+                accessTokenProvider.provide(accountId, account);
+        if (!tokenResult.isSuccess()) {
+            switch (tokenResult.failure()) {
+                case AUTH_REJECTED -> {
+                    markAccountError(
+                            account, MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED, now);
+                    saveFailedState(accountId, previousWatermark, now);
+                    log.warn(
+                            "Mail sync finished accountId={} result={} reason={}",
+                            accountId,
+                            MailSyncResult.FAILED,
+                            REASON_AUTH_REJECTED);
+                }
+                case TOKEN_UNAVAILABLE -> {
+                    saveFailedState(accountId, previousWatermark, now);
+                    log.warn(
+                            "Mail sync finished accountId={} result={} reason={}",
+                            accountId,
+                            MailSyncResult.FAILED,
+                            REASON_TOKEN_UNAVAILABLE);
+                }
+                case REFRESH_FAILED -> {
+                    saveFailedState(accountId, previousWatermark, now);
+                    log.warn(
+                            "Mail sync finished accountId={} result={} reason={}",
+                            accountId,
+                            MailSyncResult.FAILED,
+                            REASON_TOKEN_REFRESH_FAILED);
+                }
+            }
             return;
         }
-
-        String accessToken = refreshAccessToken(account, refreshToken, accountId, previousWatermark,
-                now);
-        if (accessToken == null) {
-            return;
-        }
+        String accessToken = tokenResult.accessToken();
 
         boolean incremental = previousWatermark != null;
         String search = buildSearch(incremental, previousWatermark);
@@ -284,61 +296,6 @@ public class MailSyncService implements MailSyncUseCase {
                 result,
                 newMessages,
                 failedMessages);
-    }
-
-    private String decryptRefreshToken(MailAccount account, Long accountId) {
-        if (!account.hasRefreshToken()) {
-            return null;
-        }
-        try {
-            return tokenCipher.decrypt(account.refreshTokenEncrypted());
-        } catch (RuntimeException ex) {
-            log.warn(
-                    "Mail sync token decryption failed accountId={} cause={}",
-                    accountId,
-                    ex.getClass().getSimpleName());
-            return null;
-        }
-    }
-
-    private String refreshAccessToken(
-            MailAccount account,
-            String refreshToken,
-            Long accountId,
-            Instant previousWatermark,
-            Instant now) {
-        OAuthTokens tokens;
-        try {
-            tokens = googleOAuthPort.refreshAccessToken(refreshToken);
-        } catch (GoogleAuthRejectedException ex) {
-            markAccountError(account, MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED, now);
-            saveFailedState(accountId, previousWatermark, now);
-            log.warn(
-                    "Mail sync finished accountId={} result={} reason={}",
-                    accountId,
-                    MailSyncResult.FAILED,
-                    REASON_AUTH_REJECTED);
-            return null;
-        } catch (RuntimeException ex) {
-            saveFailedState(accountId, previousWatermark, now);
-            log.warn(
-                    "Mail sync finished accountId={} result={} reason={} cause={}",
-                    accountId,
-                    MailSyncResult.FAILED,
-                    REASON_TOKEN_REFRESH_FAILED,
-                    ex.getClass().getSimpleName());
-            return null;
-        }
-        if (tokens == null || !hasText(tokens.accessToken())) {
-            saveFailedState(accountId, previousWatermark, now);
-            log.warn(
-                    "Mail sync finished accountId={} result={} reason={}",
-                    accountId,
-                    MailSyncResult.FAILED,
-                    REASON_TOKEN_REFRESH_FAILED);
-            return null;
-        }
-        return tokens.accessToken();
     }
 
     private void saveFailedState(Long accountId, Instant previousWatermark, Instant now) {
