@@ -66,6 +66,17 @@ class MailFiltersConfigurationTest {
         assertThat(usagePort).isInstanceOf(MailFilterUsageAdapter.class);
         assertThat(usagePort.hasFilters(42L)).isTrue();
         assertThat(usagePort.hasFilters(43L)).isFalse();
+
+        assertThat(configuration.mailFilterUseCase(
+                repository,
+                historyPort,
+                mock(com.apphouse.mailbox.domain.port.out.MailAccountRepository.class),
+                matcher,
+                catalog,
+                settings,
+                mock(com.apphouse.authorization.domain.port.in.AuthorizationUseCase.class),
+                mock(com.apphouse.audit.domain.port.out.AuditLogRecorder.class)))
+                .isInstanceOf(com.apphouse.mailfilters.application.service.MailFilterService.class);
     }
 
     @Test
