@@ -33,6 +33,8 @@ class AuditDomainCatalogTest {
                 AuditActions.MAIL_FILTER_ACTIVATED,
                 AuditActions.MAIL_FILTER_DEACTIVATED,
                 AuditActions.MAIL_FILTER_DELETED,
+                AuditActions.MAIL_FILTER_RUN_MANUAL,
+                AuditActions.MAIL_FILTER_REPROCESSED,
                 AuditActions.MAIL_ATTACHMENT_DOWNLOADED}) {
             assertThat(action).matches(AuditActions.ACTION_PATTERN);
         }

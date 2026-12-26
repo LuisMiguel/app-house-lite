@@ -3,16 +3,26 @@ package com.apphouse.mailfilters.api.mapper;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailfilters.api.dto.AttachmentCriteriaDto;
 import com.apphouse.mailfilters.api.dto.MailFilterCriteriaDto;
+import com.apphouse.mailfilters.api.dto.MailFilterExecutionPageResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterExecutionResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterMatchMessageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterMatchPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterRunPageResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterRunResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterSummaryResponse;
 import com.apphouse.mailfilters.api.dto.ProcessorResponse;
 import com.apphouse.mailfilters.api.dto.TextCriterionDto;
 import com.apphouse.mailfilters.domain.model.AttachmentCriteria;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
+import com.apphouse.mailfilters.domain.model.MailFilterExecutionPage;
+import com.apphouse.mailfilters.domain.model.MailFilterExecutionView;
+import com.apphouse.mailfilters.domain.model.MailFilterRun;
+import com.apphouse.mailfilters.domain.model.MailFilterRunPage;
+import com.apphouse.mailfilters.domain.model.MailFilterSummary;
 import com.apphouse.mailfilters.domain.model.MailFilterView;
 import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
 import com.apphouse.mailfilters.domain.model.MailMatchPage;
@@ -73,6 +83,62 @@ public class MailFilterApiMapper {
 
     public List<ProcessorResponse> toProcessorResponses(List<String> codes) {
         return codes.stream().map(ProcessorResponse::new).toList();
+    }
+
+    public MailFilterRunResponse toRunResponse(MailFilterRun run) {
+        return new MailFilterRunResponse(
+                run.id(),
+                run.filterId(),
+                run.startedAt(),
+                run.finishedAt(),
+                run.trigger(),
+                run.actorId(),
+                run.processedCount(),
+                run.errorCount(),
+                run.result());
+    }
+
+    public MailFilterRunPageResponse toRunPageResponse(MailFilterRunPage page) {
+        List<MailFilterRunResponse> content = page.content().stream()
+                .map(this::toRunResponse)
+                .toList();
+        return new MailFilterRunPageResponse(
+                content, page.page(), page.size(), page.totalElements(), page.totalPages());
+    }
+
+    public MailFilterExecutionResponse toExecutionResponse(
+            Long filterId, MailFilterExecutionView view) {
+        return new MailFilterExecutionResponse(
+                filterId,
+                view.messageId(),
+                view.status(),
+                view.attempts(),
+                view.lastError(),
+                view.lastAttemptAt(),
+                view.nextAttemptAt(),
+                view.processedAt(),
+                view.subject(),
+                view.sender(),
+                view.receivedAt());
+    }
+
+    public MailFilterExecutionPageResponse toExecutionPageResponse(
+            Long filterId, MailFilterExecutionPage page) {
+        List<MailFilterExecutionResponse> content = page.content().stream()
+                .map(view -> toExecutionResponse(filterId, view))
+                .toList();
+        return new MailFilterExecutionPageResponse(
+                content, page.page(), page.size(), page.totalElements(), page.totalPages());
+    }
+
+    public MailFilterSummaryResponse toSummaryResponse(MailFilterSummary summary) {
+        return new MailFilterSummaryResponse(
+                summary.lastRunAt(),
+                summary.running(),
+                summary.pending(),
+                summary.processed(),
+                summary.error(),
+                summary.failed());
     }
 
     private MailFilterMatchMessageResponse toMatchMessageResponse(MailMessageRecord message) {

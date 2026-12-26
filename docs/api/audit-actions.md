@@ -33,6 +33,8 @@ de datos.
 | `MAIL_FILTER_ACTIVATED` | `MAIL_FILTER` | Activar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
 | `MAIL_FILTER_DEACTIVATED` | `MAIL_FILTER` | Desactivar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
 | `MAIL_FILTER_DELETED` | `MAIL_FILTER` | Eliminar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `null` (borrado físico) o `{deleted: true, active: false}` (borrado lógico con histórico) |
+| `MAIL_FILTER_RUN_MANUAL` | `MAIL_FILTER` | Lanzar una ejecución manual de un filtro de correo | `null` | `{runId, trigger: "MANUAL", startedAt}` |
+| `MAIL_FILTER_REPROCESSED` | `MAIL_FILTER` | Reprocesar ejecuciones de un filtro de correo | `null` | `{scope, affected, runId}` (`scope` = `FAILED`, `ALL` o `SINGLE`; con `SINGLE` incluye `messageId`) |
 | `MAIL_ATTACHMENT_DOWNLOADED` | `MAIL_ATTACHMENT` | Descargar bajo demanda un adjunto de correo | `null` | `{status: "DOWNLOADED", sizeBytes}` (sin contenido ni nombre) |
 
 Notas de los valores de `mailbox`:
@@ -53,6 +55,12 @@ Notas de los valores de `mailfilters`:
 - Activar o desactivar un filtro ya en ese estado no genera entrada de auditoría.
 - En `MAIL_FILTER_DELETED` con histórico de procesado (borrado lógico) `new_value` se reduce a
   `{deleted: true, active: false}`.
+- `MAIL_FILTER_RUN_MANUAL` se emite al encolar un run manual con el actor y `startedAt` en
+  ISO-8601; `MAIL_FILTER_REPROCESSED` se emite al encolar un reproceso global (`scope`: `FAILED`
+  por defecto o `ALL` con `all=true`) o individual (`scope: "SINGLE"` con `messageId`), indicando
+  cuántas parejas se reiniciaron (`affected`) y el `runId`. Ninguno incluye asunto, remitente ni
+  contenido de correos o adjuntos; las ejecuciones programadas no generan `audit_log`, solo
+  `mail_filter_run`.
 
 Notas de los valores:
 
@@ -88,7 +96,7 @@ con alcance sobre el grupo raíz.
 | `GROUP_DELETED` | Grupo padre que tenía el grupo eliminado. |
 | `MODULE_UPDATED` | Nulo (el catálogo de módulos es global y solo lo ve el alcance raíz). |
 | `MAIL_ACCOUNT_CREATED`, `MAIL_ACCOUNT_UPDATED`, `MAIL_ACCOUNT_CONNECTED`, `MAIL_ACCOUNT_ERROR`, `MAIL_ACCOUNT_DELETED` | `group_id` es el grupo propietario de la cuenta de correo (`mail_account.group_id`); las cuentas de correo siempre pertenecen a un grupo. |
-| `MAIL_FILTER_CREATED`, `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED`, `MAIL_FILTER_DELETED` | `group_id` es el grupo propietario de la cuenta de correo del filtro (`mail_account.group_id`); si una modificación cambia `account_id`, se registra el grupo de la cuenta nueva. |
+| `MAIL_FILTER_CREATED`, `MAIL_FILTER_UPDATED`, `MAIL_FILTER_ACTIVATED`, `MAIL_FILTER_DEACTIVATED`, `MAIL_FILTER_DELETED`, `MAIL_FILTER_RUN_MANUAL`, `MAIL_FILTER_REPROCESSED` | `group_id` es el grupo propietario de la cuenta de correo del filtro (`mail_account.group_id`); si una modificación cambia `account_id`, se registra el grupo de la cuenta nueva. |
 | `MAIL_ATTACHMENT_DOWNLOADED` | `group_id` es el grupo propietario de la cuenta de correo del adjunto (`mail_account.group_id`). |
 
 Como la tabla no tiene claves foráneas (ADR-018), las entradas sobreviven a cambios o borrados
