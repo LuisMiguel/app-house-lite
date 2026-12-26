@@ -46,6 +46,23 @@ function flattenKeys(value: JsonObject, prefix = ''): string[] {
   return keys.sort();
 }
 
+function collectEmptyKeys(value: JsonObject, prefix = ''): string[] {
+  const empty: string[] = [];
+
+  for (const [key, child] of Object.entries(value)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof child === 'string') {
+      if (child.trim().length === 0) {
+        empty.push(path);
+      }
+    } else {
+      empty.push(...collectEmptyKeys(child, path));
+    }
+  }
+
+  return empty;
+}
+
 function getErrorTranslation(translation: JsonObject, code: string): string | undefined {
   const errors = translation['errors'];
   if (errors === undefined || typeof errors === 'string') {
@@ -91,6 +108,63 @@ describe('translation catalog', () => {
 
       expect(Object.keys(es)).toContain(feature);
       expect(flattenKeys(es)).toEqual(flattenKeys(en));
+    }
+  });
+
+  it('provides non-empty translations for every key in both languages', () => {
+    for (const feature of FEATURES) {
+      for (const lang of LANGUAGES) {
+        const translation = readTranslation(lang, feature);
+        expect(collectEmptyKeys(translation), `${feature} in ${lang}`).toEqual([]);
+      }
+    }
+  });
+
+  it('includes the translations used by the menu, layout, table and error pages', () => {
+    const expectedKeys: Record<(typeof FEATURES)[number], string[]> = {
+      menu: [
+        'menu.title',
+        'menu.maintenance',
+        'menu.users',
+        'menu.groups',
+        'menu.modules',
+        'menu.accessLogs',
+        'menu.mailbox',
+        'menu.mailFilters',
+      ],
+      layout: [
+        'layout.appName',
+        'layout.language',
+        'layout.openMenu',
+        'layout.languages.es',
+        'layout.languages.en',
+        'layout.home.title',
+        'layout.home.welcome',
+        'layout.home.description',
+        'layout.errorPages.forbiddenTitle',
+        'layout.errorPages.notFoundTitle',
+        'layout.errorPages.backHome',
+      ],
+      shared: [
+        'shared.actions.retry',
+        'shared.actions.cancel',
+        'shared.actions.confirm',
+        'shared.actions.reload',
+        'shared.states.loading',
+        'shared.table.label',
+        'shared.table.empty',
+        'shared.placeholder.description',
+      ],
+      errors: ['errors.FORBIDDEN', 'errors.RESOURCE_NOT_FOUND', 'errors.UNKNOWN_CODE'],
+    };
+
+    for (const feature of FEATURES) {
+      for (const lang of LANGUAGES) {
+        const keys = flattenKeys(readTranslation(lang, feature));
+        for (const key of expectedKeys[feature]) {
+          expect(keys, `${lang}/${feature}`).toContain(key);
+        }
+      }
     }
   });
 });

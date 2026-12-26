@@ -49,6 +49,20 @@ export const routes: Routes = [
         data: { titleKey: 'menu.mailFilters' },
         children: [],
       },
+      {
+        path: 'forbidden',
+        loadComponent: () =>
+          import('./features/errors/forbidden.component').then((module) => module.ForbiddenComponent),
+      },
+      {
+        path: 'not-found',
+        loadComponent: () =>
+          import('./features/errors/not-found.component').then((module) => module.NotFoundComponent),
+      },
+      {
+        path: '**',
+        redirectTo: 'not-found',
+      },
     ],
   },
 ];
