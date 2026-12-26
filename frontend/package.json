@@ -33,7 +33,8 @@
     "@tailwindcss/node": "4.0.0",
     "@tailwindcss/oxide": "4.0.0",
     "lightningcss": "1.29.1",
-    "tailwindcss": "4.0.0"
+    "tailwindcss": "4.0.0",
+    "vite": "7.3.8"
   },
   "devDependencies": {
     "@angular-eslint/eslint-plugin": "21.0.0",
