@@ -112,6 +112,7 @@ permissions:
   - { action: "shell", resource: "git add *", effect: allow }
   - { action: "shell", resource: "git commit *", effect: allow }
   - { action: "shell", resource: "python3 scripts/*.py *", effect: allow }
+  - { action: "shell", resource: "find dist -type f -exec sha256sum {} +", effect: allow }
   - { action: "shell", resource: "git push *", effect: ask }
   - { action: "shell", resource: "gh pr create *", effect: ask }
   - { action: "shell", resource: "gh pr edit *", effect: ask }
@@ -198,6 +199,7 @@ Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los ha
 - No uses `sudo` ni compruebes privilegios. No pongas credenciales reales en comandos; - No pongas credenciales reales en comandos. Valores de prueba en `/tmp/<ID>/compose-vars.txt` (usa siempre ese nombre: cualquier ruta con `.env` en el nombre se deniega), y pásalo con `--env-file /tmp/<ID>/compose-vars.txt`. Créalo con la herramienta `write` (no con `tee` ni redirecciones de shell). Si existe el de otra historia, no lo copies: créalo de nuevo con el `write`.
 - Si un comando necesario pide confirmación, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
 - Para conocer el estado del repositorio (rama, base, commits, árbol, ficheros cambiados y PR) ejecuta `python3 scripts/repo-state.py`; no uses `git branch`, `git status`, `git log` ni `git diff --stat` por separado. Tras un commit, vuelve a ejecutarlo si necesitas confirmar el estado.
+- Para limpiar la caché o la salida del frontend no uses `rm -rf`: `npx ng cache clean` limpia `frontend/.angular/cache`, y `npm run build` sobrescribe `frontend/dist` por sí mismo.
 
 ## Respuesta (bloque estándar)
 `RESULTADO` · `VOLVER A` · ficheros tocados · cifras medidas con su comando · pendiente de persona.
