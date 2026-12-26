@@ -93,6 +93,11 @@ app:
     regex:
       max-length: ${APP_MAIL_FILTERS_REGEX_MAX_LENGTH:200}
       timeout: ${APP_MAIL_FILTERS_REGEX_TIMEOUT:100ms}
+    execution:
+      poll-cron: "${APP_MAIL_FILTERS_EXECUTION_POLL_CRON:0 * * * * *}"
+      max-attempts: ${APP_MAIL_FILTERS_EXECUTION_MAX_ATTEMPTS:5}
+      retry-base-delay: ${APP_MAIL_FILTERS_EXECUTION_RETRY_BASE_DELAY:5m}
+      retry-max-delay: ${APP_MAIL_FILTERS_EXECUTION_RETRY_MAX_DELAY:24h}
   logs:
     retention-months: ${APP_LOGS_RETENTION_MONTHS:12}
     retention-cron: "${APP_LOGS_RETENTION_CRON:0 0 3 * * *}"
@@ -109,3 +114,6 @@ app:
     mail-attachment-retention:
       lock-at-most-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_AT_MOST_FOR:10m}
       lock-at-least-for: ${APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_AT_LEAST_FOR:1m}
+    mail-filter-run:
+      lock-at-most-for: ${APP_SCHEDULING_MAIL_FILTER_RUN_LOCK_AT_MOST_FOR:30m}
+      lock-at-least-for: ${APP_SCHEDULING_MAIL_FILTER_RUN_LOCK_AT_LEAST_FOR:0s}

@@ -6,14 +6,20 @@ import static org.mockito.Mockito.mock;
 
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.mailbox.domain.port.in.MailAttachmentDownloadUseCase;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
+import com.apphouse.mailbox.domain.port.out.MailAttachmentStoragePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailfilters.domain.processor.MailProcessingContext;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.ProcessingResult;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionSpringDataRepository;
+import com.apphouse.mailfilters.infrastructure.persistence.MailFilterRunSpringDataRepository;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterSpringDataRepository;
 import java.util.ArrayList;
 import java.util.List;
+import net.javacrumbs.shedlock.core.LockProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -48,6 +54,21 @@ class DuplicateProcessorStartupTest {
                             "authorizationUseCase", mock(AuthorizationUseCase.class));
                     context.getBeanFactory().registerSingleton(
                             "auditLogRecorder", mock(AuditLogRecorder.class));
+                    context.getBeanFactory().registerSingleton(
+                            "mailFilterRunSpringDataRepository",
+                            mock(MailFilterRunSpringDataRepository.class));
+                    context.getBeanFactory().registerSingleton(
+                            "mailFilterExecutionSpringDataRepository",
+                            mock(MailFilterExecutionSpringDataRepository.class));
+                    context.getBeanFactory().registerSingleton(
+                            "mailAttachmentRepository", mock(MailAttachmentRepository.class));
+                    context.getBeanFactory().registerSingleton(
+                            "mailAttachmentStoragePort", mock(MailAttachmentStoragePort.class));
+                    context.getBeanFactory().registerSingleton(
+                            "mailAttachmentDownloadUseCase",
+                            mock(MailAttachmentDownloadUseCase.class));
+                    context.getBeanFactory().registerSingleton(
+                            "lockProvider", mock(LockProvider.class));
                 })
                 .run());
 

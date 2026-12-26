@@ -97,7 +97,8 @@ import org.springframework.test.web.servlet.MvcResult;
         "app.mailbox.oauth.state-ttl=10m",
         "app.mail-filters.min-periodicity-minutes=5",
         "app.mailbox.attachments.download-cron=-",
-        "app.mailbox.attachments.retention-cron=-"
+        "app.mailbox.attachments.retention-cron=-",
+        "app.mail-filters.execution.poll-cron=-"
 })
 @org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 @ActiveProfiles("local")

@@ -14,6 +14,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -347,6 +349,142 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void v12CreatesMailFilterRunAndExecutionTablesWithConstraintsIndexesAndPartialUnique()
+            throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "12");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '12' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.tables "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name IN ('mail_filter_run', 'mail_filter_execution')"))
+                        .isEqualTo(2);
+                assertThat(columnDataType(connection, "mail_filter_run", "started_at"))
+                        .isEqualTo("timestamp with time zone");
+                assertThat(columnDataType(connection, "mail_filter_execution", "processed_at"))
+                        .isEqualTo("timestamp with time zone");
+
+                assertThat(indexes(connection, "mail_filter_run")).contains(
+                        "ix_mail_filter_run_filter_started",
+                        "ux_mail_filter_run_filter_running");
+                assertThat(indexDefinition(connection, "ux_mail_filter_run_filter_running"))
+                        .containsIgnoringCase("unique")
+                        .containsIgnoringCase("finished_at is null");
+                assertThat(indexDefinition(connection, "ix_mail_filter_run_filter_started"))
+                        .containsIgnoringCase("started_at desc")
+                        .containsIgnoringCase("id desc");
+
+                assertThat(indexes(connection, "mail_filter_execution")).contains(
+                        "ix_mail_filter_execution_filter_status",
+                        "ix_mail_filter_execution_filter_due",
+                        "ix_mail_filter_execution_message");
+                assertThat(indexDefinition(connection, "ix_mail_filter_execution_filter_due"))
+                        .containsIgnoringCase("pending")
+                        .containsIgnoringCase("error");
+
+                assertThat(primaryKeyColumns(connection, "mail_filter_execution"))
+                        .containsExactly("filter_id", "message_id");
+                assertThat(deleteRule(connection, "fk_mail_filter_run_filter"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_mail_filter_execution_filter"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_mail_filter_execution_message"))
+                        .isEqualTo("RESTRICT");
+
+                long groupId = insertGroup(connection, "hist023-v12-group");
+                long accountId = insertMailAccount(connection, "hist023-v12-account", groupId);
+                long filterId = insertMailFilter(connection, accountId, "Hist023 filter",
+                        "{}", "EXAMPLE_A", 5);
+                long secondFilterId = insertMailFilter(connection, accountId, "Hist023 filter 2",
+                        "{}", "EXAMPLE_A", 5);
+                long messageId = insertMailMessage(connection, accountId, "hist023-v12-gmail");
+                Instant finished = Instant.parse("2026-12-26T10:05:00Z");
+
+                long scheduledRun = insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, null, null);
+                assertThat(scheduledRun).isPositive();
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, null, null))
+                        .isInstanceOf(SQLException.class);
+                assertThat(insertMailFilterRun(connection, secondFilterId, "MANUAL",
+                        7L, 0, 0, null, null)).isPositive();
+
+                execute(connection, "UPDATE mail_filter_run "
+                        + "SET finished_at = CURRENT_TIMESTAMP, result = 'SUCCESS' "
+                        + "WHERE id = " + scheduledRun);
+                assertThat(insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, null, null)).isPositive();
+
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "MANUAL",
+                        null, 0, 0, finished, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        7L, 0, 0, finished, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "OTHER",
+                        null, 0, 0, finished, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, -1, 0, finished, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 1, 2, finished, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, finished, "UNKNOWN"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, finished, null))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterRun(connection, filterId, "SCHEDULED",
+                        null, 0, 0, null, "SUCCESS"))
+                        .isInstanceOf(SQLException.class);
+
+                execute(connection, "INSERT INTO mail_filter_execution "
+                        + "(filter_id, message_id, status, attempts) VALUES ("
+                        + filterId + ", " + messageId + ", 'PENDING', 0)");
+                assertThatThrownBy(() -> execute(connection, "INSERT INTO mail_filter_execution "
+                        + "(filter_id, message_id, status, attempts) VALUES ("
+                        + filterId + ", " + messageId + ", 'PENDING', 0)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterExecution(connection, secondFilterId,
+                        messageId, "UNKNOWN", 0, null))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterExecution(connection, secondFilterId,
+                        messageId, "PENDING", -1, null))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterExecution(connection, secondFilterId,
+                        messageId, "PROCESSED", 1, null))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertMailFilterExecution(connection, secondFilterId,
+                        messageId, "PENDING", 0, finished))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection, "INSERT INTO mail_filter_execution "
+                        + "(filter_id, message_id, status, attempts, last_error) VALUES ("
+                        + secondFilterId + ", " + messageId + ", 'ERROR', 1, '"
+                        + "e".repeat(501) + "')"))
+                        .isInstanceOf(SQLException.class);
+                assertThat(insertMailFilterExecution(connection, secondFilterId, messageId,
+                        "PROCESSED", 1, finished)).isEqualTo(1);
+
+                assertThatThrownBy(() -> execute(connection,
+                        "DELETE FROM mail_message WHERE id = " + messageId))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "DELETE FROM mail_filter WHERE id = " + filterId))
+                        .isInstanceOf(SQLException.class);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
     private static void migrate(String schema, String target) {
         Flyway.configure()
                 .dataSource(postgres().getJdbcUrl(), postgres().getUsername(),
@@ -580,6 +718,108 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
             try (ResultSet resultSet = statement.executeQuery()) {
                 resultSet.next();
                 return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertMailFilterRun(
+            Connection connection,
+            long filterId,
+            String triggerType,
+            Long actorId,
+            int processedCount,
+            int errorCount,
+            Instant finishedAt,
+            String result) throws SQLException {
+        String sql = "INSERT INTO mail_filter_run "
+                + "(filter_id, started_at, finished_at, trigger_type, actor_id, "
+                + "processed_count, error_count, result) "
+                + "VALUES (?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?) RETURNING id";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, filterId);
+            if (finishedAt == null) {
+                statement.setNull(2, java.sql.Types.TIMESTAMP);
+            } else {
+                statement.setTimestamp(2, Timestamp.from(finishedAt));
+            }
+            statement.setString(3, triggerType);
+            if (actorId == null) {
+                statement.setNull(4, java.sql.Types.BIGINT);
+            } else {
+                statement.setLong(4, actorId);
+            }
+            statement.setInt(5, processedCount);
+            statement.setInt(6, errorCount);
+            if (result == null) {
+                statement.setNull(7, java.sql.Types.VARCHAR);
+            } else {
+                statement.setString(7, result);
+            }
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static int insertMailFilterExecution(
+            Connection connection,
+            long filterId,
+            long messageId,
+            String status,
+            int attempts,
+            Instant processedAt) throws SQLException {
+        String sql = "INSERT INTO mail_filter_execution "
+                + "(filter_id, message_id, status, attempts, processed_at) "
+                + "VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, filterId);
+            statement.setLong(2, messageId);
+            statement.setString(3, status);
+            statement.setInt(4, attempts);
+            if (processedAt == null) {
+                statement.setNull(5, java.sql.Types.TIMESTAMP);
+            } else {
+                statement.setTimestamp(5, Timestamp.from(processedAt));
+            }
+            return statement.executeUpdate();
+        }
+    }
+
+    private static List<String> primaryKeyColumns(Connection connection, String table)
+            throws SQLException {
+        List<String> columns = new ArrayList<>();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT kcu.column_name "
+                        + "FROM information_schema.table_constraints tc "
+                        + "JOIN information_schema.key_column_usage kcu "
+                        + "ON tc.constraint_name = kcu.constraint_name "
+                        + "AND tc.table_schema = kcu.table_schema "
+                        + "WHERE tc.table_schema = current_schema() AND tc.table_name = ? "
+                        + "AND tc.constraint_type = 'PRIMARY KEY' "
+                        + "ORDER BY kcu.ordinal_position")) {
+            statement.setString(1, table);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    columns.add(resultSet.getString(1));
+                }
+            }
+        }
+        return columns;
+    }
+
+    private static String deleteRule(Connection connection, String constraintName)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT delete_rule FROM information_schema.referential_constraints "
+                        + "WHERE constraint_schema = current_schema() AND constraint_name = ?")) {
+            statement.setString(1, constraintName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    throw new IllegalStateException(
+                            "Constraint not found: " + constraintName);
+                }
+                return resultSet.getString(1);
             }
         }
     }

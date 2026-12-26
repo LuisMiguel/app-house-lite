@@ -46,6 +46,7 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `MAIL_ACCOUNT_HAS_DATA` | 409 | La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar; hay que deshabilitarla. |
 | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`), o se intenta sincronizar una cuenta que no está `CONNECTED`. |
 | `SYNC_IN_PROGRESS` | 409 | Ya hay una sincronización en curso para la cuenta de correo solicitada; el cliente debe esperar a que termine y consultar `GET /api/v1/mailbox/accounts/{id}/sync-state`. |
+| `FILTER_RUN_IN_PROGRESS` | 409 | Ya hay una ejecución en curso para el filtro de correo solicitado; el cliente debe esperar a que termine o consultar `GET /api/v1/mail-filters/{id}/summary`. |
 | `INVALID_REGEX` | 400 | El patrón `REGEX` del asunto de un filtro de correo no compila o supera la longitud máxima configurada (`app.mail-filters.regex.max-length`). |
 | `MAIL_FILTER_NAME_DUPLICATED` | 409 | Ya existe un filtro no eliminado con ese nombre en la misma cuenta (sin distinguir mayúsculas); eliminar un filtro libera su nombre. |
 | `PROCESSOR_NOT_FOUND` | 400 | El código de procesador del filtro no existe en el catálogo de procesadores registrados. |
@@ -100,3 +101,19 @@ incluir nunca el token ni el email en los motivos.
 
 El callback también audita el motivo `USER_DENIED` cuando el usuario deniega el consentimiento
 (`error=access_denied`), sin guardarlo en `last_error_message` ni modificar la cuenta.
+
+## Códigos de motivo del último error de una ejecución de filtro (`lastError`)
+
+`MailFilterExecutionResponse.lastError` no es un `ErrorCode` de la respuesta HTTP: es el motivo
+estable almacenado en `mail_filter_execution.last_error` (hasta 500 caracteres, sin contenido del
+correo ni de los adjuntos) cuando la pareja filtro-correo queda en `ERROR` o `FAILED`. Los códigos
+propios del motor de ejecución son:
+
+| Código (`lastError`) | Significado |
+|---|---|
+| `ATTACHMENT_DOWNLOAD_FAILED` | Algún adjunto del correo no está `DOWNLOADED` o su fichero no existe en disco y no se pudo descargar o leer antes de procesar; la pareja no invoca al procesador y se reintenta. |
+| `PROCESSOR_EXCEPTION` | El `MailProcessor` lanzó una excepción; solo se registra la clase simple en el log (nunca el mensaje). |
+| `PROCESSOR_INVALID_RESULT` | El `MailProcessor` devolvió un `ProcessingResult` nulo. |
+
+En los fallos informados por el procesador mediante `ProcessingResult.failure(reason)`, `lastError`
+es el motivo no vacío devuelto por el propio procesador (hasta 500 caracteres).

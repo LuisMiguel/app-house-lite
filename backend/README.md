@@ -283,6 +283,11 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_MAIL_FILTERS_MIN_PERIODICITY_MINUTES` → `app.mail-filters.min-periodicity-minutes` | `5` | periodicidad mínima en minutos que debe tener un filtro (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
 | `APP_MAIL_FILTERS_REGEX_MAX_LENGTH` → `app.mail-filters.regex.max-length` | `200` | longitud máxima del patrón de expresión regular del asunto (`>= 1`); si es inválida el arranque falla sin mostrar el valor |
 | `APP_MAIL_FILTERS_REGEX_TIMEOUT` → `app.mail-filters.regex.timeout` | `100ms` | tiempo máximo de evaluación de una expresión regular (duración positiva `ms`/`s`/`m`/`h`/`d` o ISO-8601); si es inválida el arranque falla sin mostrar el valor |
+| `APP_MAIL_FILTERS_EXECUTION_POLL_CRON` → `app.mail-filters.execution.poll-cron` | `0 * * * * *` | cron de Spring (UTC) del sondeo de filtros activos vencidos; `-` desactiva la tarea programada; opcional |
+| `APP_MAIL_FILTERS_EXECUTION_MAX_ATTEMPTS` → `app.mail-filters.execution.max-attempts` | `5` | máximo de intentos por pareja filtro-correo antes de pasar a `FAILED` (`>= 1`); si es inválido el arranque falla sin mostrar el valor |
+| `APP_MAIL_FILTERS_EXECUTION_RETRY_BASE_DELAY` → `app.mail-filters.execution.retry-base-delay` | `5m` | espera base del primer fallo (positiva); si es inválida el arranque falla sin mostrar el valor |
+| `APP_MAIL_FILTERS_EXECUTION_RETRY_MAX_DELAY` → `app.mail-filters.execution.retry-max-delay` | `24h` | tope de la espera exponencial (`>= retry-base-delay`); si es inválida el arranque falla sin mostrar el valor |
+| `APP_SCHEDULING_MAIL_FILTER_RUN_LOCK_AT_MOST_FOR` / `..._AT_LEAST_FOR` → `app.scheduling.mail-filter-run.lock-at-most-for` / `lock-at-least-for` | `30m` / `0s` | duraciones ShedLock por filtro (`mail-filter-run-<filterId>`) durante la ejecución de filtros; opcionales, la máxima positiva y la mínima no negativa |
 | `APP_MAILBOX_ATTACHMENTS_BASE_DIR` → `app.mailbox.attachments.base-dir` | `/data/attachments` | ruta base del volumen persistente de adjuntos; relativa al contenedor, nunca se expone por la API; si está vacía el arranque falla |
 | `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES` → `app.mailbox.attachments.max-size-bytes` | `26214400` (25 MiB) | tamaño máximo de adjunto (`> 0`); si se supera queda `ERROR` con `SIZE_LIMIT_EXCEEDED`; si es inválido el arranque falla sin mostrar el valor |
 | `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT` → `app.mailbox.attachments.download-timeout` | `30s` | tiempo máximo de descarga bajo demanda y de espera del lock (duración positiva); al agotarse responde `504 ATTACHMENT_DOWNLOAD_TIMEOUT`; si es inválido el arranque falla sin mostrar el valor |
@@ -335,6 +340,16 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V11__add_mail_attachment_download_fields.sql`: añade `error_reason VARCHAR(500)` a
   `mail_attachment` (nulo salvo en estado `ERROR`, con código breve sin contenido) y el índice
   `ix_mail_attachment_status_downloaded_at (status, downloaded_at)` para la retención.
+- `V12__create_mail_filter_execution.sql`: crea `mail_filter_run` (id identity, `filter_id` FK
+  `RESTRICT`, `started_at`/`finished_at` `TIMESTAMPTZ`, `trigger_type` con CHECK
+  `SCHEDULED|MANUAL`, `actor_id` coherente con el trigger, `processed_count`/`error_count` con
+  CHECK `>= 0` y `error_count <= processed_count`, `result` con CHECK `SUCCESS|PARTIAL|FAILED`
+  coherente con `finished_at`, índices por filtro/fecha y único parcial
+  `ux_mail_filter_run_filter_running` de un run en curso por filtro) y `mail_filter_execution`
+  (PK compuesta `(filter_id, message_id)`, FKs `RESTRICT` a `mail_filter` y `mail_message`,
+  `status` con CHECK `PENDING|PROCESSED|ERROR|FAILED`, `attempts >= 0`, `last_error` ≤500,
+  `last_attempt_at`/`next_attempt_at`/`processed_at`, CHECK de `processed_at` solo en `PROCESSED`
+  e índices por filtro/estado, vencimiento y mensaje).
 
 Tablas:
 
@@ -352,6 +367,8 @@ Tablas:
 | `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` (relativo al directorio base desde V11) y `downloaded_at` nulos hasta descargar; `error_reason` `VARCHAR(500)` añadido en V11 (nulo salvo en `ERROR`); `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)`, índice en `message_id` e índice `(status, downloaded_at)` para retención. |
 | `mail_sync_state` | `account_id` PK y FK a `mail_account` (`ON DELETE CASCADE`); `watermark` `TIMESTAMPTZ` opcional; `last_sync_at` `TIMESTAMPTZ` obligatorio; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; `new_messages_count` entero con CHECK `>= 0`. Una fila por cuenta, creada/actualizada al sincronizar. |
 | `mail_filter` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `name` (`VARCHAR(120)`); `description` (`VARCHAR(500)` nulable); `criteria` `JSONB` con al menos un criterio; `processor_code` (`VARCHAR(64)` con CHECK `^[A-Z][A-Z0-9_]{0,63}$`); `periodicity_minutes` con CHECK `>= 1`; `active` (falso al crear); `deleted` (borrado lógico); `created_at` `TIMESTAMPTZ`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice único parcial `(account_id, lower(name))` donde `deleted = FALSE`, índices `account_id` e `(account_id, active)` parcial. El grupo propietario es siempre el de la cuenta y no se almacena. |
+| `mail_filter_run` | `id` identity PK; `filter_id` FK a `mail_filter` (`ON DELETE RESTRICT`); `started_at` `TIMESTAMPTZ`; `finished_at` y `result` nulos mientras el run está en curso y ambos fijados al terminar; `trigger_type` con CHECK `SCHEDULED | MANUAL`; `actor_id` nulo en `SCHEDULED` y obligatorio en `MANUAL` (sin FK para conservar histórico); `processed_count` y `error_count` con CHECK `>= 0` y `error_count <= processed_count`; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; índices `ix_mail_filter_run_filter_started (filter_id, started_at DESC, id DESC)` y único parcial `ux_mail_filter_run_filter_running (filter_id) WHERE finished_at IS NULL`. |
+| `mail_filter_execution` | PK compuesta `(filter_id, message_id)`; FKs `RESTRICT` a `mail_filter` y `mail_message`; `status` con CHECK `PENDING | PROCESSED | ERROR | FAILED`; `attempts` con CHECK `>= 0`; `last_error` (`VARCHAR(500)` nulo o no vacío, sin contenido del correo); `last_attempt_at`, `next_attempt_at` y `processed_at` `TIMESTAMPTZ` con CHECK de `processed_at` obligatorio solo en `PROCESSED` y nulo en el resto; índices `(filter_id, status)`, `(filter_id, next_attempt_at)` parcial para `PENDING`/`ERROR` e índice por `message_id`. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
@@ -866,9 +883,9 @@ y los procesadores reales de facturas quedan fuera de HIST-021.
     no cambia ni audita.
   - `DELETE /{id}` responde `204`: borrado físico si no hay histórico; si
     `MailFilterHistoryPort.hasProcessingHistory` es `true` se aplica borrado lógico (`deleted =
-    true`, `active = false`), conserva el histórico, libera el nombre y deja de listarse. Hasta
-    HIST-023 no existe la tabla de ejecuciones y el adaptador inicial
-    (`MailFilterHistoryAdapter`) devuelve `false`; HIST-023 debe sustituirlo (RSK-143).
+    true`, `active = false`), conserva el histórico, libera el nombre y deja de listarse. Desde
+    HIST-023 el adaptador (`MailFilterHistoryAdapter`) consulta `mail_filter_run` y
+    `mail_filter_execution` (RSK-143 resuelto).
   - `GET /{id}/matches` devuelve la página exacta de correos ya registrados que coinciden con los
     criterios actuales, también para filtros inactivos (CA10), con `page`/`size`.
   - `GET /processors` lista los códigos del catálogo ordenados (catálogo global, sin alcance de
@@ -1017,6 +1034,123 @@ distribuido ShedLock; no ejecuta procesadores (`HIST-023`) ni modifica correos e
   cuentas no `CONNECTED`, retención con `PURGED` y metadatos conservados, lock distribuido de
   retención y re-descarga tras la purga en la siguiente ejecución).
 
+
+## Ejecución periódica de filtros, estado de procesado y reintentos (HIST-023)
+
+Ejecuta periódicamente los filtros activos sobre los correos ya sincronizados, invoca su
+procesador, registra el estado por pareja `(filter_id, message_id)` con reintentos crecientes y
+ofrece ejecución manual, reproceso global o por correo, histórico, resumen y auditoría. No
+incluye procesadores reales de facturas ni la pantalla (HIST-033).
+
+- **Modelo de datos y estados** (`V12__create_mail_filter_execution.sql`): `mail_filter_run`
+  registra cada ejecución (filtro, inicio, fin nulo en curso, disparador `SCHEDULED`/`MANUAL`,
+  actor nulo si automática, contadores, resultado `SUCCESS`/`PARTIAL`/`FAILED` e índice único
+  parcial de un run en curso por filtro) y `mail_filter_execution` el estado por pareja
+  filtro-correo (`PENDING`, `PROCESSED`, `ERROR`, `FAILED`; intentos, último error ≤500 sin
+  contenido, último intento, próximo intento y procesado). Reglas de estado en dominio y checks:
+  `PENDING` = creada o reiniciada para reintento (`next_attempt_at = now`); `PROCESSED` = éxito
+  con `processed_at` y sin error ni próximo intento; `ERROR` = fallo reintentable con
+  `next_attempt_at` futuro; `FAILED` = agotado el máximo de intentos, sin próximo intento y solo
+  se reintenta manualmente. `processed_count` del run cuenta parejas intentadas (éxitos + fallos)
+  y `error_count` los fallidos; `result` es `SUCCESS` sin errores, `PARTIAL` con éxitos y errores
+  o `FAILED` si todas las intentadas fallaron o el run se abortó. Un filtro con histórico de runs
+  o ejecuciones se elimina lógicamente (`deleted=true`, `active=false`); sin histórico se borra
+  físicamente (RSK-143 resuelto).
+- **Aplicación** (`com.apphouse.mailfilters.application.service`, Java puro):
+  `MailFilterRunLauncher` coordina bloqueo, cierre de runs huérfanos, acción bajo bloqueo,
+  creación del run y envío al ejecutor; `MailFilterRunProcessor` ejecuta un run;
+  `MailFilterExecutionService` implementa la ejecución manual y las consultas; y
+  `MailFilterScheduledExecutionService` implementa el sondeo de filtros activos.
+- **Selección y procesado**: `MailFilterRunProcessor` reutiliza `MailMatcher.findMatches` en
+  páginas de 100 (sin duplicar criterios), crea la pareja `PENDING` si no existe y omite
+  `PROCESSED`/`FAILED` y las parejas `ERROR`/`PENDING` aún no vencidas. Antes de procesar,
+  prepara los adjuntos de cada correo: si no están `DOWNLOADED` o el fichero no existe en disco
+  invoca `MailAttachmentDownloadUseCase.downloadIfNeeded` y relee el registro; si sigue sin estar
+  disponible o no puede leerse el fichero, falla la pareja con `ATTACHMENT_DOWNLOAD_FAILED` sin
+  invocar al procesador. Con los adjuntos disponibles construye `List<MailAttachment>` (nombre,
+  MIME y bytes) y llama al procesador del catálogo con `MailProcessingContext(message,
+  attachments, account.groupId(), filter)`. Una excepción del procesador se traduce en
+  `PROCESSOR_EXCEPTION` (sin `getMessage()` ni contenido) y un resultado nulo en
+  `PROCESSOR_INVALID_RESULT`; un fallo o descarga fallida no detiene las demás parejas y un
+  correo puede tener parejas independientes en varios filtros. El procesador ausente del catálogo
+  aborta el run como `FAILED` sin consumir intentos (se retomará en el siguiente ciclo).
+- **Reintentos y contrato idempotente**: cada fallo incrementa `attempts`; si
+  `attempts >= maxAttempts` la pareja pasa a `FAILED` sin próximo intento, y si no pasa a
+  `ERROR` con espera `min(retryBaseDelay * 2^(attempts-1), retryMaxDelay)` (el primer fallo espera
+  `retryBaseDelay`). Por defecto máximo 5 intentos, espera base 5 minutos y tope 24 horas
+  (`MailFilterExecutionSettings`, validado al arrancar). La ejecución es *at-least-once* (RSK-153):
+  si el proceso cae tras procesar y antes de persistir `PROCESSED`, la pareja se reintenta, por
+  lo que `MailProcessor` debe ser **idempotente** (ADR-022); el ejemplo de pruebas contabiliza por
+  `(filterId, messageId)` y no repite efectos al reprocesar. La selección puede consumir tiempo y
+  memoria en cuentas grandes (RSK-152) y el ejecutor acotado (2 hilos, cola 50) limita la
+  concurrencia (RSK-154).
+- **Planificador y concurrencia**: `MailFilterExecutionScheduler` sondea con
+  `app.mail-filters.execution.poll-cron` (cada minuto UTC por defecto; `-` desactiva) e invoca
+  `MailFilterScheduledExecutionService.runDueFilters`, que recorre
+  `MailFilterRepository.findAllActive()` (activos y no eliminados), omite filtros de cuentas que
+  no están `CONNECTED` y calcula vencimiento como `ahora >= última ejecución + periodicityMinutes`
+  (sin run previo vence inmediatamente). Activar/desactivar o cambiar la periodicidad surte efecto
+  sin reiniciar. Por cada filtro vencido `MailFilterRunLauncher` adquiere un bloqueo ShedLock no
+  bloqueante por filtro (`mail-filter-run-<filterId>`, `lock-at-most-for` 30m y
+  `lock-at-least-for` 0s configurables), revalida filtro/cuenta/vencimiento bajo el bloqueo,
+  cierra runs huérfanos (`finishedAt = null` → `FAILED`), crea el run `SCHEDULED` y envía la tarea
+  al ejecutor acotado `mailFilterExecutionThreadPoolTaskExecutor` (adapter
+  `MailFilterRunAsyncExecutorAdapter`); la tarea libera el bloqueo en `finally`. El índice único
+  parcial `ux_mail_filter_run_filter_running` respalda la exclusión en base de datos. Si el
+  ejecutor rechaza la tarea, el run se cierra como `FAILED` y el error se propaga (manual → 500
+  `INTERNAL_ERROR`; programado → se registra y ese filtro no cuenta como lanzado). Un run manual
+  no se bloquea por periodicidad y puede lanzarse sobre filtros inactivos; si el bloqueo está
+  ocupado responde `409 FILTER_RUN_IN_PROGRESS`. (RSK-154/155/156/157 documentados en el diseño.)
+- **Endpoints** (`/api/v1/mail-filters`, sesión y CSRF en métodos mutantes; `ADMIN` escribe,
+  `READER` o `ADMIN` consulta; respuestas descritas en la tabla de APIs):
+  - `POST /{id}/run` (`ADMIN`, `202`) lanza un run `MANUAL` con el actor; `409
+    FILTER_RUN_IN_PROGRESS` si ya hay uno en curso.
+  - `POST /{id}/reprocess?all=false|true` (`ADMIN`, `202`) reinicia las parejas `ERROR`/`FAILED`,
+    o todas con `all=true`, y lanza un run manual; si no hay filas afectadas lanza igualmente un
+    run que termina con 0/0.
+  - `POST /{id}/executions/{messageId}/reprocess` (`ADMIN`, `202`) reinicia una única pareja sea
+    cual sea su estado y lanza un run que procesa solo ese correo sin reevaluar criterios;
+    `404` si la pareja no existe o queda fuera de alcance.
+  - `GET /{id}/executions?status=&page=&size=` (`READER`/`ADMIN`) lista las parejas paginadas por
+    `received_at DESC, message_id DESC` (1 ≤ size ≤ 100, por defecto 20), con asunto, remitente y
+    fecha del correo y filtro opcional `status` (`PENDING|PROCESSED|ERROR|FAILED`; un valor
+    inválido responde `400 VALIDATION_ERROR`). Nunca incluye cuerpo ni adjuntos.
+  - `GET /{id}/runs?page=&size=` (`READER`/`ADMIN`) devuelve el histórico paginado por inicio
+    descendente.
+  - `GET /{id}/summary` (`READER`/`ADMIN`) devuelve `lastRunAt`, `running` (existe run sin
+    finalizar) y contadores `pending`, `processed`, `error`, `failed` (cero para los ausentes).
+  Los seis endpoints se documentan con anotaciones OpenAPI y la traducción de errores en el
+  controlador: `401 UNAUTHENTICATED`, `403 FORBIDDEN`/`CSRF_TOKEN_INVALID`, `404
+  RESOURCE_NOT_FOUND` (módulo, filtro, cuenta o ejecución inexistente o fuera de alcance), `400
+  VALIDATION_ERROR` (paginación o `status` inválido), `409 FILTER_RUN_IN_PROGRESS` y `500
+  INTERNAL_ERROR` (incluido rechazo del ejecutor).
+- **Auditoría y logs**: los runs manuales auditan `MAIL_FILTER_RUN_MANUAL` y los reprocesos
+  `MAIL_FILTER_REPROCESSED` (entidad `MAIL_FILTER`, `entity_id` filtro, `group_id` de la cuenta y
+  `new_value` con `runId`, `trigger`/`startedAt` o `scope`/`affected`/`messageId`); las
+  ejecuciones programadas no generan `audit_log`, solo `mail_filter_run`. La auditoría es
+  tolerante a fallos y nunca incluye asunto, remitente ni contenido. Los logs de ejecución
+  registran solo ids, estados, intentos, contadores y clase de excepción; nunca asunto,
+  remitente, cuerpo, nombre ni ruta de adjunto, bytes ni tokens.
+- **Configuración**: `app.mail-filters.execution.*` (`poll-cron`, `max-attempts`,
+  `retry-base-delay`, `retry-max-delay`) y `app.scheduling.mail-filter-run.*`
+  (`lock-at-most-for`, `lock-at-least-for`), documentadas en `.env.example`; valores inválidos
+  hacen fallar el arranque nombrando la propiedad y su variable de entorno sin mostrar el valor.
+  Sin dependencias Maven nuevas; `docker-compose.yml` recibe las variables en la tarea de
+  `devops`.
+- **Pruebas**: unitarias de dominio, persistencia, configuración, lock y ejecutor acotados,
+  `MailFilterRunProcessor`, `MailFilterRunLauncher`, `MailFilterExecutionService`,
+  `MailFilterScheduledExecutionService`, scheduler y controlador/mapeo; integración con PostgreSQL
+  efímero: `MailFilterExecutionApiIntegrationTest` (éxito, reintento con espera, `FAILED`,
+  idempotencia, varios filtros, adjuntos previos, conflicto `409`, reproceso global y por correo,
+  resumen, roles/alcance/CSRF, `status` inválido, auditoría, logs sin contenido y OpenAPI),
+  `MailFilterExecutionRejectionIntegrationTest` (rechazo del ejecutor: `500` y run `FAILED`),
+  `MailFilterSchedulerIntegrationTest` (periodicidades distintas, omisión de cuentas no
+  `CONNECTED`, cambios sin reinicio, lock retenido y run huérfano) y
+  `MailFilterRunLockAdapterIntegrationTest` (ShedLock real concurrente en PostgreSQL), con el
+  procesador de ejemplo idempotente `IdempotentExampleProcessor` (contador y efecto por
+  `(filterId, messageId)`, resultados, excepciones y bloqueos programables). En las pruebas que no
+  miden el planificador se usa `app.mail-filters.execution.poll-cron=-`.
+
 ## Errores, códigos estables y bloqueo optimista
 
 Todas las respuestas de error usan `ErrorResponse` con `status`, `code`, `message`, `details`,
@@ -1052,6 +1186,7 @@ en ese documento.
 | Eliminar una cuenta de correo con datos sincronizados o filtros | `409` | `MAIL_ACCOUNT_HAS_DATA` |
 | Transición de estado de cuenta de correo no permitida (manual, autorizar `DISABLED` o sincronizar una cuenta no `CONNECTED`) | `409` | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
 | Ya hay una sincronización de correo en curso para la cuenta | `409` | `SYNC_IN_PROGRESS` |
+| Ya hay una ejecución en curso para el filtro de correo | `409` | `FILTER_RUN_IN_PROGRESS` |
 | `Content-Type` no soportado | `415` | `UNSUPPORTED_MEDIA_TYPE` |
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
@@ -1341,6 +1476,12 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `DELETE /api/v1/mail-filters/{id}` | `204` sin cuerpo; borrado físico sin histórico o lógico (`deleted=true`, `active=false`) conservando histórico y liberando el nombre; audita `MAIL_FILTER_DELETED`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` |
 | `GET /api/v1/mail-filters/{id}/matches` | `200` con `MailFilterMatchPageResponse` de correos ya registrados que coinciden con los criterios actuales (también filtro inactivo), paginados de forma exacta (`page`/`size`); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/processors` | `200` con el array de `ProcessorResponse` (`{code}`) ordenado; catálogo global sin alcance de grupo; requiere rol `READER`/`ADMIN` sobre `mail-filters`; `401`/`404` |
+| `POST /api/v1/mail-filters/{id}/run` | `202` con `MailFilterRunResponse` del run `MANUAL` en curso (`finishedAt` y `result` nulos); requiere rol `ADMIN` sobre `mail-filters`, sesión y CSRF; `401`/`403`/`404`/`409 FILTER_RUN_IN_PROGRESS`/`500` (rechazo del ejecutor) |
+| `POST /api/v1/mail-filters/{id}/reprocess` | `202` con `MailFilterRunResponse`; parámetro de consulta `all` (`false` por defecto: `ERROR`/`FAILED`; `true`: todas las parejas); requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 FILTER_RUN_IN_PROGRESS`/`500` |
+| `POST /api/v1/mail-filters/{id}/executions/{messageId}/reprocess` | `202` con `MailFilterRunResponse`; reinicia y procesa solo esa pareja sin reevaluar criterios; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` (sin pareja)/`409 FILTER_RUN_IN_PROGRESS`/`500` |
+| `GET /api/v1/mail-filters/{id}/executions` | `200` con `MailFilterExecutionPageResponse` (`filterId`, `messageId`, `status`, `attempts`, `lastError`, fechas, `subject`, `sender`, `receivedAt`) ordenada por fecha del correo descendente; filtro opcional `status` (`PENDING`/`PROCESSED`/`ERROR`/`FAILED`), `page` (`>= 0`) y `size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
+| `GET /api/v1/mail-filters/{id}/runs` | `200` con `MailFilterRunPageResponse` del histórico de runs ordenado por inicio descendente; `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
+| `GET /api/v1/mail-filters/{id}/summary` | `200` con `MailFilterSummaryResponse` (`lastRunAt`, `running`, `pending`, `processed`, `error`, `failed`); requiere rol `READER`/`ADMIN`; `401`/`404` |
 | `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
@@ -1395,7 +1536,14 @@ operación) y los esquemas `CreateMailFilterRequest`, `UpdateMailFilterRequest`,
 dominio. HIST-022 añade al contrato `POST /api/v1/mailbox/attachments/{id}/download` con
 `sessionCookie`, respuesta `200` binaria (`string`/`binary`), cabecera CSRF por ser `POST` y
 respuestas de error `ErrorResponse` (401/403/404/409/504) para
-`MAIL_ACCOUNT_NOT_AVAILABLE` y `ATTACHMENT_DOWNLOAD_TIMEOUT`.
+`MAIL_ACCOUNT_NOT_AVAILABLE` y `ATTACHMENT_DOWNLOAD_TIMEOUT`. HIST-023 añade al contrato
+`POST /api/v1/mail-filters/{id}/run`, `POST /api/v1/mail-filters/{id}/reprocess`,
+`POST /api/v1/mail-filters/{id}/executions/{messageId}/reprocess`,
+`GET /api/v1/mail-filters/{id}/executions`, `GET /api/v1/mail-filters/{id}/runs` y
+`GET /api/v1/mail-filters/{id}/summary` con `sessionCookie`, respuestas `202`/`200` y esquemas
+`MailFilterRunResponse`, `MailFilterRunPageResponse`, `MailFilterExecutionResponse`,
+`MailFilterExecutionPageResponse`, `MailFilterSummaryResponse` y `ErrorResponse` en los errores
+(400/401/403/404/409/500 según la operación).
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1471,6 +1619,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-26 | Development Backend (HIST-023, tandas 1, 2 y 3): migración `V12__create_mail_filter_execution.sql` (`mail_filter_run` y `mail_filter_execution` con PK compuesta, FKs `RESTRICT`, checks, índices y único parcial de run en curso); dominio `mailfilters` (estados/trigger/resultado, `MailFilterExecution`, `MailFilterRun`, vistas/páginas/resumen, `MailFilterExecutionSettings` y excepciones), puertos de ejecución/reproceso/planificador, repositorios de runs/ejecuciones, lock y ejecutor; persistencia JPA con páginas que cruzan `mail_message` y `MailFilterHistoryAdapter` real (RSK-143 resuelto); aplicación `MailFilterRunProcessor` (selección con `MailMatcher`, descarga previa de adjuntos, procesador idempotente, reintentos exponenciales, `FAILED`, aislamiento y logs sin contenido), `MailFilterRunLauncher`, `MailFilterExecutionService` (autorización/alcance/roles, run manual, reproceso global/por correo, listados, resumen y auditoría) y `MailFilterScheduledExecutionService`; `MailFilterRunLockAdapter` ShedLock por filtro, ejecutor acotado `mailFilterExecutionThreadPoolTaskExecutor` y `MailFilterExecutionScheduler`; API con seis operaciones nuevas, DTOs/mapper, OpenAPI, `FILTER_RUN_IN_PROGRESS`, `MAIL_FILTER_RUN_MANUAL`/`MAIL_FILTER_REPROCESSED` y catálogos `docs/api/*`; propiedades `app.mail-filters.execution.*` y `app.scheduling.mail-filter-run.*`, `.env.example`, README y ArchUnit con ShedLock permitido en infraestructura; pruebas unitarias de dominio, persistencia, configuración, lock, ejecutor, scheduler, servicios, procesador, launcher y controlador; en la tanda 3, procesador de ejemplo idempotente `IdempotentExampleProcessor` y pruebas de integración con PostgreSQL efímero (`MailFilterExecutionApiIntegrationTest`, `MailFilterExecutionRejectionIntegrationTest`, `MailFilterSchedulerIntegrationTest`, `MailFilterRunLockAdapterIntegrationTest`), `poll-cron=-` en pruebas existentes, `mvn verify` con 1055 pruebas en verde, cobertura JaCoCo del código nuevo/modificado 98,4 % (1159/1178 líneas) y revisión final de README y catálogos de error/auditoría |
 | 2026-12-26 | Development Backend (HIST-022, tandas 1, 2 y 3): migración `V11__add_mail_attachment_download_fields.sql` (`error_reason` e índice `(status, downloaded_at)`); dominio `mailbox` ampliado (`MailAttachmentRecord.errorReason` y transiciones `withDownloaded`/`withError`/`withPurged`, `MailAttachmentSettings`, `MailAttachmentContent`, excepciones, puertos de repositorio/almacenamiento/lock/descarga/retención y motivos de error) y persistencia JPA de adjuntos con `findPurgeable`; `MailFilterRepository.findActiveByAccountId`; `MailboxAccessTokenProvider` compartido con `MailSyncService`; `MailAttachmentDownloadService` (bajo demanda y sistema, lock por adjunto con espera, ejecutor acotado, timeout y cancelación, límite de tamaño, SHA-256, auditoría `MAIL_ATTACHMENT_DOWNLOADED` y logs sin contenido) y `MailAttachmentRetentionService`; `FileSystemMailAttachmentStorage` seguro y atómico, `MailAttachmentLockAdapter`, ejecutor `attachment-download-` y schedulers de descarga y retención; `MailAttachmentAutoDownloadService` sobre filtros activos con `MailMatcher` y deduplicación; `POST /api/v1/mailbox/attachments/{id}/download` con cabeceras seguras y OpenAPI; `ErrorCode.MAIL_ACCOUNT_NOT_AVAILABLE` y `ErrorCode.ATTACHMENT_DOWNLOAD_TIMEOUT`; `AuditEntityTypes.MAIL_ATTACHMENT`; configuración `app.mailbox.attachments.*`/`app.scheduling.mail-attachment-*`, `.env.example`, `docs/api/error-codes.md`, `docs/api/audit-actions.md` y README; pruebas unitarias de almacenamiento, lock, token, servicios de descarga/retención, auto-descarga, schedulers, mapper/controlador y configuración; en la tanda 3, pruebas de integración API/scheduler con PostgreSQL efímero, Gmail simulado y disco temporal (`MailAttachmentDownloadApiIntegrationTest` y `MailAttachmentSchedulerIntegrationTest`) que cubren roles/alcance, cabeceras seguras, `partId`, `409`/`504`, límite de tamaño, path traversal, concurrencia, auditoría, logs sin contenido, OpenAPI, filtros activos con deduplicación, reintentos, locks, retención, re-descarga tras purga y cobertura JaCoCo ≥ 80 % del código nuevo |
 | 2026-12-26 | Development Backend (HIST-021): módulo `mailfilters` (dominio Java puro `MailFilter`, criterios combinados con AND en `JSONB`, `MailFilterSettings`, `MailMatcher` único con regex acotada por longitud y plazo, SPI `MailProcessor`/contexto/resultado y catálogo con fallo de arranque por código duplicado), migración `V10__create_mail_filter.sql`, persistencia JPA con índice único parcial de nombre por cuenta, integración con `mailbox` (`MailFilterUsagePort` en `MailAccountUsageAdapter`), caso de uso `MailFilterService` con autorización/alcance/roles, auditoría y borrado con/sin histórico, API REST `/api/v1/mail-filters` con vista previa `matches` y catálogo `processors`, códigos de error nuevos en `docs/api/error-codes.md` y acciones nuevas en `docs/api/audit-actions.md`, propiedades `app.mail-filters.*` en `application.yml`/`.env.example` y README; pruebas unitarias de dominio, persistencia, configuración y servicio e integración API con procesadores de ejemplo (`MailFiltersApiIntegrationTest`, CA15) y fallo de arranque por código de procesador duplicado |
 | 2026-12-25 | Development Backend (HIST-020): sincronización diaria y manual de metadatos y lista de adjuntos de cuentas Gmail `CONNECTED`; migración `V9__create_mail_sync_tables.sql` (`mail_message`, `mail_attachment`, `mail_sync_state` con FK `RESTRICT`/`CASCADE`, checks, únicos `(account_id, gmail_message_id)` y `(message_id, part_id)` e índices); dominio/puertos/servicios `MailSyncService` (marca de agua incremental con `after:<epoch>`, fecha de inicio configurable `APP_MAILBOX_SYNC_START_DATE`, paginación 500, idempotencia por id de Gmail, adjuntos `NOT_DOWNLOADED` con `partId`, fallos parciales `PARTIAL`, marca de agua sin huecos, `FAILED` y paso a `ERROR` con `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` por `invalid_grant`) y `MailMessageService` (listado filtrado `sender`/`subject` con comodines escapados, rango `from`/`to` inclusivo, orden y paginación, detalle con adjuntos y alcance); `MailSyncLockAdapter` ShedLock por cuenta `mail-sync-<accountId>` (`APP_SCHEDULING_MAIL_SYNC_LOCK_AT_MOST_FOR`/`AT_LEAST_FOR`), `MailSyncScheduler` con cron configurable `APP_MAILBOX_SYNC_CRON`, ejecutor acotado `mail-sync-`; API REST `POST .../sync` (202/409 `SYNC_IN_PROGRESS`/409 no `CONNECTED`), `GET .../sync-state`, `GET .../messages`, `GET .../messages/{id}` sin `gmailMessageId`/`gmailAttachmentId`/`localPath`; `MailAccountUsageAdapter` real sobre `mail_message`; `ErrorCode.SYNC_IN_PROGRESS`, `docs/api/error-codes.md`, `.env.example`, `docker-compose.yml` y README; pruebas unitarias, persistencia PostgreSQL (`V9`, `ddl-auto=validate`), bloqueo, scheduler, API/OpenAPI sin contacto con Google y cobertura JaCoCo |
