@@ -1,0 +1,11 @@
+{
+  "layout": {
+    "appName": "App House Lite",
+    "language": "Idioma",
+    "openMenu": "Abrir menú",
+    "languages": {
+      "es": "Español",
+      "en": "Inglés"
+    }
+  }
+}

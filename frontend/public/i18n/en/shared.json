@@ -1,0 +1,11 @@
+{
+  "shared": {
+    "actions": {
+      "retry": "Retry",
+      "close": "Close",
+      "confirm": "Confirm",
+      "cancel": "Cancel",
+      "reload": "Reload"
+    }
+  }
+}

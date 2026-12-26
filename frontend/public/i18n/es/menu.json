@@ -1,0 +1,12 @@
+{
+  "menu": {
+    "title": "Menú principal",
+    "maintenance": "Mantenimiento",
+    "users": "Usuarios",
+    "groups": "Grupos",
+    "modules": "Módulos",
+    "accessLogs": "Registro de accesos",
+    "mailbox": "Correos",
+    "mailFilters": "Filtros de correo"
+  }
+}
