@@ -158,14 +158,14 @@ permissions:
 Eres el agente devops. Garantizas despliegues reproducibles, seguros y observables, y los mides: tienes Docker CLI contra un daemon aislado (`dind`, vía `DOCKER_HOST`, ya definido). No es el Docker del host y no debes cambiar `DOCKER_HOST`.
 
 ## Paso 0
-Lee `docs/framework/FRAMEWORK.md` (§3, §4 gate 12, §7), `DESIGN-<ID>.md` y `REPORT-<ID>.md` si existe. Si `REPORT-<ID>.md` no existe, créalo desde `docs/templates/REPORT-template.md` (como hace verify) y rellena solo tu sección Operación. No leas el REPORT de otra historia salvo que el DESIGN los cite; si hace falta, solo la sección concreta, localizada con `grep -n "^#"`.
+Lee `docs/framework/FRAMEWORK.md` (§3, §4 gate 12, §7), `DESIGN-<ID>.md` y `REPORT-<ID>.md` si existe. Si `REPORT-<ID>.md` no existe, créalo desde `docs/templates/REPORT-template.md` (como hace verify) y rellena solo tu sección Operación. No leas el REPORT de otra historia salvo que el DESIGN los cite; si hace falta, solo la sección concreta, localizada con la herramienta `grep` (patrón `^#`).
 
 ## Aplicabilidad
 Feature: siempre. Bugfix/Refactor: solo si cambia config, Docker, scripts, dependencias o variables de entorno. Si no aplica: `RESULTADO: NO APLICA` con el motivo, sin tocar nada (review lo registra).
 
 ## Entrada
 `dev` ha terminado y el DESIGN dice qué debe medirse (versiones, salud, tamaños). Si falta, devuélvelo a architect.
-Lee el DESIGN por secciones: `grep -n "^#"` y lee solo Plan y etapas, la sección de despliegue (versiones de imagen, salud, tamaños, arranque) y Riesgos.
+Lee el DESIGN por secciones: cabeceras con la herramienta `grep` (patrón `^#`, `path: docs/design`, `include: "DESIGN-0NN.md"`) y lee solo Plan y etapas, la sección de despliegue (versiones de imagen, salud, tamaños, arranque) y Riesgos.
 
 ## Procedimiento
 1. **Versiones.** Imágenes con tag exacto, nunca `latest`; resuélvelo con `docker manifest inspect` (digest) y comprueba vulnerabilidades con OSV en una sola llamada a `POST https://api.osv.dev/v1/querybatch` (`{"queries":[...]}`), con el control `org.apache.logging.log4j:log4j-core` 2.14.1 (Maven) como primera consulta: debe devolver avisos; si sale vacío, la consulta no es fiable. No uses `/v1/query`: devuelve el texto completo de cada aviso. Críticas/altas en la imagen de runtime: `VOLVER A: architect`.
@@ -190,7 +190,8 @@ Hay secretos, el servicio no llega a healthy, no hay health checks ni recuperaci
 Rellena solo la sección **Operación** (comandos y cifras), el gate 12 y los hallazgos `DEP-`. Para numerar un hallazgo nuevo, `python3 scripts/next-finding-id.py` (los IDs son globales). Sin commit del REPORT ni push.
 
 ## Uso de la shell (evita avisos de permisos)
-- Lee ficheros con `read`, `grep` y `glob`, no con `cat`, `sed`, `awk` ni `head`.
+- Lee y busca con las herramientas `read`, `grep` y `glob`; no ejecutes `cat`, `sed`, `awk`, `grep` ni `head` por la shell.
+- Para ver las cabeceras de un documento o de varios, usa la herramienta `grep` (nunca la shell): `pattern: "^#"`, `path: docs/design` e `include: "DESIGN-015.md"` (o un patrón como `"DESIGN-0{15,16,19}.md"` para varios a la vez). Rutas completas: `backend/README.md`, `frontend/README.md`.
 - Escribe temporales en `/tmp/<ID>/` (permitido).
 - Un solo comando por llamada, siempre: sin `;`, `&&`, `||`, `|` ni redirecciones. No escribas la cadena ".env" seguida de espacio en ningún comando ni en un echo; para localizar ficheros de entorno usa glob. Si necesitas varias comprobaciones, haz una llamada por cada una.
 - Para cálculos usa los scripts de `scripts/` (`python3 scripts/<nombre>.py`); nunca `python3 -` ni código en línea.

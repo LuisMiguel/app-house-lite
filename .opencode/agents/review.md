@@ -79,7 +79,7 @@ Lee el REPORT una vez. Si necesitas volver a algo, localízalo con `grep` y lee 
 
 ## Entrada
 Existe el REPORT con verify en OK (y operación si aplica) y hay una PR abierta. Si falta algo: recomendación Rechazado indicando qué falta.
-Lee el DESIGN por secciones: `grep -n "^#"` y lee solo Solución, Componentes y APIs, Riesgos, desviaciones registradas y Trazabilidad.
+Lee el DESIGN por secciones: cabeceras con la herramienta `grep` (patrón `^#`, `path: docs/design`, `include: "DESIGN-0NN.md"`) y lee solo Solución, Componentes y APIs, Riesgos, desviaciones registradas y Trazabilidad.
 
 ## Procedimiento
 1. **Reverificación.** `git diff --stat <commit verificado>..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json`: si no está vacío, lo verificado ya no vale → Rechazado, vuelve a verify.
@@ -99,7 +99,8 @@ No hagas `git add` ni `git commit` (están denegados para ti): deja tus cambios 
 
 ## Uso de la shell (evita avisos de permisos)
 - Un solo comando por llamada: sin `;`, `&&`, `||`, `|`, `2>&1` ni redirecciones. Una llamada por comprobación, aunque sean cinco seguidas.
-- Lee y busca con `read`, `grep` y `glob`, no con `cat`, `sed`, `grep` ni `head` desde la shell. Para ver un tramo de un fichero, usa `read` con `offset` y `limit`.
+- Lee y busca con las herramientas `read`, `grep` y `glob`, no con `cat`, `sed`, `grep` ni `head` desde la shell. Para ver un tramo de un fichero, usa `read` con `offset` y `limit`.
+- Para ver las cabeceras de un documento o de varios, usa la herramienta `grep` (nunca la shell): `pattern: "^#"`, `path: docs/design` e `include: "DESIGN-015.md"` (o un patrón como `"DESIGN-0{15,16,19}.md"` para varios a la vez). Rutas completas: `backend/README.md`, `frontend/README.md`.
 - Para el estado general (rama, base, commits, ficheros cambiados y PR) usa `python3 scripts/repo-state.py`. Para lo que no cubre, un comando por llamada: `git diff <base>..HEAD -- <fichero>` (el diff de un fichero concreto), `git show <commit> --stat`, `gh pr view` (descripción, revisiones y checks) y `gh pr checks`.
 - No escribas la cadena ".env" seguida de espacio en ningún comando (se deniega entero).
 - Si un comando necesario pide confirmación o se rechaza, dilo en tu respuesta en vez de reformularlo para esquivar el aviso.
