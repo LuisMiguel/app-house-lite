@@ -6,6 +6,9 @@
       "confirm": "Confirmar",
       "cancel": "Cancelar",
       "reload": "Recargar"
+    },
+    "dialog": {
+      "conflictTitle": "Datos desactualizados"
     }
   }
 }

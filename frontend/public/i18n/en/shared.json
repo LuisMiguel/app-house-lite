@@ -6,6 +6,9 @@
       "confirm": "Confirm",
       "cancel": "Cancel",
       "reload": "Reload"
+    },
+    "dialog": {
+      "conflictTitle": "Outdated data"
     }
   }
 }
