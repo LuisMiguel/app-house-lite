@@ -7,7 +7,7 @@ import {
   provideZonelessChangeDetection,
 } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { provideTransloco } from '@jsverse/transloco';
 
 import { environment } from '../environments/environment';
@@ -33,7 +33,7 @@ export const appConfig: ApplicationConfig = {
         return configuration;
       },
     },
-    provideRouter(routes),
+    provideRouter(routes, withComponentInputBinding()),
     ...provideTransloco({
       config: {
         availableLangs: [...AVAILABLE_LANGUAGES],
