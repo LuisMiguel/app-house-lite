@@ -1,0 +1,142 @@
+{
+  "logs": {
+    "title": "Logs",
+    "subtitle": "Read-only view of the access and audit logs.",
+    "tabs": {
+      "label": "Log tabs",
+      "access": "Access",
+      "audit": "Audit"
+    },
+    "filters": {
+      "label": "Log filters",
+      "toggle": "Filters",
+      "show": "Show filters",
+      "hide": "Hide filters",
+      "userId": {
+        "label": "User ID",
+        "error": "Enter a whole user ID greater than or equal to 1."
+      },
+      "type": {
+        "label": "Event type",
+        "all": "All types"
+      },
+      "action": {
+        "label": "Action",
+        "all": "All actions",
+        "error": "The action must be a code with uppercase letters, digits and underscores."
+      },
+      "from": {
+        "label": "From"
+      },
+      "to": {
+        "label": "To"
+      },
+      "rangeError": "The start date cannot be later than the end date.",
+      "apply": "Apply",
+      "clear": "Clear"
+    },
+    "columns": {
+      "occurredAt": "Date and time",
+      "email": "Email",
+      "type": "Event type",
+      "ip": "IP",
+      "userAgent": "User agent",
+      "actor": "Actor",
+      "action": "Action",
+      "entityType": "Entity",
+      "entityId": "Entity ID",
+      "actions": "Actions"
+    },
+    "access": {
+      "tableLabel": "Access events list",
+      "cardsLabel": "Access events",
+      "empty": "There are no access events to display.",
+      "loadError": "The access events could not be loaded."
+    },
+    "audit": {
+      "tableLabel": "Audit log list",
+      "cardsLabel": "Audit logs",
+      "empty": "There are no audit logs to display.",
+      "loadError": "The audit logs could not be loaded.",
+      "viewDetail": "View details",
+      "viewDetailAria": "View details of action {{ action }}",
+      "unknownActionLabel": "Uncatalogued action"
+    },
+    "values": {
+      "empty": "—"
+    },
+    "pagination": {
+      "label": "Log pagination",
+      "pageSize": "Rows per page",
+      "page": "Page"
+    },
+    "detail": {
+      "title": "Audit details",
+      "close": "Close",
+      "occurredAt": "Date and time",
+      "actor": "Actor",
+      "action": "Action",
+      "entityType": "Entity",
+      "entityId": "Entity ID",
+      "valuesTitle": "Previous and new values",
+      "field": "Field",
+      "previous": "Previous",
+      "next": "New",
+      "change": "Change",
+      "noValues": "This entry has no previous or new values.",
+      "tableLabel": "Audit entry changes",
+      "changes": {
+        "added": "Added",
+        "removed": "Removed",
+        "modified": "Modified",
+        "unchanged": "Unchanged"
+      }
+    },
+    "accessTypes": {
+      "LOGIN_OK": "Successful sign-in",
+      "LOGIN_DENIED_PENDING": "Sign-in denied: pending account",
+      "LOGIN_DENIED_REJECTED": "Sign-in denied: rejected account",
+      "LOGIN_DENIED_DISABLED": "Sign-in denied: disabled account",
+      "LOGIN_DENIED_DOMAIN": "Sign-in denied: domain not allowed",
+      "LOGIN_DENIED_EMAIL_NOT_VERIFIED": "Sign-in denied: email not verified",
+      "LOGIN_FAILED": "Failed sign-in",
+      "LOGOUT": "Sign-out"
+    },
+    "actions": {
+      "USER_APPROVED": "Approve user",
+      "USER_REJECTED": "Reject user",
+      "USER_REOPENED": "Reopen user",
+      "USER_DISABLED": "Disable user",
+      "USER_ENABLED": "Enable user",
+      "USER_UPDATED": "Edit user details",
+      "USER_GROUP_CHANGED": "Change user group",
+      "USER_ROLE_CHANGED": "Change module role",
+      "GROUP_CREATED": "Create group",
+      "GROUP_UPDATED": "Update group",
+      "GROUP_MOVED": "Move group",
+      "GROUP_DELETED": "Delete group",
+      "MODULE_UPDATED": "Update module",
+      "MAIL_ACCOUNT_CREATED": "Create mail account",
+      "MAIL_ACCOUNT_UPDATED": "Update account name or status",
+      "MAIL_ACCOUNT_CONNECTED": "Connect or reconnect the account via OAuth2",
+      "MAIL_ACCOUNT_ERROR": "Error or denial in the OAuth2 flow",
+      "MAIL_ACCOUNT_DELETED": "Delete mail account",
+      "MAIL_FILTER_CREATED": "Create mail filter",
+      "MAIL_FILTER_UPDATED": "Update mail filter",
+      "MAIL_FILTER_ACTIVATED": "Activate mail filter",
+      "MAIL_FILTER_DEACTIVATED": "Deactivate mail filter",
+      "MAIL_FILTER_DELETED": "Delete mail filter",
+      "MAIL_FILTER_RUN_MANUAL": "Trigger a manual run of a mail filter",
+      "MAIL_FILTER_REPROCESSED": "Reprocess executions of a mail filter",
+      "MAIL_ATTACHMENT_DOWNLOADED": "Download a mail attachment on demand"
+    },
+    "entityTypes": {
+      "USER": "User",
+      "GROUP": "Group",
+      "MODULE": "Module",
+      "MAIL_ACCOUNT": "Mail account",
+      "MAIL_FILTER": "Mail filter",
+      "MAIL_ATTACHMENT": "Mail attachment"
+    }
+  }
+}

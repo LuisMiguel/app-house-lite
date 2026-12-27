@@ -42,6 +42,7 @@ describe('FeatureTranslocoLoader', () => {
       modules: { key: 'modules-es' },
       groups: { key: 'groups-es' },
       users: { key: 'users-es' },
+      logs: { key: 'logs-es' },
     });
   });
 

@@ -1,13 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import {
+  ACCESS_LOG_TYPES,
+  AUDIT_ACTIONS,
+  AUDIT_ENTITY_TYPES,
+} from '../../features/logs/audit-catalog';
+
 type JsonValue = string | JsonObject;
 interface JsonObject {
   [key: string]: JsonValue;
 }
 
 const LANGUAGES = ['es', 'en'] as const;
-const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules', 'groups', 'users'] as const;
+const FEATURES = [
+  'errors',
+  'menu',
+  'layout',
+  'shared',
+  'auth',
+  'modules',
+  'groups',
+  'users',
+  'logs',
+] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
@@ -17,6 +33,22 @@ function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): Jso
 
 function extractDocumentedErrorCodes(): string[] {
   const docPath = resolve(process.cwd(), '..', 'docs', 'api', 'error-codes.md');
+  const content = readFileSync(docPath, 'utf8');
+  const codes = new Set<string>();
+
+  for (const line of content.split('\n')) {
+    const match = /^\|\s*`([A-Z][A-Z0-9_]*)`\s*\|/.exec(line);
+    const code = match?.[1];
+    if (code !== undefined) {
+      codes.add(code);
+    }
+  }
+
+  return [...codes];
+}
+
+function extractDocumentedAuditActions(): string[] {
+  const docPath = resolve(process.cwd(), '..', 'docs', 'api', 'audit-actions.md');
   const content = readFileSync(docPath, 'utf8');
   const codes = new Set<string>();
 
@@ -63,13 +95,33 @@ function collectEmptyKeys(value: JsonObject, prefix = ''): string[] {
   return empty;
 }
 
-function getErrorTranslation(translation: JsonObject, code: string): string | undefined {
-  const errors = translation['errors'];
-  if (errors === undefined || typeof errors === 'string') {
+function getNestedTranslation(
+  root: JsonObject,
+  section: string,
+  code: string,
+): string | undefined {
+  const group = root[section];
+  if (group === undefined || typeof group === 'string') {
     return undefined;
   }
-  const value = errors[code];
+  const value = group[code];
   return typeof value === 'string' ? value : undefined;
+}
+
+function getErrorTranslation(translation: JsonObject, code: string): string | undefined {
+  return getNestedTranslation(translation, 'errors', code);
+}
+
+function getLogsTranslation(
+  translation: JsonObject,
+  section: string,
+  code: string,
+): string | undefined {
+  const logs = translation['logs'];
+  if (logs === undefined || typeof logs === 'string') {
+    return undefined;
+  }
+  return getNestedTranslation(logs, section, code);
 }
 
 describe('translation catalog', () => {
@@ -97,6 +149,50 @@ describe('translation catalog', () => {
       for (const code of [...codes, ...FALLBACK_CODES]) {
         const value = getErrorTranslation(errors, code);
         expect(value, `errors.${code} in ${lang}`).toBeTruthy();
+      }
+    }
+  });
+
+  it('extracts every documented audit action and keeps the frontend catalog in sync', () => {
+    const documented = extractDocumentedAuditActions();
+
+    expect(documented).toEqual(
+      expect.arrayContaining([
+        'USER_APPROVED',
+        'GROUP_MOVED',
+        'MAIL_ACCOUNT_ERROR',
+        'MAIL_FILTER_RUN_MANUAL',
+        'MAIL_FILTER_REPROCESSED',
+        'MAIL_ATTACHMENT_DOWNLOADED',
+      ]),
+    );
+    expect(documented.length).toBeGreaterThanOrEqual(26);
+
+    for (const code of documented) {
+      expect(AUDIT_ACTIONS, `AUDIT_ACTIONS contains ${code}`).toContain(code);
+    }
+    expect([...AUDIT_ACTIONS].sort()).toEqual([...documented].sort());
+
+    for (const lang of LANGUAGES) {
+      const logs = readTranslation(lang, 'logs');
+      for (const code of documented) {
+        const value = getLogsTranslation(logs, 'actions', code);
+        expect(value, `logs.actions.${code} in ${lang}`).toBeTruthy();
+      }
+    }
+  });
+
+  it('translates access types, entity types and every known audit action in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const logs = readTranslation(lang, 'logs');
+      for (const type of ACCESS_LOG_TYPES) {
+        expect(getLogsTranslation(logs, 'accessTypes', type), `logs.accessTypes.${type} in ${lang}`).toBeTruthy();
+      }
+      for (const action of AUDIT_ACTIONS) {
+        expect(getLogsTranslation(logs, 'actions', action), `logs.actions.${action} in ${lang}`).toBeTruthy();
+      }
+      for (const type of AUDIT_ENTITY_TYPES) {
+        expect(getLogsTranslation(logs, 'entityTypes', type), `logs.entityTypes.${type} in ${lang}`).toBeTruthy();
       }
     }
   });
@@ -302,6 +398,75 @@ describe('translation catalog', () => {
         'users.confirm.conflictReload',
         'users.approveDialog.title',
         'users.messages.error',
+      ],
+      logs: [
+        'logs.title',
+        'logs.subtitle',
+        'logs.tabs.label',
+        'logs.tabs.access',
+        'logs.tabs.audit',
+        'logs.filters.label',
+        'logs.filters.toggle',
+        'logs.filters.show',
+        'logs.filters.hide',
+        'logs.filters.userId.label',
+        'logs.filters.userId.error',
+        'logs.filters.type.label',
+        'logs.filters.type.all',
+        'logs.filters.action.label',
+        'logs.filters.action.all',
+        'logs.filters.action.error',
+        'logs.filters.from.label',
+        'logs.filters.to.label',
+        'logs.filters.rangeError',
+        'logs.filters.apply',
+        'logs.filters.clear',
+        'logs.columns.occurredAt',
+        'logs.columns.email',
+        'logs.columns.type',
+        'logs.columns.ip',
+        'logs.columns.userAgent',
+        'logs.columns.actor',
+        'logs.columns.action',
+        'logs.columns.entityType',
+        'logs.columns.entityId',
+        'logs.columns.actions',
+        'logs.access.tableLabel',
+        'logs.access.cardsLabel',
+        'logs.access.empty',
+        'logs.access.loadError',
+        'logs.audit.tableLabel',
+        'logs.audit.cardsLabel',
+        'logs.audit.empty',
+        'logs.audit.loadError',
+        'logs.audit.viewDetail',
+        'logs.audit.viewDetailAria',
+        'logs.audit.unknownActionLabel',
+        'logs.values.empty',
+        'logs.pagination.label',
+        'logs.pagination.pageSize',
+        'logs.pagination.page',
+        'logs.detail.title',
+        'logs.detail.close',
+        'logs.detail.occurredAt',
+        'logs.detail.actor',
+        'logs.detail.action',
+        'logs.detail.entityType',
+        'logs.detail.entityId',
+        'logs.detail.valuesTitle',
+        'logs.detail.field',
+        'logs.detail.previous',
+        'logs.detail.next',
+        'logs.detail.change',
+        'logs.detail.noValues',
+        'logs.detail.tableLabel',
+        'logs.detail.changes.added',
+        'logs.detail.changes.removed',
+        'logs.detail.changes.modified',
+        'logs.detail.changes.unchanged',
+        ...ACCESS_LOG_TYPES.map((type) => `logs.accessTypes.${type}`),
+        ...AUDIT_ACTIONS.map((action) => `logs.actions.${action}`),
+        ...AUDIT_ENTITY_TYPES.map((type) => `logs.entityTypes.${type}`),
       ],
     };
 
