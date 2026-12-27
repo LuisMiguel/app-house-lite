@@ -8,6 +8,11 @@ export interface UserDetailResponse {
   firstName?: string;
   groupId?: number;
   id?: number;
+
+  /**
+   * Fecha del último acceso; null si el usuario nunca ha accedido
+   */
+  lastAccessAt?: string;
   lastName?: string;
   modules?: Array<UserModuleResponse>;
   status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'DISABLED';
