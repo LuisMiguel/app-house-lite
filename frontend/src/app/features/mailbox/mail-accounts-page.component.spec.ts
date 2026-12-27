@@ -295,6 +295,20 @@ describe('MailAccountsPageComponent', () => {
     expect(table?.textContent).not.toContain('Delete');
   });
 
+  it('renders no password or token controls and stores nothing in browser storage', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const text = (element.textContent ?? '').toLowerCase();
+    expect(text).not.toContain('password');
+    expect(text).not.toContain('token');
+    expect(element.querySelector('input[type="password"]')).toBeNull();
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
   it('shows the loading state while the initial requests are in flight', () => {
     const { fixture, element } = create();
 
