@@ -1,0 +1,577 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
+import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { catchError, of } from 'rxjs';
+
+import type { GroupTreeNodeResponse } from '../../core/api/generated/models/group-tree-node-response';
+import { AccessService } from '../../core/access.service';
+import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
+import { ViewportService } from '../../core/layout/viewport.service';
+import { EmptyStateComponent } from '../../shared/ui/states/empty-state.component';
+import { ErrorStateComponent } from '../../shared/ui/states/error-state.component';
+import { LoadingStateComponent } from '../../shared/ui/states/loading-state.component';
+import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
+import { findNode, normalizeGroupTree } from '../groups/group-tree';
+import { GroupsApiService } from '../groups/groups-api.service';
+import {
+  mailLastErrorHintKey,
+  mailLastErrorKey,
+  mailStatusKey,
+  mailStatusTone,
+  normalizeMailAccounts,
+  type MailAccount,
+} from './mail-account';
+import {
+  MailAccountDetailDialogComponent,
+  type MailAccountDetailDialogData,
+} from './mail-account-detail-dialog.component';
+import { MailboxApiService } from './mailbox-api.service';
+
+const DISPLAYED_COLUMNS = [
+  'name',
+  'email',
+  'group',
+  'status',
+  'connectedAt',
+  'lastError',
+  'actions',
+] as const;
+const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+const DEFAULT_PAGE_SIZE = 20;
+
+@Component({
+  selector: 'app-mail-accounts-page',
+  imports: [
+    EmptyStateComponent,
+    ErrorStateComponent,
+    LoadingStateComponent,
+    LocalizedDatePipe,
+    MatButtonModule,
+    MatPaginatorModule,
+    MatTableModule,
+    PageHeaderComponent,
+    RouterLink,
+    TranslocoPipe,
+  ],
+  template: `
+    <section class="app-mail-accounts-page">
+      <app-page-header titleKey="mailbox.title" subtitleKey="mailbox.subtitle" />
+
+      <p class="app-mail-accounts-page__notice" role="note">
+        {{ 'mailbox.expiryNotice' | transloco }}
+      </p>
+
+      @if (!canWrite()) {
+        <p class="app-mail-accounts-page__readonly" role="status">
+          {{ 'mailbox.readOnly' | transloco }}
+        </p>
+      }
+
+      @if (loading()) {
+        <app-loading-state />
+      } @else if (errorKey(); as error) {
+        <app-error-state [messageKey]="error" (retry)="loadAccounts()" />
+      } @else if (rows().length === 0) {
+        <app-empty-state messageKey="mailbox.table.empty" />
+      } @else {
+        @if (viewport.isDesktop()) {
+          <div class="app-mail-accounts-page__table-wrapper">
+            <table
+              mat-table
+              class="app-mail-accounts-page__table"
+              [dataSource]="rows()"
+              [attr.aria-label]="'mailbox.table.label' | transloco"
+            >
+              <ng-container matColumnDef="name">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.name' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  @if (account.name) {
+                    {{ account.name }}
+                  } @else {
+                    {{ 'mailbox.values.empty' | transloco }}
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="email">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.email' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">{{ account.email ?? '' }}</td>
+              </ng-container>
+              <ng-container matColumnDef="group">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.group' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  @if (groupName(account); as name) {
+                    {{ name }}
+                  } @else {
+                    {{ groupFallbackKey(account) | transloco }}
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="status">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.status' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  <span class="app-mail-status" [class]="statusClass(account)">
+                    {{ statusKey(account.status) | transloco }}
+                  </span>
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="connectedAt">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.connectedAt' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  @if (account.connectedAt) {
+                    {{ account.connectedAt | localizedDate }}
+                  } @else {
+                    {{ 'mailbox.values.empty' | transloco }}
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="lastError">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.lastError' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  @if (lastErrorKey(account); as key) {
+                    <span class="app-mail-accounts-page__error">{{ key | transloco }}</span>
+                    @if (lastErrorHintKey(account); as hint) {
+                      <span class="app-mail-accounts-page__hint">{{ hint | transloco }}</span>
+                    }
+                    @if (lastErrorDate(account); as date) {
+                      <span class="app-mail-accounts-page__hint">
+                        {{ date | localizedDate }}
+                      </span>
+                    }
+                  } @else {
+                    {{ 'mailbox.values.empty' | transloco }}
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="actions">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'mailbox.table.actions' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let account">
+                  <div class="app-mail-accounts-page__actions">
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="openDetail(account)"
+                      [attr.aria-label]="
+                        'mailbox.actions.detailAria' | transloco: { name: accountLabel(account) }
+                      "
+                    >
+                      {{ 'mailbox.actions.detail' | transloco }}
+                    </button>
+                    <a
+                      mat-button
+                      [routerLink]="['/mantenimiento/correo/mensajes']"
+                      [queryParams]="{ account: account.id }"
+                      [attr.aria-label]="
+                        'mailbox.actions.messagesAria'
+                          | transloco: { name: accountLabel(account) }
+                      "
+                    >
+                      {{ 'mailbox.actions.messages' | transloco }}
+                    </a>
+                  </div>
+                </td>
+              </ng-container>
+              <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+              <tr mat-row *matRowDef="let account; columns: displayedColumns"></tr>
+            </table>
+          </div>
+        } @else {
+          <ul
+            class="app-mail-accounts-page__cards"
+            [attr.aria-label]="'mailbox.cards.label' | transloco"
+          >
+            @for (account of rows(); track account.id) {
+              <li class="app-mail-accounts-page__card">
+                <dl class="app-mail-accounts-page__card-list">
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.name' | transloco }}</dt>
+                    <dd>
+                      @if (account.name) {
+                        {{ account.name }}
+                      } @else {
+                        {{ 'mailbox.values.empty' | transloco }}
+                      }
+                    </dd>
+                  </div>
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.email' | transloco }}</dt>
+                    <dd>{{ account.email ?? '' }}</dd>
+                  </div>
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.group' | transloco }}</dt>
+                    <dd>
+                      @if (groupName(account); as name) {
+                        {{ name }}
+                      } @else {
+                        {{ groupFallbackKey(account) | transloco }}
+                      }
+                    </dd>
+                  </div>
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.status' | transloco }}</dt>
+                    <dd>
+                      <span class="app-mail-status" [class]="statusClass(account)">
+                        {{ statusKey(account.status) | transloco }}
+                      </span>
+                    </dd>
+                  </div>
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.connectedAt' | transloco }}</dt>
+                    <dd>
+                      @if (account.connectedAt) {
+                        {{ account.connectedAt | localizedDate }}
+                      } @else {
+                        {{ 'mailbox.values.empty' | transloco }}
+                      }
+                    </dd>
+                  </div>
+                  <div class="app-mail-accounts-page__card-item">
+                    <dt>{{ 'mailbox.table.lastError' | transloco }}</dt>
+                    <dd>
+                      @if (lastErrorKey(account); as key) {
+                        <span class="app-mail-accounts-page__error">{{ key | transloco }}</span>
+                        @if (lastErrorHintKey(account); as hint) {
+                          <span class="app-mail-accounts-page__hint">{{ hint | transloco }}</span>
+                        }
+                        @if (lastErrorDate(account); as date) {
+                          <span class="app-mail-accounts-page__hint">
+                            {{ date | localizedDate }}
+                          </span>
+                        }
+                      } @else {
+                        {{ 'mailbox.values.empty' | transloco }}
+                      }
+                    </dd>
+                  </div>
+                </dl>
+                <div class="app-mail-accounts-page__actions">
+                  <button
+                    mat-button
+                    type="button"
+                    (click)="openDetail(account)"
+                    [attr.aria-label]="
+                      'mailbox.actions.detailAria' | transloco: { name: accountLabel(account) }
+                    "
+                  >
+                    {{ 'mailbox.actions.detail' | transloco }}
+                  </button>
+                  <a
+                    mat-button
+                    [routerLink]="['/mantenimiento/correo/mensajes']"
+                    [queryParams]="{ account: account.id }"
+                    [attr.aria-label]="
+                      'mailbox.actions.messagesAria'
+                        | transloco: { name: accountLabel(account) }
+                    "
+                  >
+                    {{ 'mailbox.actions.messages' | transloco }}
+                  </a>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+
+        <mat-paginator
+          class="app-mail-accounts-page__paginator"
+          [length]="totalElements()"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize()"
+          [pageSizeOptions]="pageSizeOptions"
+          [attr.aria-label]="'mailbox.pagination.label' | transloco"
+          (page)="onPage($event)"
+        />
+      }
+    </section>
+  `,
+  styles: `
+    :host {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .app-mail-accounts-page {
+      min-width: 0;
+    }
+
+    .app-mail-accounts-page__notice,
+    .app-mail-accounts-page__readonly {
+      margin: 0 0 0.75rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      overflow-wrap: anywhere;
+    }
+
+    .app-mail-accounts-page__notice {
+      border: 1px solid var(--mat-sys-outline-variant);
+      background-color: var(--mat-sys-surface-container-high);
+      color: var(--mat-sys-on-surface);
+    }
+
+    .app-mail-accounts-page__readonly {
+      border: 1px solid var(--mat-sys-outline-variant);
+      background-color: var(--mat-sys-surface-container-low);
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    .app-mail-accounts-page__table-wrapper {
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .app-mail-accounts-page__table {
+      width: 100%;
+    }
+
+    .app-mail-accounts-page__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      align-items: center;
+    }
+
+    .app-mail-accounts-page__error,
+    .app-mail-accounts-page__hint {
+      display: block;
+      overflow-wrap: anywhere;
+    }
+
+    .app-mail-accounts-page__hint {
+      font-size: 0.75rem;
+      opacity: 0.8;
+    }
+
+    .app-mail-accounts-page__cards {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .app-mail-accounts-page__card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: 0;
+      padding: 1rem;
+      border: 1px solid var(--mat-sys-outline-variant);
+      border-radius: 0.5rem;
+      background-color: var(--mat-sys-surface-container-low);
+    }
+
+    .app-mail-accounts-page__card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin: 0;
+    }
+
+    .app-mail-accounts-page__card-item {
+      min-width: 0;
+    }
+
+    .app-mail-accounts-page__card-item dt {
+      font-size: 0.75rem;
+      font-weight: 600;
+      opacity: 0.75;
+    }
+
+    .app-mail-accounts-page__card-item dd {
+      display: flex;
+      flex-direction: column;
+      gap: 0.125rem;
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .app-mail-status {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      padding: 0.125rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.25rem;
+      white-space: nowrap;
+    }
+
+    .app-mail-status--neutral {
+      background-color: var(--mat-sys-surface-variant);
+      color: var(--mat-sys-on-surface-variant);
+    }
+
+    .app-mail-status--success {
+      background-color: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+
+    .app-mail-status--error {
+      background-color: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
+    }
+
+    .app-mail-status--muted {
+      background-color: var(--mat-sys-surface-container-highest);
+      color: var(--mat-sys-on-surface);
+      border: 1px solid var(--mat-sys-outline);
+    }
+
+    .app-mail-accounts-page__paginator {
+      margin-top: 0.75rem;
+    }
+  `,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class MailAccountsPageComponent implements OnInit {
+  private readonly mailboxApi = inject(MailboxApiService);
+  private readonly groupsApi = inject(GroupsApiService);
+  private readonly dialog = inject(MatDialog);
+  private readonly access = inject(AccessService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly viewport = inject(ViewportService);
+  protected readonly displayedColumns = DISPLAYED_COLUMNS;
+  protected readonly pageSizeOptions = PAGE_SIZE_OPTIONS;
+  protected readonly statusKey = mailStatusKey;
+
+  protected readonly loading = signal(true);
+  protected readonly errorKey = signal<string | null>(null);
+  protected readonly rows = signal<readonly MailAccount[]>([]);
+  protected readonly totalElements = signal(0);
+  protected readonly pageIndex = signal(0);
+  protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
+  protected readonly canWrite = computed(() => this.access.canWrite('mailbox'));
+
+  private readonly groups = signal<readonly GroupTreeNodeResponse[]>([]);
+  private readonly groupTree = computed(() => normalizeGroupTree(this.groups()));
+
+  ngOnInit(): void {
+    this.loadGroups();
+    this.loadAccounts();
+  }
+
+  protected loadAccounts(): void {
+    this.loading.set(true);
+    this.errorKey.set(null);
+    this.mailboxApi
+      .list(this.pageIndex(), this.pageSize())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (page) => {
+          const accounts = normalizeMailAccounts(page.content);
+          this.rows.set(accounts);
+          const total = page.totalElements;
+          this.totalElements.set(
+            typeof total === 'number' && Number.isFinite(total) && total >= 0
+              ? total
+              : accounts.length,
+          );
+          this.loading.set(false);
+        },
+        error: () => {
+          this.rows.set([]);
+          this.totalElements.set(0);
+          this.errorKey.set('mailbox.states.loadError');
+          this.loading.set(false);
+        },
+      });
+  }
+
+  protected onPage(event: PageEvent): void {
+    this.pageIndex.set(event.pageIndex);
+    this.pageSize.set(event.pageSize);
+    this.loadAccounts();
+  }
+
+  protected openDetail(account: MailAccount): void {
+    this.dialog.open<MailAccountDetailDialogComponent, MailAccountDetailDialogData>(
+      MailAccountDetailDialogComponent,
+      {
+        data: {
+          accountId: account.id,
+          groupName: this.groupName(account),
+          groupFallbackKey: this.groupFallbackKey(account),
+        },
+        width: 'min(40rem, 95vw)',
+        autoFocus: 'dialog',
+        restoreFocus: true,
+      },
+    );
+  }
+
+  protected statusClass(account: MailAccount): string {
+    return `app-mail-status app-mail-status--${mailStatusTone(account.status)}`;
+  }
+
+  protected groupName(account: MailAccount): string | null {
+    if (account.groupId === null) {
+      return null;
+    }
+    return findNode(this.groupTree(), account.groupId)?.name ?? null;
+  }
+
+  protected groupFallbackKey(account: MailAccount): string {
+    return account.groupId === null ? 'mailbox.group.none' : 'mailbox.group.unavailable';
+  }
+
+  protected lastErrorKey(account: MailAccount): string | null {
+    if (account.lastErrorMessage !== null) {
+      return mailLastErrorKey(account.lastErrorMessage);
+    }
+    return account.status === 'ERROR' ? mailLastErrorKey(null) : null;
+  }
+
+  protected lastErrorHintKey(account: MailAccount): string | null {
+    return mailLastErrorHintKey(account.lastErrorMessage);
+  }
+
+  protected lastErrorDate(account: MailAccount): string | null {
+    return account.status === 'ERROR' ? account.lastErrorAt : null;
+  }
+
+  protected accountLabel(account: MailAccount): string {
+    return account.name.length > 0 ? account.name : String(account.id);
+  }
+
+  private loadGroups(): void {
+    this.groupsApi
+      .tree()
+      .pipe(
+        catchError(() => of([])),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((groups) => {
+        this.groups.set(groups ?? []);
+      });
+  }
+}

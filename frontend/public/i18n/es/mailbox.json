@@ -1,0 +1,84 @@
+{
+  "mailbox": {
+    "title": "Cuentas de correo",
+    "subtitle": "Consulta y gestiona las cuentas de correo conectadas con Google.",
+    "expiryNotice": "Si la aplicación de Google está en modo de pruebas, la conexión caduca a los 7 días y tendrás que reconectar la cuenta.",
+    "readOnly": "Tienes acceso de solo lectura a las cuentas de correo.",
+    "values": {
+      "empty": "—"
+    },
+    "group": {
+      "none": "Sin grupo",
+      "unavailable": "Grupo no disponible"
+    },
+    "status": {
+      "PENDING_AUTH": "Pendiente de conexión",
+      "CONNECTED": "Conectada",
+      "ERROR": "Error",
+      "DISABLED": "Deshabilitada",
+      "UNKNOWN": "Desconocido"
+    },
+    "lastError": {
+      "UNKNOWN": "No se pudo completar la conexión con Google.",
+      "MAIL_ACCOUNT_EMAIL_DUPLICATED": "El correo de Gmail ya está asociado a otra cuenta.",
+      "MAIL_ACCOUNT_EMAIL_MISMATCH": "El correo devuelto por Gmail no coincide con el registrado para la cuenta.",
+      "MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED": "Google rechazó la autenticación o el consentimiento.",
+      "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR": "Se produjo un error en la conexión con Google."
+    },
+    "lastErrorHint": {
+      "MAIL_ACCOUNT_EMAIL_DUPLICATED": "Revisa si ya existe otra cuenta con ese correo antes de volver a conectar.",
+      "MAIL_ACCOUNT_EMAIL_MISMATCH": "La cuenta de Gmail elegida debe coincidir con la cuenta registrada."
+    },
+    "table": {
+      "label": "Listado de cuentas de correo",
+      "name": "Nombre",
+      "email": "Correo electrónico",
+      "group": "Grupo",
+      "status": "Estado",
+      "connectedAt": "Fecha de conexión",
+      "lastError": "Último error",
+      "actions": "Acciones",
+      "empty": "No hay cuentas de correo que mostrar."
+    },
+    "cards": {
+      "label": "Cuentas de correo"
+    },
+    "pagination": {
+      "label": "Paginación de cuentas de correo",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "states": {
+      "loadError": "No se pudieron cargar las cuentas de correo.",
+      "detailLoadError": "No se pudo cargar la cuenta de correo."
+    },
+    "actions": {
+      "label": "Acciones de la cuenta",
+      "detail": "Detalle",
+      "detailAria": "Ver detalle de la cuenta {{ name }}",
+      "connect": "Conectar",
+      "connectAria": "Conectar la cuenta {{ name }}",
+      "reconnect": "Reconectar",
+      "reconnectAria": "Reconectar la cuenta {{ name }}",
+      "edit": "Editar",
+      "editAria": "Editar la cuenta {{ name }}",
+      "delete": "Eliminar",
+      "deleteAria": "Eliminar la cuenta {{ name }}",
+      "messages": "Correos",
+      "messagesAria": "Ver correos de la cuenta {{ name }}"
+    },
+    "detail": {
+      "title": "Detalle de la cuenta de correo",
+      "close": "Cerrar",
+      "name": "Nombre",
+      "email": "Correo electrónico",
+      "group": "Grupo",
+      "status": "Estado",
+      "createdAt": "Fecha de creación",
+      "connectedAt": "Fecha de conexión",
+      "lastError": "Último error",
+      "lastErrorAt": "Fecha del último error",
+      "messages": "Ver correos"
+    }
+  }
+}

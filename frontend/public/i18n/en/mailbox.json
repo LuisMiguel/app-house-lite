@@ -1,0 +1,84 @@
+{
+  "mailbox": {
+    "title": "Mail accounts",
+    "subtitle": "Browse and manage the mail accounts connected with Google.",
+    "expiryNotice": "If the Google application is in testing mode, the connection expires after 7 days and you will need to reconnect the account.",
+    "readOnly": "You have read-only access to mail accounts.",
+    "values": {
+      "empty": "—"
+    },
+    "group": {
+      "none": "No group",
+      "unavailable": "Group unavailable"
+    },
+    "status": {
+      "PENDING_AUTH": "Pending connection",
+      "CONNECTED": "Connected",
+      "ERROR": "Error",
+      "DISABLED": "Disabled",
+      "UNKNOWN": "Unknown"
+    },
+    "lastError": {
+      "UNKNOWN": "The connection with Google could not be completed.",
+      "MAIL_ACCOUNT_EMAIL_DUPLICATED": "The Gmail address is already linked to another account.",
+      "MAIL_ACCOUNT_EMAIL_MISMATCH": "The Gmail address returned does not match the one registered for the account.",
+      "MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED": "Google rejected the authentication or consent.",
+      "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR": "An error occurred while connecting with Google."
+    },
+    "lastErrorHint": {
+      "MAIL_ACCOUNT_EMAIL_DUPLICATED": "Check whether another account already uses that address before reconnecting.",
+      "MAIL_ACCOUNT_EMAIL_MISMATCH": "The selected Gmail account must match the registered account."
+    },
+    "table": {
+      "label": "Mail accounts list",
+      "name": "Name",
+      "email": "Email",
+      "group": "Group",
+      "status": "Status",
+      "connectedAt": "Connected on",
+      "lastError": "Last error",
+      "actions": "Actions",
+      "empty": "There are no mail accounts to display."
+    },
+    "cards": {
+      "label": "Mail accounts"
+    },
+    "pagination": {
+      "label": "Mail accounts pagination",
+      "pageSize": "Rows per page",
+      "page": "Page"
+    },
+    "states": {
+      "loadError": "The mail accounts could not be loaded.",
+      "detailLoadError": "The mail account could not be loaded."
+    },
+    "actions": {
+      "label": "Account actions",
+      "detail": "Details",
+      "detailAria": "View details of account {{ name }}",
+      "connect": "Connect",
+      "connectAria": "Connect account {{ name }}",
+      "reconnect": "Reconnect",
+      "reconnectAria": "Reconnect account {{ name }}",
+      "edit": "Edit",
+      "editAria": "Edit account {{ name }}",
+      "delete": "Delete",
+      "deleteAria": "Delete account {{ name }}",
+      "messages": "Messages",
+      "messagesAria": "View messages of account {{ name }}"
+    },
+    "detail": {
+      "title": "Mail account details",
+      "close": "Close",
+      "name": "Name",
+      "email": "Email",
+      "group": "Group",
+      "status": "Status",
+      "createdAt": "Created on",
+      "connectedAt": "Connected on",
+      "lastError": "Last error",
+      "lastErrorAt": "Last error date",
+      "messages": "View messages"
+    }
+  }
+}
