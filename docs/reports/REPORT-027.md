@@ -11,13 +11,13 @@
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
 | **Recomendación del agente** | **Aprobado con observaciones** → sin retorno de etapa · 11/11 gates aplicables ✅ y sin hallazgos abiertos; antes del merge falta abrir la PR y obtener revisión técnica de una persona distinta del autor (la PR no está abierta; push y merge son de la persona) |
 | **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (9 y 10 n.a. por Loop Feature) · hallazgos abiertos: C/A/M/B = 0/0/0/0 |
-| **Debes mirar tú** | 1) PR no abierta (`gh pr view`: `no pull requests found for branch "feature/hist-027-grupos-jerarquicos"`): abrirla y obtener revisión técnica de una persona distinta del autor antes del merge; push y merge son decisión tuya. 2) Riesgo RSK-180 (Baja) del bump `@playwright/test` 1.50.0 → 1.66.1 (adenda G1 2026-12-27, ADR-025 actualizado): sin hallazgo nuevo. 3) Sin excepciones a estándares (EXC) pendientes. 4) Deuda preexistente fuera de alcance: DEP-002/RSK-017 (reproducibilidad bit a bit) y SEC-014/SEC-015 (12 high/24 moderate y 30 paquetes desactualizados de toolchain), no bloquean. 5) Desviación técnica sin cambio de decisión: `core/errors/error.interceptor.ts` (parseo JSON de cuerpo de error en respuestas de texto) fuera de `features/groups`; confirmar que la aceptas (no invalida G1) |
+| **Debes mirar tú** | 1) PR #19 abierta (`feature/hist-027-grupos-jerarquicos`): obtener revisión técnica de una persona distinta del autor antes del merge; push y merge son decisión tuya. 2) Riesgo RSK-180 (Baja) del bump `@playwright/test` 1.50.0 → 1.66.1 (adenda G1 2026-12-27, ADR-025 actualizado): sin hallazgo nuevo. 3) Sin excepciones a estándares (EXC) pendientes. 4) Deuda preexistente fuera de alcance: DEP-002/RSK-017 (reproducibilidad bit a bit) y SEC-014/SEC-015 (12 high/24 moderate y 30 paquetes desactualizados de toolchain), no bloquean. 5) Desviación técnica sin cambio de decisión: `core/errors/error.interceptor.ts` (parseo JSON de cuerpo de error en respuestas de texto) fuera de `features/groups`; confirmar que la aceptas (no invalida G1) |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | La persona que aprueba (G2) · 2026-12-27 · distinto de quien generó el cambio: Sí · Aprobado con observaciones (confirmado por respuesta explícita; observación: PR pendiente de abrir y revisión técnica por persona distinta del autor antes del merge) |
+| **Decisión final** | La persona que aprueba (G2) · 2026-12-27 · distinto de quien generó el cambio: Sí · Aprobado con observaciones (confirmado por respuesta explícita; observación: PR #19 abierta, pendiente revisión técnica por persona distinta del autor antes del merge) |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-027.md` · Loop: Feature (Completo) · DESIGN: `docs/design/DESIGN-027.md` · PR: no abierta (rama `feature/hist-027-grupos-jerarquicos`; `gh pr view` sin PR) · Commit verificado: `c151fda` · Iteraciones: dev 3, verify 4, devops 1, review 1
+Origen: `docs/backlog/HIST-027.md` · Loop: Feature (Completo) · DESIGN: `docs/design/DESIGN-027.md` · PR: #19 (abierta, rama `feature/hist-027-grupos-jerarquicos`) · Commit verificado: `c151fda` · Iteraciones: dev 3, verify 4, devops 1, review 1
 
 ## Gates
 
