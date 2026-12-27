@@ -12,6 +12,7 @@ import { SessionService } from '../auth-session/session.service';
 import { AccessService } from '../access.service';
 import { AppIconsService } from '../icons/app-icons.service';
 import { MenuComponent } from '../menu/menu.component';
+import { PendingUsersService } from '../users-pending/pending-users.service';
 import { LanguageSelectorComponent } from '../../shared/ui/language-selector/language-selector.component';
 import { ViewportService } from './viewport.service';
 
@@ -139,6 +140,7 @@ export class MainLayoutComponent {
   protected readonly session = inject(SessionService);
   protected readonly sidenavOpened = signal(this.viewport.isDesktop());
   private readonly access = inject(AccessService);
+  private readonly pendingUsers = inject(PendingUsersService);
 
   constructor() {
     inject(AppIconsService);
@@ -146,8 +148,14 @@ export class MainLayoutComponent {
     this.access
       .ensureLoaded()
       .pipe(takeUntilDestroyed(destroyRef))
-      .subscribe({ error: () => undefined });
-    destroyRef.onDestroy(() => this.access.reset());
+      .subscribe({
+        next: () => this.pendingUsers.start(),
+        error: () => undefined,
+      });
+    destroyRef.onDestroy(() => {
+      this.pendingUsers.stop();
+      this.access.reset();
+    });
     effect(() => {
       this.sidenavOpened.set(this.viewport.isDesktop());
     });

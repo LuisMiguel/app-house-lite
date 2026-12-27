@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -10,6 +11,7 @@ import { AccessService } from './core/access.service';
 import { authGuard } from './core/auth-session/auth.guard';
 import { RETURN_URL_STORAGE_KEY } from './core/auth-session/return-url';
 import { SessionService } from './core/auth-session/session.service';
+import { PendingUsersService } from './core/users-pending/pending-users.service';
 import { provideTranslocoTesting } from '../testing/transloco-testing';
 import { routes } from './app.routes';
 
@@ -47,6 +49,10 @@ describe('app routes', () => {
         provideHttpClientTesting(),
         provideRouter(routes, withComponentInputBinding()),
         { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+        {
+          provide: PendingUsersService,
+          useValue: { count: signal<number | null>(null), start: vi.fn(), stop: vi.fn() },
+        },
         ...provideTranslocoTesting(),
       ],
     });

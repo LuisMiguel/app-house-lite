@@ -10,7 +10,8 @@ import { provideRouter } from '@angular/router';
 import { AccessService } from '../access.service';
 import { ApiConfiguration } from '../api/generated/api-configuration';
 import type { MeModuleResponse } from '../api/generated/models';
-import { SessionService } from '../auth-session/session.service';
+import { SessionService, type SessionStatus } from '../auth-session/session.service';
+import { PendingUsersService } from '../users-pending/pending-users.service';
 import { provideTranslocoTesting } from '../../../testing/transloco-testing';
 import { MainLayoutComponent } from './main-layout.component';
 import { ViewportService } from './viewport.service';
@@ -45,6 +46,7 @@ describe('MainLayoutComponent', () => {
     viewport = new ViewportStub();
     sessionLogout = vi.fn();
     const displayName = signal('Ada Lovelace').asReadonly();
+    const status = signal<SessionStatus>('anonymous').asReadonly();
     TestBed.configureTestingModule({
       imports: [MainLayoutComponent],
       providers: [
@@ -58,7 +60,7 @@ describe('MainLayoutComponent', () => {
         { provide: ViewportService, useValue: viewport },
         {
           provide: SessionService,
-          useValue: { displayName, logout: sessionLogout },
+          useValue: { displayName, logout: sessionLogout, status },
         },
         ...provideTranslocoTesting(),
       ],
@@ -68,6 +70,7 @@ describe('MainLayoutComponent', () => {
 
   afterEach(() => {
     httpMock.verify();
+    TestBed.inject(PendingUsersService).stop();
     localStorage.clear();
   });
 
@@ -175,6 +178,33 @@ describe('MainLayoutComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('mat-toolbar')).not.toBeNull();
     expect(element.querySelector('nav')).toBeNull();
+  });
+
+  it('starts pending users refresh after access loads and stops it on destroy', async () => {
+    const pending = TestBed.inject(PendingUsersService);
+    const startSpy = vi.spyOn(pending, 'start');
+    const stopSpy = vi.spyOn(pending, 'stop');
+
+    const fixture = await createLayout();
+    expect(startSpy).toHaveBeenCalledTimes(1);
+
+    fixture.destroy();
+    expect(stopSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start pending users refresh when the access request fails', async () => {
+    const pending = TestBed.inject(PendingUsersService);
+    const startSpy = vi.spyOn(pending, 'start');
+    const fixture = TestBed.createComponent(MainLayoutComponent);
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush({ code: 'INTERNAL_ERROR' }, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(startSpy).not.toHaveBeenCalled();
+    fixture.destroy();
   });
 
   it('resets the access cache on destroy so a new session loads modules again', async () => {

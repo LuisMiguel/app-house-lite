@@ -29,6 +29,7 @@ const TEST_TRANSLATIONS: Translation = {
     accessLogs: 'Access log',
     mailbox: 'Mailboxes',
     mailFilters: 'Mail filters',
+    pendingUsers: '{{ count }} users pending approval',
   },
   layout: {
     appName: 'App House Lite',
@@ -181,6 +182,26 @@ const TEST_TRANSLATIONS: Translation = {
         DISABLED: 'Disabled',
         UNKNOWN: 'Unknown',
       },
+    },
+  },
+  users: {
+    statuses: {
+      PENDING: 'Pending',
+      APPROVED: 'Approved',
+      REJECTED: 'Rejected',
+      DISABLED: 'Disabled',
+      UNKNOWN: 'Unknown',
+    },
+    roles: {
+      NO_ACCESS: 'No access',
+      READER: 'Read only',
+      ADMIN: 'Administrator',
+    },
+    group: {
+      label: 'Group',
+      ariaLabel: 'Select group',
+      all: 'All groups',
+      none: 'No group',
     },
   },
   auth: {
