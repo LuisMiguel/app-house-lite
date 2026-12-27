@@ -5,16 +5,25 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, type PageEvent } from '@angular/material/paginator';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom, of } from 'rxjs';
 
 import { ApiConfiguration } from '../../core/api/generated/api-configuration';
 import type { GroupTreeNodeResponse } from '../../core/api/generated/models/group-tree-node-response';
 import type { MailAccountPageResponse } from '../../core/api/generated/models/mail-account-page-response';
 import type { MailAccountResponse } from '../../core/api/generated/models/mail-account-response';
 import { AccessService } from '../../core/access.service';
+import { CsrfTokenService } from '../../core/csrf/csrf-token.service';
+import { SILENCED_ERROR_CODES } from '../../core/errors/error-context';
+import { NotificationService } from '../../core/errors/notification.service';
 import { ViewportService } from '../../core/layout/viewport.service';
+import { ExternalNavigator } from '../../core/navigation/external-navigator.service';
+import { EditVersionService } from '../../core/version/edit-version.service';
+import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { provideTranslocoTesting } from '../../../testing/transloco-testing';
 import { MailAccountDetailDialogComponent } from './mail-account-detail-dialog.component';
+import { MailAccountFormDialogComponent } from './mail-account-form-dialog.component';
 import { MailAccountsPageComponent } from './mail-accounts-page.component';
 
 class ViewportStub {
@@ -119,21 +128,34 @@ describe('MailAccountsPageComponent', () => {
   let viewport: ViewportStub;
   let access: { writable: boolean; canWrite: ReturnType<typeof vi.fn> };
   let dialog: { open: ReturnType<typeof vi.fn> };
+  let externalNavigator: { navigate: ReturnType<typeof vi.fn> };
+  let notifications: {
+    showErrorKey: ReturnType<typeof vi.fn>;
+    showErrorCode: ReturnType<typeof vi.fn>;
+  };
+  let confirmDialog: { confirm: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     viewport = new ViewportStub();
     access = { writable: true, canWrite: vi.fn(() => access.writable) };
     dialog = { open: vi.fn() };
+    externalNavigator = { navigate: vi.fn(() => true) };
+    notifications = { showErrorKey: vi.fn(), showErrorCode: vi.fn() };
+    confirmDialog = { confirm: vi.fn(() => of(true)) };
     TestBed.configureTestingModule({
       imports: [MailAccountsPageComponent],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([{ path: 'mantenimiento/correo', component: MailAccountsPageComponent }]),
         { provide: ApiConfiguration, useValue: { rootUrl: '' } },
         { provide: ViewportService, useValue: viewport },
         { provide: AccessService, useValue: access },
         { provide: MatDialog, useValue: dialog },
+        { provide: ExternalNavigator, useValue: externalNavigator },
+        { provide: NotificationService, useValue: notifications },
+        { provide: ConfirmDialogService, useValue: confirmDialog },
+        { provide: CsrfTokenService, useValue: { getToken: () => 'csrf-token' } },
         ...provideTranslocoTesting(),
       ],
     });
@@ -149,6 +171,8 @@ describe('MailAccountsPageComponent', () => {
     fixture.detectChanges();
     return { fixture, element: fixture.nativeElement as HTMLElement };
   }
+
+
 
   function flushInitial(
     fixture: ComponentFixture<MailAccountsPageComponent>,
@@ -263,7 +287,10 @@ describe('MailAccountsPageComponent', () => {
     expect(cards[3]?.textContent).toContain('Disabled');
     const links = Array.from(cards[0]?.querySelectorAll('a[href]') ?? []);
     expect(links[0]?.getAttribute('href')).toBe('/mantenimiento/correo/mensajes?account=5');
-    expect(cards[0]?.querySelectorAll('button')).toHaveLength(1);
+    const cardButtons = Array.from(cards[0]?.querySelectorAll('button') ?? []).map((button) =>
+      button.textContent?.trim(),
+    );
+    expect(cardButtons).toEqual(['Details', 'Reconnect', 'Edit', 'Delete']);
   });
 
   it('shows a read-only notice and only read actions for READER users', () => {
@@ -414,8 +441,9 @@ describe('MailAccountsPageComponent', () => {
     const { fixture, element } = create();
     flushInitial(fixture);
 
-    const rowButtons = element.querySelectorAll('table tr[mat-row] button');
-    (rowButtons[1] as HTMLButtonElement | undefined)?.click();
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    const secondRowDetail = rows[1]?.querySelector('button');
+    (secondRowDetail as HTMLButtonElement | null | undefined)?.click();
     fixture.detectChanges();
 
     expect(dialog.open).toHaveBeenCalledWith(
@@ -428,5 +456,488 @@ describe('MailAccountsPageComponent', () => {
         },
       }),
     );
+  });
+
+  function buttonWithText(root: ParentNode, text: string): HTMLButtonElement {
+    const button = Array.from(root.querySelectorAll('button')).find(
+      (candidate) => candidate.textContent?.trim() === text,
+    );
+    if (!button) {
+      throw new Error(`Button "${text}" not found`);
+    }
+    return button;
+  }
+
+  it('shows a success callback notice, refreshes and cleans result/account with replaceUrl', async () => {
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    const cleanupDone = firstValueFrom(
+      router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd && event.urlAfterRedirects === '/mantenimiento/correo',
+        ),
+      ),
+    );
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=CONNECTED&account=5');
+    harness.detectChanges();
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    await cleanupDone;
+    harness.detectChanges();
+
+    const element = harness.routeNativeElement as HTMLElement;
+    const notice = element.querySelector('.app-mail-accounts-page__callback');
+    expect(notice?.getAttribute('role')).toBe('status');
+    expect(notice?.textContent).toContain('The mail account was connected successfully.');
+    expect(notice?.textContent).not.toContain('result');
+    expect(router.url).toBe('/mantenimiento/correo');
+    expect(navigateSpy).toHaveBeenCalledWith([], {
+      relativeTo: expect.anything(),
+      queryParams: {},
+      replaceUrl: true,
+    });
+  });
+
+  it('shows an alert notice for result=DENIED without fetching a cause', async () => {
+    const router = TestBed.inject(Router);
+    const cleanupDone = firstValueFrom(
+      router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd && event.urlAfterRedirects === '/mantenimiento/correo',
+        ),
+      ),
+    );
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=DENIED');
+    harness.detectChanges();
+
+    httpMock.expectNone((request) => request.url.startsWith('/api/v1/mailbox/accounts/'));
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    await cleanupDone;
+    harness.detectChanges();
+
+    const element = harness.routeNativeElement as HTMLElement;
+    const notice = element.querySelector('[role="alert"].app-mail-accounts-page__callback');
+    expect(notice?.textContent).toContain(
+      'Permission to connect the mail account with Google was denied.',
+    );
+    expect(router.url).toBe('/mantenimiento/correo');
+  });
+
+  it('loads the account for result=ERROR to show the translated cause and hint', async () => {
+    const router = TestBed.inject(Router);
+    const cleanupDone = firstValueFrom(
+      router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd && event.urlAfterRedirects === '/mantenimiento/correo',
+        ),
+      ),
+    );
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=ERROR&account=7');
+    harness.detectChanges();
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    const detail = httpMock.expectOne('/api/v1/mailbox/accounts/7');
+    detail.flush(
+      account({
+        id: 7,
+        status: 'ERROR',
+        lastErrorMessage: 'MAIL_ACCOUNT_EMAIL_MISMATCH',
+      }),
+    );
+    await cleanupDone;
+    harness.detectChanges();
+
+    const element = harness.routeNativeElement as HTMLElement;
+    const notice = element.querySelector('.app-mail-accounts-page__callback');
+    expect(notice?.getAttribute('role')).toBe('alert');
+    expect(notice?.textContent).toContain(
+      'The Gmail address returned does not match the one registered for the account.',
+    );
+    expect(notice?.textContent).toContain(
+      'The selected Gmail account must match the registered account.',
+    );
+    expect(router.url).toBe('/mantenimiento/correo');
+  });
+
+  it('keeps the generic callback error when account id is invalid or detail lookup fails', async () => {
+    const router = TestBed.inject(Router);
+    const cleanupDone = firstValueFrom(
+      router.events.pipe(
+        filter(
+          (event) =>
+            event instanceof NavigationEnd && event.urlAfterRedirects === '/mantenimiento/correo',
+        ),
+      ),
+    );
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=ERROR&account=not-a-number');
+    harness.detectChanges();
+
+    httpMock.expectNone((request) => request.url.startsWith('/api/v1/mailbox/accounts/'));
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    await cleanupDone;
+    harness.detectChanges();
+
+    const element = harness.routeNativeElement as HTMLElement;
+    const notice = element.querySelector('.app-mail-accounts-page__callback');
+    expect(notice?.textContent).toContain(
+      'The connection with Google could not be completed. Please try again.',
+    );
+    expect(notice?.textContent).not.toContain('not-a-number');
+    expect(router.url).toBe('/mantenimiento/correo');
+  });
+
+  it('keeps the generic callback error when the account lookup fails', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=ERROR&account=9');
+    harness.detectChanges();
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/9')
+      .flush({ code: 'SERVER_ERROR' }, { status: 500, statusText: 'Server Error' });
+    harness.detectChanges();
+
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('.app-mail-accounts-page__callback')?.textContent).toContain(
+      'The connection with Google could not be completed. Please try again.',
+    );
+  });
+
+  it('ignores unknown callback results and leaves the URL untouched', async () => {
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate');
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo?result=WHATEVER&account=5');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    harness.detectChanges();
+    expect(navigateSpy).not.toHaveBeenCalled();
+    const element = harness.routeNativeElement as HTMLElement;
+    expect(element.querySelector('.app-mail-accounts-page__callback')).toBeNull();
+    expect(router.url).toContain('result=WHATEVER');
+  });
+
+  it('connects an account with POST authorize, disables the button and navigates to the https URL', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    const connectButton = buttonWithText(rows[1] as Element, 'Connect');
+    connectButton.click();
+    fixture.detectChanges();
+    expect(connectButton.disabled).toBe(true);
+
+    const request = httpMock.expectOne('/api/v1/mailbox/accounts/6/authorize');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    request.flush({ authorizationUrl: 'https://accounts.google.com/o/oauth2/auth?state=abc' });
+    fixture.detectChanges();
+
+    expect(externalNavigator.navigate).toHaveBeenCalledWith(
+      'https://accounts.google.com/o/oauth2/auth?state=abc',
+    );
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+  });
+
+  it('reconnects CONNECTED and ERROR accounts and hides connect for DISABLED', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = Array.from(element.querySelectorAll('table tr[mat-row]'));
+    const labels = (row: Element) =>
+      Array.from(row.querySelectorAll('button')).map((button) => button.textContent?.trim());
+    expect(labels(rows[0] as Element)).toContain('Reconnect');
+    expect(labels(rows[1] as Element)).toContain('Connect');
+    expect(labels(rows[2] as Element)).toContain('Reconnect');
+    expect(labels(rows[3] as Element)).not.toContain('Connect');
+    expect(labels(rows[3] as Element)).not.toContain('Reconnect');
+
+    buttonWithText(rows[0] as Element, 'Reconnect').click();
+    fixture.detectChanges();
+    const request = httpMock.expectOne('/api/v1/mailbox/accounts/5/authorize');
+    request.flush({ authorizationUrl: 'https://accounts.google.com/o/oauth2/auth' });
+    expect(externalNavigator.navigate).toHaveBeenCalledWith(
+      'https://accounts.google.com/o/oauth2/auth',
+    );
+  });
+
+  it('warns instead of navigating when authorize returns an invalid URL and on authorize errors', () => {
+    externalNavigator.navigate.mockReturnValueOnce(false);
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    const connectButton = buttonWithText(rows[1] as Element, 'Connect');
+    connectButton.click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/6/authorize')
+      .flush({ authorizationUrl: 'http://insecure.example.com/auth' });
+    fixture.detectChanges();
+    expect(externalNavigator.navigate).toHaveBeenCalledWith('http://insecure.example.com/auth');
+    expect(notifications.showErrorKey).toHaveBeenCalledWith(
+      'mailbox.errors.invalidAuthorizationUrl',
+    );
+    expect(connectButton.disabled).toBe(false);
+
+    externalNavigator.navigate.mockClear();
+    connectButton.click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/6/authorize')
+      .flush(
+        { code: 'MAIL_ACCOUNT_INVALID_STATE_TRANSITION' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+    expect(externalNavigator.navigate).not.toHaveBeenCalled();
+    expect(connectButton.disabled).toBe(false);
+  });
+
+  it('opens the create dialog with the group tree and refreshes list and groups when saved', () => {
+    dialog.open.mockReturnValue({ afterClosed: () => of(account({ id: 11, status: 'PENDING_AUTH' })) });
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    buttonWithText(element, 'New account').click();
+    fixture.detectChanges();
+    expect(dialog.open).toHaveBeenCalledWith(MailAccountFormDialogComponent, {
+      data: { mode: 'create', groups: TREE },
+      width: 'min(36rem, 95vw)',
+      autoFocus: 'dialog',
+      restoreFocus: true,
+    });
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+  });
+
+  it('opens the edit dialog for the account and refreshes when saved', () => {
+    dialog.open.mockReturnValue({ afterClosed: () => of(account()) });
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Edit').click();
+    fixture.detectChanges();
+    expect(dialog.open).toHaveBeenCalledWith(
+      MailAccountFormDialogComponent,
+      expect.objectContaining({
+        data: expect.objectContaining({ mode: 'edit', account: expect.objectContaining({ id: 5 }) }),
+      }),
+    );
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+  });
+
+  it('does nothing when the create dialog closes without result', () => {
+    dialog.open.mockReturnValue({ afterClosed: () => of(undefined) });
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    buttonWithText(element, 'New account').click();
+    fixture.detectChanges();
+    httpMock.expectNone('/api/v1/groups/tree');
+    httpMock.expectNone('/api/v1/mailbox/accounts?page=0&size=20');
+  });
+
+  it('deletes after confirmation with silenced MAIL_ACCOUNT_HAS_DATA context and refreshes', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Delete').click();
+    fixture.detectChanges();
+    expect(confirmDialog.confirm).toHaveBeenCalledWith({
+      titleKey: 'mailbox.delete.confirmTitle',
+      messageKey: 'mailbox.delete.confirmMessage',
+      confirmKey: 'mailbox.delete.confirm',
+      cancelKey: 'shared.actions.cancel',
+      confirmTone: 'warn',
+    });
+
+    const request = httpMock.expectOne('/api/v1/mailbox/accounts/5');
+    expect(request.request.method).toBe('DELETE');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    expect(request.request.context.get(SILENCED_ERROR_CODES)).toEqual(['MAIL_ACCOUNT_HAS_DATA']);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    expect(TestBed.inject(EditVersionService).get('mail-account:5')).toBeNull();
+  });
+
+  it('does not delete when the confirmation is cancelled', () => {
+    confirmDialog.confirm.mockReturnValue(of(false));
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock.expectNone('/api/v1/mailbox/accounts/5');
+  });
+
+  it('goes back one page when deleting the only row of a later page', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+    const paginator = fixture.debugElement.query(By.directive(MatPaginator))
+      .componentInstance as MatPaginator;
+    paginator.page.emit({ pageIndex: 1, pageSize: 20, length: 21 } as PageEvent);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=1&size=20').flush(
+      pageResponse({
+        content: [account({ id: 21, name: 'Only row' })],
+        page: 1,
+        size: 20,
+        totalElements: 21,
+        totalPages: 2,
+      }),
+    );
+    fixture.detectChanges();
+
+    buttonWithText(element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/21')
+      .flush(null, { status: 204, statusText: 'No Content' });
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+  });
+
+  it('offers disabling when delete returns 409 MAIL_ACCOUNT_HAS_DATA and sends PUT DISABLED', () => {
+    confirmDialog.confirm.mockReturnValueOnce(of(true)).mockReturnValueOnce(of(true));
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/5')
+      .flush({ code: 'MAIL_ACCOUNT_HAS_DATA' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(2);
+    expect(confirmDialog.confirm).toHaveBeenLastCalledWith({
+      titleKey: 'mailbox.delete.hasDataTitle',
+      messageKey: 'mailbox.delete.hasDataMessage',
+      confirmKey: 'mailbox.delete.disable',
+      cancelKey: 'shared.actions.cancel',
+      confirmTone: 'warn',
+    });
+
+    const update = httpMock.expectOne('/api/v1/mailbox/accounts/5');
+    expect(update.request.method).toBe('PUT');
+    expect(update.request.body).toEqual({
+      name: 'Support',
+      status: 'DISABLED',
+      version: 2,
+    });
+    update.flush(
+      account({ status: 'DISABLED', version: 3, connectedAt: undefined }),
+    );
+
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    expect(TestBed.inject(EditVersionService).get('mail-account:5')).toBe(3);
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+  });
+
+  it('does not disable when the second confirmation is cancelled', () => {
+    confirmDialog.confirm.mockReturnValueOnce(of(true)).mockReturnValueOnce(of(false));
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/5')
+      .flush({ code: 'MAIL_ACCOUNT_HAS_DATA' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    httpMock.expectNone('/api/v1/mailbox/accounts/5');
+  });
+
+  it('warns that a DISABLED account with data cannot be deleted or disabled again', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[3] as Element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/8')
+      .flush({ code: 'MAIL_ACCOUNT_HAS_DATA' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(1);
+    expect(notifications.showErrorKey).toHaveBeenCalledWith(
+      'mailbox.delete.hasDataAlreadyDisabled',
+    );
+    httpMock.expectNone('/api/v1/mailbox/accounts/8');
+  });
+
+  it('loads the current account version before disabling when the row has no version', () => {
+    confirmDialog.confirm.mockReturnValueOnce(of(true)).mockReturnValueOnce(of(true));
+    viewport.setDesktop(false);
+    const { fixture, element } = create();
+    flushInitial(
+      fixture,
+      TREE,
+      pageResponse({
+        content: [account({ id: 12, name: 'No version', version: undefined })],
+        totalElements: 1,
+        totalPages: 1,
+      }),
+    );
+
+    buttonWithText(element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/12')
+      .flush({ code: 'MAIL_ACCOUNT_HAS_DATA' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    httpMock.expectOne('/api/v1/mailbox/accounts/12').flush(
+      account({ id: 12, name: 'No version', version: 7 }),
+    );
+    fixture.detectChanges();
+
+    const update = httpMock.expectOne('/api/v1/mailbox/accounts/12');
+    expect(update.request.method).toBe('PUT');
+    expect(update.request.body).toEqual({ name: 'No version', status: 'DISABLED', version: 7 });
+    update.flush(account({ id: 12, name: 'No version', status: 'DISABLED', version: 8 }));
+    httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+  });
+
+  it('ignores non MAIL_ACCOUNT_HAS_DATA delete errors and leaves them to the interceptor', () => {
+    const { fixture, element } = create();
+    flushInitial(fixture);
+
+    const rows = element.querySelectorAll('table tr[mat-row]');
+    buttonWithText(rows[0] as Element, 'Delete').click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts/5')
+      .flush({ code: 'OTHER_CONFLICT' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(1);
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
   });
 });

@@ -170,6 +170,14 @@ export function editStatusOptions(
   return [account.status, 'DISABLED'];
 }
 
+export function canAuthorizeMailAccount(status: NormalizedMailAccountStatus): boolean {
+  return status === 'PENDING_AUTH' || status === 'CONNECTED' || status === 'ERROR';
+}
+
+export function mailAccountEditVersionKey(id: number): string {
+  return `mail-account:${id}`;
+}
+
 function parsePositiveInteger(value: string | null): number | null {
   if (value === null || !POSITIVE_INTEGER_PATTERN.test(value)) {
     return null;

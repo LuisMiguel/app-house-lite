@@ -1,7 +1,9 @@
 import type { MailAccountResponse } from '../../core/api/generated/models/mail-account-response';
 import {
+  canAuthorizeMailAccount,
   editStatusOptions,
   hasPreviousConnection,
+  mailAccountEditVersionKey,
   mailLastErrorHintKey,
   mailLastErrorKey,
   mailStatusKey,
@@ -188,6 +190,15 @@ describe('mail-account utilities', () => {
     ]);
     expect(editStatusOptions(account({ status: 'ERROR' }))).toEqual(['ERROR', 'DISABLED']);
     expect(editStatusOptions(account({ status: 'UNKNOWN' }))).toEqual(['DISABLED']);
+  });
+
+  it('decides which statuses can authorize and builds the edit version key', () => {
+    expect(canAuthorizeMailAccount('PENDING_AUTH')).toBe(true);
+    expect(canAuthorizeMailAccount('CONNECTED')).toBe(true);
+    expect(canAuthorizeMailAccount('ERROR')).toBe(true);
+    expect(canAuthorizeMailAccount('DISABLED')).toBe(false);
+    expect(canAuthorizeMailAccount('UNKNOWN')).toBe(false);
+    expect(mailAccountEditVersionKey(5)).toBe('mail-account:5');
   });
 
   it('parses the callback result and positive account id strictly', () => {

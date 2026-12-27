@@ -4,6 +4,14 @@
     "subtitle": "Consulta y gestiona las cuentas de correo conectadas con Google.",
     "expiryNotice": "Si la aplicación de Google está en modo de pruebas, la conexión caduca a los 7 días y tendrás que reconectar la cuenta.",
     "readOnly": "Tienes acceso de solo lectura a las cuentas de correo.",
+    "callback": {
+      "connected": "La cuenta de correo se ha conectado correctamente.",
+      "denied": "No se concedió permiso para conectar la cuenta de correo con Google.",
+      "error": "No se pudo completar la conexión con Google. Vuelve a intentarlo."
+    },
+    "errors": {
+      "invalidAuthorizationUrl": "No se pudo iniciar la conexión: la dirección de autorización no es válida."
+    },
     "values": {
       "empty": "—"
     },
@@ -54,6 +62,7 @@
     },
     "actions": {
       "label": "Acciones de la cuenta",
+      "create": "Nueva cuenta",
       "detail": "Detalle",
       "detailAria": "Ver detalle de la cuenta {{ name }}",
       "connect": "Conectar",
@@ -66,6 +75,27 @@
       "deleteAria": "Eliminar la cuenta {{ name }}",
       "messages": "Correos",
       "messagesAria": "Ver correos de la cuenta {{ name }}"
+    },
+    "form": {
+      "createTitle": "Nueva cuenta de correo",
+      "editTitle": "Editar cuenta de correo",
+      "name": "Nombre",
+      "group": "Grupo",
+      "groupAria": "Seleccionar grupo",
+      "status": "Estado",
+      "statusAria": "Seleccionar estado",
+      "create": "Crear cuenta",
+      "save": "Guardar cambios",
+      "saving": "Guardando…"
+    },
+    "delete": {
+      "confirmTitle": "Eliminar cuenta de correo",
+      "confirmMessage": "¿Seguro que quieres eliminar esta cuenta de correo? Esta acción no se puede deshacer.",
+      "confirm": "Eliminar",
+      "hasDataTitle": "La cuenta tiene datos",
+      "hasDataMessage": "La cuenta tiene correos o filtros asociados y no se puede eliminar. Puedes deshabilitarla para conservar los datos.",
+      "disable": "Deshabilitar",
+      "hasDataAlreadyDisabled": "La cuenta tiene correos o filtros y ya está deshabilitada; no se puede eliminar."
     },
     "detail": {
       "title": "Detalle de la cuenta de correo",

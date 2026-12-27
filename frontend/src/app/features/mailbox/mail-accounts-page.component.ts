@@ -1,3 +1,4 @@
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,14 +13,19 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { catchError, of } from 'rxjs';
+import { catchError, finalize, of } from 'rxjs';
 
 import type { GroupTreeNodeResponse } from '../../core/api/generated/models/group-tree-node-response';
 import { AccessService } from '../../core/access.service';
+import { SILENCED_ERROR_CODES } from '../../core/errors/error-context';
+import { NotificationService } from '../../core/errors/notification.service';
 import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
 import { ViewportService } from '../../core/layout/viewport.service';
+import { ExternalNavigator } from '../../core/navigation/external-navigator.service';
+import { EditVersionService } from '../../core/version/edit-version.service';
+import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { EmptyStateComponent } from '../../shared/ui/states/empty-state.component';
 import { ErrorStateComponent } from '../../shared/ui/states/error-state.component';
 import { LoadingStateComponent } from '../../shared/ui/states/loading-state.component';
@@ -27,17 +33,25 @@ import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.com
 import { findNode, normalizeGroupTree } from '../groups/group-tree';
 import { GroupsApiService } from '../groups/groups-api.service';
 import {
+  canAuthorizeMailAccount,
+  mailAccountEditVersionKey,
   mailLastErrorHintKey,
   mailLastErrorKey,
   mailStatusKey,
   mailStatusTone,
+  normalizeMailAccount,
   normalizeMailAccounts,
+  parseMailCallback,
   type MailAccount,
 } from './mail-account';
 import {
   MailAccountDetailDialogComponent,
   type MailAccountDetailDialogData,
 } from './mail-account-detail-dialog.component';
+import {
+  MailAccountFormDialogComponent,
+  type MailAccountFormDialogData,
+} from './mail-account-form-dialog.component';
 import { MailboxApiService } from './mailbox-api.service';
 
 const DISPLAYED_COLUMNS = [
@@ -51,6 +65,38 @@ const DISPLAYED_COLUMNS = [
 ] as const;
 const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 const DEFAULT_PAGE_SIZE = 20;
+const MAIL_ACCOUNT_HAS_DATA_CODE = 'MAIL_ACCOUNT_HAS_DATA';
+
+interface MailCallbackNotice {
+  readonly tone: 'success' | 'error';
+  readonly key: string;
+  readonly hintKey: string | null;
+}
+
+function extractErrorCode(error: HttpErrorResponse): string | null {
+  const payload: unknown = error.error;
+  if (typeof payload === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(payload);
+      return extractErrorCodeFromObject(parsed);
+    } catch {
+      return null;
+    }
+  }
+  return extractErrorCodeFromObject(payload);
+}
+
+function extractErrorCodeFromObject(payload: unknown): string | null {
+  if (typeof payload !== 'object' || payload === null) {
+    return null;
+  }
+  const code = (payload as { code?: unknown }).code;
+  return typeof code === 'string' && code.length > 0 ? code : null;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
 
 @Component({
   selector: 'app-mail-accounts-page',
@@ -70,9 +116,30 @@ const DEFAULT_PAGE_SIZE = 20;
     <section class="app-mail-accounts-page">
       <app-page-header titleKey="mailbox.title" subtitleKey="mailbox.subtitle" />
 
+      @if (canWrite()) {
+        <div class="app-mail-accounts-page__toolbar">
+          <button mat-flat-button type="button" (click)="createAccount()">
+            {{ 'mailbox.actions.create' | transloco }}
+          </button>
+        </div>
+      }
+
       <p class="app-mail-accounts-page__notice" role="note">
         {{ 'mailbox.expiryNotice' | transloco }}
       </p>
+
+      @if (callbackNotice(); as notice) {
+        <div
+          class="app-mail-accounts-page__callback"
+          [class.app-mail-accounts-page__callback--error]="notice.tone === 'error'"
+          [attr.role]="notice.tone === 'success' ? 'status' : 'alert'"
+        >
+          <span>{{ notice.key | transloco }}</span>
+          @if (notice.hintKey; as hint) {
+            <span class="app-mail-accounts-page__hint">{{ hint | transloco }}</span>
+          }
+        </div>
+      }
 
       @if (!canWrite()) {
         <p class="app-mail-accounts-page__readonly" role="status">
@@ -194,6 +261,41 @@ const DEFAULT_PAGE_SIZE = 20;
                     >
                       {{ 'mailbox.actions.messages' | transloco }}
                     </a>
+                    @if (canWrite()) {
+                      @if (canAuthorize(account)) {
+                        <button
+                          mat-button
+                          type="button"
+                          (click)="connect(account)"
+                          [disabled]="authorizingId() === account.id"
+                          [attr.aria-label]="
+                            authorizeAriaKey(account) | transloco: { name: accountLabel(account) }
+                          "
+                        >
+                          {{ authorizeLabelKey(account) | transloco }}
+                        </button>
+                      }
+                      <button
+                        mat-button
+                        type="button"
+                        (click)="editAccount(account)"
+                        [attr.aria-label]="
+                          'mailbox.actions.editAria' | transloco: { name: accountLabel(account) }
+                        "
+                      >
+                        {{ 'mailbox.actions.edit' | transloco }}
+                      </button>
+                      <button
+                        mat-button
+                        type="button"
+                        (click)="deleteAccount(account)"
+                        [attr.aria-label]="
+                          'mailbox.actions.deleteAria' | transloco: { name: accountLabel(account) }
+                        "
+                      >
+                        {{ 'mailbox.actions.delete' | transloco }}
+                      </button>
+                    }
                   </div>
                 </td>
               </ng-container>
@@ -292,6 +394,41 @@ const DEFAULT_PAGE_SIZE = 20;
                   >
                     {{ 'mailbox.actions.messages' | transloco }}
                   </a>
+                  @if (canWrite()) {
+                    @if (canAuthorize(account)) {
+                      <button
+                        mat-button
+                        type="button"
+                        (click)="connect(account)"
+                        [disabled]="authorizingId() === account.id"
+                        [attr.aria-label]="
+                          authorizeAriaKey(account) | transloco: { name: accountLabel(account) }
+                        "
+                      >
+                        {{ authorizeLabelKey(account) | transloco }}
+                      </button>
+                    }
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="editAccount(account)"
+                      [attr.aria-label]="
+                        'mailbox.actions.editAria' | transloco: { name: accountLabel(account) }
+                      "
+                    >
+                      {{ 'mailbox.actions.edit' | transloco }}
+                    </button>
+                    <button
+                      mat-button
+                      type="button"
+                      (click)="deleteAccount(account)"
+                      [attr.aria-label]="
+                        'mailbox.actions.deleteAria' | transloco: { name: accountLabel(account) }
+                      "
+                    >
+                      {{ 'mailbox.actions.delete' | transloco }}
+                    </button>
+                  }
                 </div>
               </li>
             }
@@ -339,6 +476,33 @@ const DEFAULT_PAGE_SIZE = 20;
       border: 1px solid var(--mat-sys-outline-variant);
       background-color: var(--mat-sys-surface-container-low);
       color: var(--mat-sys-on-surface-variant);
+    }
+
+    .app-mail-accounts-page__toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .app-mail-accounts-page__callback {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      margin: 0 0 0.75rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      overflow-wrap: anywhere;
+      border: 1px solid var(--mat-sys-primary);
+      background-color: var(--mat-sys-primary-container);
+      color: var(--mat-sys-on-primary-container);
+    }
+
+    .app-mail-accounts-page__callback--error {
+      border-color: var(--mat-sys-error);
+      background-color: var(--mat-sys-error-container);
+      color: var(--mat-sys-on-error-container);
     }
 
     .app-mail-accounts-page__table-wrapper {
@@ -458,6 +622,12 @@ export class MailAccountsPageComponent implements OnInit {
   private readonly dialog = inject(MatDialog);
   private readonly access = inject(AccessService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly externalNavigator = inject(ExternalNavigator);
+  private readonly notifications = inject(NotificationService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
+  private readonly editVersion = inject(EditVersionService);
 
   protected readonly viewport = inject(ViewportService);
   protected readonly displayedColumns = DISPLAYED_COLUMNS;
@@ -471,12 +641,15 @@ export class MailAccountsPageComponent implements OnInit {
   protected readonly pageIndex = signal(0);
   protected readonly pageSize = signal(DEFAULT_PAGE_SIZE);
   protected readonly canWrite = computed(() => this.access.canWrite('mailbox'));
+  protected readonly authorizingId = signal<number | null>(null);
+  protected readonly callbackNotice = signal<MailCallbackNotice | null>(null);
 
   private readonly groups = signal<readonly GroupTreeNodeResponse[]>([]);
   private readonly groupTree = computed(() => normalizeGroupTree(this.groups()));
 
   ngOnInit(): void {
     this.loadGroups();
+    this.handleCallback();
     this.loadAccounts();
   }
 
@@ -529,6 +702,103 @@ export class MailAccountsPageComponent implements OnInit {
     );
   }
 
+  protected createAccount(): void {
+    const ref = this.dialog.open<
+      MailAccountFormDialogComponent,
+      MailAccountFormDialogData
+    >(MailAccountFormDialogComponent, {
+      data: { mode: 'create', groups: this.groups() },
+      width: 'min(36rem, 95vw)',
+      autoFocus: 'dialog',
+      restoreFocus: true,
+    });
+    ref
+      ?.afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (saved) {
+          this.refreshAfterMutation();
+        }
+      });
+  }
+
+  protected editAccount(account: MailAccount): void {
+    const ref = this.dialog.open<
+      MailAccountFormDialogComponent,
+      MailAccountFormDialogData
+    >(MailAccountFormDialogComponent, {
+      data: { mode: 'edit', account },
+      width: 'min(36rem, 95vw)',
+      autoFocus: 'dialog',
+      restoreFocus: true,
+    });
+    ref
+      ?.afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (saved) {
+          this.refreshAfterMutation();
+        }
+      });
+  }
+
+  protected deleteAccount(account: MailAccount): void {
+    this.confirmDialog
+      .confirm({
+        titleKey: 'mailbox.delete.confirmTitle',
+        messageKey: 'mailbox.delete.confirmMessage',
+        confirmKey: 'mailbox.delete.confirm',
+        cancelKey: 'shared.actions.cancel',
+        confirmTone: 'warn',
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.performDelete(account);
+        }
+      });
+  }
+
+  protected connect(account: MailAccount): void {
+    if (this.authorizingId() !== null) {
+      return;
+    }
+    this.authorizingId.set(account.id);
+    this.mailboxApi
+      .authorize(account.id)
+      .pipe(
+        finalize(() => this.authorizingId.set(null)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (response) => {
+          const navigated = this.externalNavigator.navigate(response.authorizationUrl);
+          if (!navigated) {
+            this.notifications.showErrorKey('mailbox.errors.invalidAuthorizationUrl');
+          }
+        },
+        error: () => {
+          // Centralized error interceptor shows the error and does not navigate.
+        },
+      });
+  }
+
+  protected canAuthorize(account: MailAccount): boolean {
+    return canAuthorizeMailAccount(account.status);
+  }
+
+  protected authorizeLabelKey(account: MailAccount): string {
+    return account.status === 'PENDING_AUTH'
+      ? 'mailbox.actions.connect'
+      : 'mailbox.actions.reconnect';
+  }
+
+  protected authorizeAriaKey(account: MailAccount): string {
+    return account.status === 'PENDING_AUTH'
+      ? 'mailbox.actions.connectAria'
+      : 'mailbox.actions.reconnectAria';
+  }
+
   protected statusClass(account: MailAccount): string {
     return `app-mail-status app-mail-status--${mailStatusTone(account.status)}`;
   }
@@ -561,6 +831,159 @@ export class MailAccountsPageComponent implements OnInit {
 
   protected accountLabel(account: MailAccount): string {
     return account.name.length > 0 ? account.name : String(account.id);
+  }
+
+  private handleCallback(): void {
+    const callback = parseMailCallback(this.route.snapshot.queryParamMap);
+    if (callback.result === null) {
+      return;
+    }
+    if (callback.result === 'CONNECTED') {
+      this.callbackNotice.set({
+        tone: 'success',
+        key: 'mailbox.callback.connected',
+        hintKey: null,
+      });
+    } else if (callback.result === 'DENIED') {
+      this.callbackNotice.set({
+        tone: 'error',
+        key: 'mailbox.callback.denied',
+        hintKey: null,
+      });
+    } else {
+      this.callbackNotice.set({
+        tone: 'error',
+        key: 'mailbox.callback.error',
+        hintKey: null,
+      });
+      if (callback.accountId !== null) {
+        this.loadCallbackCause(callback.accountId);
+      }
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {},
+      replaceUrl: true,
+    });
+  }
+
+  private loadCallbackCause(accountId: number): void {
+    this.mailboxApi
+      .get(accountId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (raw) => {
+          const account = normalizeMailAccount(raw);
+          const reason = account?.lastErrorMessage ?? null;
+          if (reason === null) {
+            return;
+          }
+          this.callbackNotice.set({
+            tone: 'error',
+            key: mailLastErrorKey(reason),
+            hintKey: mailLastErrorHintKey(reason),
+          });
+        },
+        error: () => {
+          // Keep the generic callback message; the interceptor handles the error.
+        },
+      });
+  }
+
+  private performDelete(account: MailAccount): void {
+    const context = new HttpContext().set(SILENCED_ERROR_CODES, [MAIL_ACCOUNT_HAS_DATA_CODE]);
+    this.mailboxApi
+      .remove(account.id, context)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.editVersion.clear(mailAccountEditVersionKey(account.id));
+          this.refreshAfterDelete();
+        },
+        error: (error: unknown) => this.handleDeleteError(error, account),
+      });
+  }
+
+  private handleDeleteError(error: unknown, account: MailAccount): void {
+    if (
+      !(error instanceof HttpErrorResponse) ||
+      error.status !== 409 ||
+      extractErrorCode(error) !== MAIL_ACCOUNT_HAS_DATA_CODE
+    ) {
+      return;
+    }
+    if (account.status === 'DISABLED') {
+      this.notifications.showErrorKey('mailbox.delete.hasDataAlreadyDisabled');
+      return;
+    }
+    this.confirmDialog
+      .confirm({
+        titleKey: 'mailbox.delete.hasDataTitle',
+        messageKey: 'mailbox.delete.hasDataMessage',
+        confirmKey: 'mailbox.delete.disable',
+        cancelKey: 'shared.actions.cancel',
+        confirmTone: 'warn',
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.disableAccount(account);
+        }
+      });
+  }
+
+  private disableAccount(account: MailAccount): void {
+    const key = mailAccountEditVersionKey(account.id);
+    const version = this.editVersion.get(key) ?? account.version;
+    if (isNonNegativeInteger(version)) {
+      this.sendDisable(account, account.name, version);
+      return;
+    }
+    this.mailboxApi
+      .get(account.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (raw) => {
+          const current = normalizeMailAccount(raw);
+          if (current === null || !isNonNegativeInteger(current.version)) {
+            this.notifications.showErrorKey('mailbox.states.loadError');
+            return;
+          }
+          this.sendDisable(account, current.name, current.version);
+        },
+        error: () => {
+          // Centralized error interceptor handles the failure.
+        },
+      });
+  }
+
+  private sendDisable(account: MailAccount, name: string, version: number): void {
+    this.mailboxApi
+      .update(account.id, { name, status: 'DISABLED', version })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (saved) => {
+          if (isNonNegativeInteger(saved.version)) {
+            this.editVersion.set(mailAccountEditVersionKey(account.id), saved.version);
+          }
+          this.refreshAfterMutation();
+        },
+        error: () => {
+          // Centralized error interceptor handles the failure.
+        },
+      });
+  }
+
+  private refreshAfterMutation(): void {
+    this.loadGroups();
+    this.loadAccounts();
+  }
+
+  private refreshAfterDelete(): void {
+    if (this.rows().length <= 1 && this.pageIndex() > 0) {
+      this.pageIndex.set(this.pageIndex() - 1);
+    }
+    this.refreshAfterMutation();
   }
 
   private loadGroups(): void {
