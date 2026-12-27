@@ -6,8 +6,17 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { ApiConfiguration } from './core/api/generated/api-configuration';
 import type { MeModuleResponse } from './core/api/generated/models';
+import { authGuard } from './core/auth-session/auth.guard';
+import { RETURN_URL_STORAGE_KEY } from './core/auth-session/return-url';
+import { SessionService } from './core/auth-session/session.service';
 import { provideTranslocoTesting } from '../testing/transloco-testing';
 import { routes } from './app.routes';
+
+const USER = {
+  email: 'ada@example.com',
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+};
 
 const MODULES: readonly MeModuleResponse[] = [
   { code: 'users', active: true, role: 'ADMIN' },
@@ -32,6 +41,7 @@ describe('app routes', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -47,7 +57,24 @@ describe('app routes', () => {
   afterEach(() => {
     httpMock.verify();
     localStorage.clear();
+    sessionStorage.clear();
   });
+
+  function authenticate(): void {
+    TestBed.inject(SessionService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/auth/me').flush(USER);
+  }
+
+  function makeAnonymous(): void {
+    TestBed.inject(SessionService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/auth/me')
+      .flush({ code: 'FORBIDDEN' }, { status: 401, statusText: 'Unauthorized' });
+  }
 
   async function navigate(
     harness: RouterTestingHarness,
@@ -60,7 +87,24 @@ describe('app routes', () => {
     return harness.routeNativeElement as HTMLElement;
   }
 
+  it('protects the layout route with authGuard and keeps login and error pages public', () => {
+    const layoutRoute = routes.find((route) => route.path === '');
+    expect(layoutRoute?.canActivate).toEqual([authGuard]);
+
+    const publicRoutes = routes.filter((route) =>
+      ['login', 'forbidden', 'not-found'].includes(route.path ?? ''),
+    );
+    expect(publicRoutes.map((route) => route.path)).toEqual(['login', 'forbidden', 'not-found']);
+    for (const route of publicRoutes) {
+      expect(route.canActivate).toBeUndefined();
+      expect(route.children).toBeUndefined();
+    }
+
+    expect(routes.at(-1)).toEqual({ path: '**', redirectTo: '/not-found' });
+  });
+
   it('renders the translated home page inside the layout and menu', async () => {
+    authenticate();
     const harness = await RouterTestingHarness.create();
     const element = await navigate(harness, '/');
 
@@ -72,6 +116,7 @@ describe('app routes', () => {
   });
 
   it('lazy loads every module route with its placeholder and translated title', async () => {
+    authenticate();
     const harness = await RouterTestingHarness.create();
 
     for (const [path, title] of MODULE_ROUTES) {
@@ -83,7 +128,7 @@ describe('app routes', () => {
   });
 
   it('declares mailbox and mail-filters as parent routes for future child screens', () => {
-    const layoutRoute = routes[0];
+    const layoutRoute = routes.find((route) => route.path === '');
     const mailbox = layoutRoute?.children?.find((route) => route.path === 'mailbox');
     const mailFilters = layoutRoute?.children?.find((route) => route.path === 'mail-filters');
 
@@ -91,16 +136,44 @@ describe('app routes', () => {
     expect(mailFilters?.children).toEqual([]);
   });
 
-  it('renders the translated 403 page', async () => {
+  it('redirects anonymous users from protected routes to login and keeps the return URL', async () => {
+    makeAnonymous();
+    const harness = await RouterTestingHarness.create();
+    const element = await navigate(harness, '/users');
+
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(sessionStorage.getItem(RETURN_URL_STORAGE_KEY)).toBe('/users');
+    expect(element.matches('app-login')).toBe(true);
+    expect(element.querySelector('app-main-layout')).toBeNull();
+  });
+
+  it('renders the public login page with the backend error code', async () => {
+    makeAnonymous();
+    const harness = await RouterTestingHarness.create();
+    const element = await navigate(harness, '/login?error=PENDING');
+
+    expect(element.textContent).toContain('Sign in with Google');
+    expect(element.querySelector('a')?.getAttribute('href')).toBe(
+      '/oauth2/authorization/google',
+    );
+    expect(element.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'Your account is pending approval.',
+    );
+  });
+
+  it('renders the translated 403 page without requesting a session', async () => {
     const harness = await RouterTestingHarness.create();
     const element = await navigate(harness, '/forbidden');
-    const page = element.querySelector('app-forbidden');
 
-    expect(page?.textContent).toContain('403');
-    expect(page?.textContent).toContain('Access denied');
-    expect(page?.textContent).toContain('You do not have permission');
-    expect(page?.querySelector('a')?.getAttribute('href')).toBe('/');
-    expect(page?.querySelector('a')?.textContent).toContain('Back to home');
+    expect(element.matches('app-forbidden')).toBe(true);
+    expect(element.textContent).toContain('403');
+    expect(element.textContent).toContain('Access denied');
+    expect(element.textContent).toContain('You do not have permission');
+    expect(element.querySelector('a')?.getAttribute('href')).toBe('/');
+    expect(element.querySelector('a')?.textContent).toContain('Back to home');
+    expect(element.querySelector('app-main-layout')).toBeNull();
+    httpMock.expectNone('/api/v1/auth/me');
+    httpMock.expectNone('/api/v1/me/modules');
   });
 
   it('renders the 403 page with the translated state code', async () => {
@@ -108,24 +181,24 @@ describe('app routes', () => {
     const router = TestBed.inject(Router);
 
     await router.navigate(['/forbidden'], { state: { code: 'ROLE_EXCEEDS_OWN' } });
-    httpMock.match('/api/v1/me/modules').forEach((request) => request.flush(MODULES));
     harness.detectChanges();
     await harness.fixture.whenStable();
     const element = harness.routeNativeElement as HTMLElement;
 
-    expect(element.querySelector('app-forbidden')?.textContent).toContain(
-      'Role exceeds own role',
-    );
+    expect(element.textContent).toContain('Role exceeds own role');
+    httpMock.expectNone('/api/v1/auth/me');
   });
 
-  it('renders the translated 404 page', async () => {
+  it('renders the translated 404 page without requesting a session', async () => {
     const harness = await RouterTestingHarness.create();
     const element = await navigate(harness, '/not-found');
-    const page = element.querySelector('app-not-found');
 
-    expect(page?.textContent).toContain('404');
-    expect(page?.textContent).toContain('Page not found');
-    expect(page?.textContent).toContain('Resource not found');
+    expect(element.matches('app-not-found')).toBe(true);
+    expect(element.textContent).toContain('404');
+    expect(element.textContent).toContain('Page not found');
+    expect(element.textContent).toContain('Resource not found');
+    expect(element.querySelector('app-main-layout')).toBeNull();
+    httpMock.expectNone('/api/v1/auth/me');
   });
 
   it('redirects unknown routes to the 404 page', async () => {
@@ -133,6 +206,7 @@ describe('app routes', () => {
     const element = await navigate(harness, '/definitely-not-a-route');
 
     expect(TestBed.inject(Router).url).toBe('/not-found');
-    expect(element.querySelector('app-not-found')).not.toBeNull();
+    expect(element.matches('app-not-found')).toBe(true);
+    httpMock.expectNone('/api/v1/auth/me');
   });
 });

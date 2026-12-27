@@ -38,6 +38,7 @@ describe('FeatureTranslocoLoader', () => {
       menu: { key: 'menu-es' },
       layout: { key: 'layout-es' },
       shared: { key: 'shared-es' },
+      auth: { key: 'auth-es' },
     });
   });
 

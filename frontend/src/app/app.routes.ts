@@ -1,5 +1,7 @@
 import { Routes } from '@angular/router';
 
+import { authGuard } from './core/auth-session/auth.guard';
+
 function loadPlaceholder() {
   return import('./features/placeholders/module-placeholder.component').then(
     (module) => module.ModulePlaceholderComponent,
@@ -8,7 +10,22 @@ function loadPlaceholder() {
 
 export const routes: Routes = [
   {
+    path: 'login',
+    loadComponent: () => import('./features/login/login.component').then((module) => module.LoginComponent),
+  },
+  {
+    path: 'forbidden',
+    loadComponent: () =>
+      import('./features/errors/forbidden.component').then((module) => module.ForbiddenComponent),
+  },
+  {
+    path: 'not-found',
+    loadComponent: () =>
+      import('./features/errors/not-found.component').then((module) => module.NotFoundComponent),
+  },
+  {
     path: '',
+    canActivate: [authGuard],
     loadComponent: () =>
       import('./core/layout/main-layout.component').then((module) => module.MainLayoutComponent),
     children: [
@@ -49,20 +66,10 @@ export const routes: Routes = [
         data: { titleKey: 'menu.mailFilters' },
         children: [],
       },
-      {
-        path: 'forbidden',
-        loadComponent: () =>
-          import('./features/errors/forbidden.component').then((module) => module.ForbiddenComponent),
-      },
-      {
-        path: 'not-found',
-        loadComponent: () =>
-          import('./features/errors/not-found.component').then((module) => module.NotFoundComponent),
-      },
-      {
-        path: '**',
-        redirectTo: 'not-found',
-      },
     ],
+  },
+  {
+    path: '**',
+    redirectTo: '/not-found',
   },
 ];

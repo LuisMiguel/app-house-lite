@@ -2,12 +2,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { MatMenuTrigger } from '@angular/material/menu';
 import { MatSidenav } from '@angular/material/sidenav';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import { ApiConfiguration } from '../api/generated/api-configuration';
 import type { MeModuleResponse } from '../api/generated/models';
+import { SessionService } from '../auth-session/session.service';
 import { provideTranslocoTesting } from '../../../testing/transloco-testing';
 import { MainLayoutComponent } from './main-layout.component';
 import { ViewportService } from './viewport.service';
@@ -35,10 +37,13 @@ const MODULES: readonly MeModuleResponse[] = [
 describe('MainLayoutComponent', () => {
   let httpMock: HttpTestingController;
   let viewport: ViewportStub;
+  let sessionLogout: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     localStorage.clear();
     viewport = new ViewportStub();
+    sessionLogout = vi.fn();
+    const displayName = signal('Ada Lovelace').asReadonly();
     TestBed.configureTestingModule({
       imports: [MainLayoutComponent],
       providers: [
@@ -50,6 +55,10 @@ describe('MainLayoutComponent', () => {
         ]),
         { provide: ApiConfiguration, useValue: { rootUrl: '' } },
         { provide: ViewportService, useValue: viewport },
+        {
+          provide: SessionService,
+          useValue: { displayName, logout: sessionLogout },
+        },
         ...provideTranslocoTesting(),
       ],
     });
@@ -81,8 +90,36 @@ describe('MainLayoutComponent', () => {
     expect(sidenav.opened).toBe(true);
     expect(element.querySelector('button[aria-label="Open menu"]')).toBeNull();
     expect(element.querySelector('mat-toolbar')?.textContent).toContain('App House Lite');
-    expect(element.querySelector('app-language-selector')).not.toBeNull();
+    expect(element.querySelector('app-language-selector')).toBeNull();
+    const userButton = element.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
+    expect(userButton?.getAttribute('aria-label')).toBe('User menu');
+    expect(userButton?.textContent).toContain('Ada Lovelace');
+    expect(userButton?.querySelector('.truncate')).not.toBeNull();
     expect(element.querySelector('nav')?.textContent).toContain('Users');
+  });
+
+  it('shows the language selector and logout action in the user menu', async () => {
+    const fixture = await createLayout();
+    const trigger = fixture.debugElement
+      .query(By.directive(MatMenuTrigger))
+      .injector.get(MatMenuTrigger);
+
+    trigger.openMenu();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const overlay = document.querySelector<HTMLElement>('.cdk-overlay-container');
+    expect(overlay).not.toBeNull();
+    expect(overlay?.querySelector('app-language-selector')).not.toBeNull();
+    const logout = overlay?.querySelector<HTMLButtonElement>('button[mat-menu-item]');
+    expect(logout?.textContent).toContain('Sign out');
+
+    logout?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(sessionLogout).toHaveBeenCalledTimes(1);
+    expect(trigger.menuOpen).toBe(false);
   });
 
   it('uses an over panel closed by default below md and closes it after navigating', async () => {

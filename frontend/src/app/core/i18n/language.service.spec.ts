@@ -20,6 +20,7 @@ const PAYLOADS: Record<(typeof FEATURE_TRANSLATION_FILES)[number], object> = {
   menu: { menu: { title: 'Menu' } },
   layout: { layout: { appName: 'App House Lite' } },
   shared: { shared: { actions: { retry: 'Retry' } } },
+  auth: { auth: { login: { title: 'Sign in' } } },
 };
 
 function configureTestingModule(): void {
