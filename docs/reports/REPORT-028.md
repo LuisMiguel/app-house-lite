@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | Gates 1–8 y 11 ✅ y 12 ✅ en `de2ad4c` (código verificado `d2058f6`; Operación sin cambios de artefactos hasta `de2ad4c`); 9–10 n.a. (Feature); cobertura nuevo/modificado 99,2 % backend y 95,6 % frontend (`new code`); e2e 72/72. Reverificación de review: `git diff --stat de2ad4c..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (solo cambió este REPORT entre `de2ad4c` y `e0ddf57`). Gate 13 ❌ por ausencia de PR (`REV-027`). Hallazgos abiertos: REV-027 y SEC-016 (Media) y VAL-023, VAL-024, SEC-017, DEP-009 (Bajas); sin Crítico/Alto. |
 | **Debes mirar tú** | 1) `REV-027` (Media): publicar la rama (con confirmación) y abrir la PR enlazando HIST-028, DESIGN-028 y REPORT-028, y después asignar un revisor técnico distinto del autor (sin PR no se cumple el gate 13 ni la Definition of Done). 2) Decidir si aceptas la desviación documentada: `GET /api/v1/groups/tree` sin `groups` ni `users` devuelve `404` (ADR-015) en lugar del `403` que citaba DESIGN-028, sin impacto en CA ni cambio de contrato/código de error. 3) Aprobar en G2 las acciones planificadas de SEC-016 (Media) y VAL-023, VAL-024, SEC-017, DEP-009 (Bajas), todas preexistentes o de deuda técnica y no bloqueantes. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | La persona que aprueba · 2026-12-27 · distinto de quien generó el cambio: Sí · **Aprobado** (respuesta explícita: «Aprobado, ya esta creada la pr»; PR #20 creada por la persona tras la recomendación de review) |
 
 ## Metadatos
 
@@ -190,3 +190,4 @@ Commit verificado `de2ad4c` (incluye dev `d2058f6` y el registro de Operación).
 
 - it.1 (2026-12-27): Operación completada sobre `d2058f6`; gate 12 ✅; sin hallazgos `DEP-` nuevos (`DEP-009` preexistente, Baja); artefactos de despliegue sin cambios.
 - it.2 (2026-12-27): Verificación sobre `de2ad4c`; gates 1–8 y 11 ✅, 9–10 n.a.; 12 mantenido (artefactos sin cambios entre `d2058f6` y `de2ad4c`); desviación 403→404 en `groups/tree` documentada sin impacto en CA; hallazgos abiertos no bloqueantes `VAL-023`, `VAL-024`, `SEC-016`, `SEC-017` (además de `DEP-009`); gate 13 pendiente de review.
+- it.3 (2026-12-27): Review sobre `e0ddf57` recomienda Rechazado por `REV-027` (sin PR); la persona indica que la PR ya está creada (PR #20) y decide en G2 **Aprobado**.
