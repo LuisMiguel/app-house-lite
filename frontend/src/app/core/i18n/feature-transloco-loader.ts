@@ -3,7 +3,14 @@ import { HttpClient } from '@angular/common/http';
 import { TranslocoLoader, Translation } from '@jsverse/transloco';
 import { forkJoin, map, Observable } from 'rxjs';
 
-export const FEATURE_TRANSLATION_FILES = ['errors', 'menu', 'layout', 'shared', 'auth'] as const;
+export const FEATURE_TRANSLATION_FILES = [
+  'errors',
+  'menu',
+  'layout',
+  'shared',
+  'auth',
+  'modules',
+] as const;
 
 @Injectable({ providedIn: 'root' })
 export class FeatureTranslocoLoader implements TranslocoLoader {

@@ -1,0 +1,44 @@
+{
+  "modules": {
+    "title": "Módulos",
+    "subtitle": "Consulta y gestiona el catálogo de módulos.",
+    "status": {
+      "active": "Activo",
+      "inactive": "Inactivo"
+    },
+    "list": {
+      "columns": {
+        "code": "Código",
+        "name": "Nombre",
+        "description": "Descripción",
+        "active": "Estado"
+      },
+      "open": "Ver detalle",
+      "empty": "No hay módulos para mostrar."
+    },
+    "detail": {
+      "title": "Detalle del módulo",
+      "backToList": "Volver al listado",
+      "readOnly": "Tienes acceso de solo lectura a este módulo.",
+      "code": "Código",
+      "name": "Nombre",
+      "description": "Descripción",
+      "status": "Estado"
+    },
+    "form": {
+      "name": "Nombre",
+      "description": "Descripción",
+      "active": "Activo",
+      "systemProtected": "Los módulos del sistema no se pueden desactivar.",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    },
+    "confirm": {
+      "deactivateTitle": "Desactivar módulo",
+      "deactivateMessage": "El módulo quedará oculto para todos los usuarios."
+    },
+    "errors": {
+      "load": "No se han podido cargar los módulos."
+    }
+  }
+}
