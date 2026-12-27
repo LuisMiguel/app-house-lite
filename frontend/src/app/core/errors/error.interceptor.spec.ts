@@ -16,7 +16,12 @@ import { of, throwError } from 'rxjs';
 import { SessionService } from '../auth-session/session.service';
 import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { errorInterceptor } from './error.interceptor';
-import { FIELD_ERRORS_CONTROL, OPTIMISTIC_LOCK_RELOAD, SKIP_ERROR_INTERCEPTOR } from './error-context';
+import {
+  FIELD_ERRORS_CONTROL,
+  OPTIMISTIC_LOCK_RELOAD,
+  SILENCED_ERROR_CODES,
+  SKIP_ERROR_INTERCEPTOR,
+} from './error-context';
 import { NotificationService } from './notification.service';
 
 function errorPayload(code: string, extra: Record<string, unknown> = {}) {
@@ -312,5 +317,91 @@ describe('errorInterceptor', () => {
 
     expect(capturedError).toBeInstanceOf(Error);
     expect(notifications.showErrorKey).toHaveBeenCalledWith('errors.UNKNOWN_CODE');
+  });
+
+  it('silences a 409 code listed in the request context and rethrows it', () => {
+    const context = new HttpContext().set(SILENCED_ERROR_CODES, ['MAIL_ACCOUNT_HAS_DATA']);
+    const { error } = sendPost(context);
+
+    flush(409, errorPayload('MAIL_ACCOUNT_HAS_DATA'), 'Conflict');
+
+    expect(error()).toBeInstanceOf(HttpErrorResponse);
+    expect(notifications.showErrorCode).not.toHaveBeenCalled();
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it('still translates a 409 code that is not listed in the silenced context', () => {
+    const context = new HttpContext().set(SILENCED_ERROR_CODES, ['MAIL_ACCOUNT_HAS_DATA']);
+    sendPost(context);
+
+    flush(409, errorPayload('GROUP_NAME_DUPLICATED'), 'Conflict');
+
+    expect(notifications.showErrorCode).toHaveBeenCalledWith('GROUP_NAME_DUPLICATED');
+  });
+
+  it('silences generic 400 codes listed in the request context', () => {
+    const context = new HttpContext().set(SILENCED_ERROR_CODES, ['MALFORMED_REQUEST']);
+    const { error } = sendPost(context);
+
+    flush(400, errorPayload('MALFORMED_REQUEST'), 'Bad Request');
+
+    expect(error()).toBeInstanceOf(HttpErrorResponse);
+    expect(notifications.showErrorCode).not.toHaveBeenCalled();
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+  });
+
+  it('keeps field validation handling even when the validation code is silenced', () => {
+    const form = new FormGroup({ name: new FormControl('') });
+    const context = new HttpContext()
+      .set(FIELD_ERRORS_CONTROL, form)
+      .set(SILENCED_ERROR_CODES, ['VALIDATION_ERROR']);
+    sendPost(context);
+
+    flush(
+      400,
+      errorPayload('VALIDATION_ERROR', {
+        fieldErrors: [{ field: 'name', code: 'REQUIRED', message: 'must not be blank' }],
+      }),
+      'Bad Request',
+    );
+
+    expect(form.get('name')?.errors).toMatchObject({ server: { code: 'REQUIRED' } });
+    expect(notifications.showErrorCode).not.toHaveBeenCalled();
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+  });
+
+  it('silences other 4xx codes listed in the request context', () => {
+    const context = new HttpContext().set(SILENCED_ERROR_CODES, ['METHOD_NOT_ALLOWED']);
+    sendPost(context);
+
+    flush(405, errorPayload('METHOD_NOT_ALLOWED'), 'Method Not Allowed');
+
+    expect(notifications.showErrorCode).not.toHaveBeenCalled();
+  });
+
+  it('keeps 401, 403 and 404 navigation behaviour even when the code is silenced', () => {
+    const silenced = () =>
+      new HttpContext().set(SILENCED_ERROR_CODES, [
+        'UNAUTHENTICATED',
+        'FORBIDDEN',
+        'RESOURCE_NOT_FOUND',
+      ]);
+
+    sendPost(silenced());
+    flush(401, errorPayload('UNAUTHENTICATED'), 'Unauthorized');
+    expect(session.handleUnauthorized).toHaveBeenCalledTimes(1);
+
+    sendPost(silenced());
+    flush(403, errorPayload('FORBIDDEN'), 'Forbidden');
+    expect(router.navigate).toHaveBeenCalledWith(['/forbidden'], {
+      state: { code: 'FORBIDDEN' },
+    });
+
+    sendPost(silenced());
+    flush(404, errorPayload('RESOURCE_NOT_FOUND'), 'Not Found');
+    expect(router.navigate).toHaveBeenCalledWith(['/not-found'], {
+      state: { code: 'RESOURCE_NOT_FOUND' },
+    });
   });
 });

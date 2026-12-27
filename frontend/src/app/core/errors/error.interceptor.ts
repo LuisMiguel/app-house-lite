@@ -13,7 +13,12 @@ import { catchError, Observable, throwError } from 'rxjs';
 import { SessionService } from '../auth-session/session.service';
 import type { ErrorResponse, FieldErrorDetail } from '../api/generated/models';
 import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
-import { FIELD_ERRORS_CONTROL, OPTIMISTIC_LOCK_RELOAD, SKIP_ERROR_INTERCEPTOR } from './error-context';
+import {
+  FIELD_ERRORS_CONTROL,
+  OPTIMISTIC_LOCK_RELOAD,
+  SILENCED_ERROR_CODES,
+  SKIP_ERROR_INTERCEPTOR,
+} from './error-context';
 import { NotificationService } from './notification.service';
 import { ServerFieldErrorsService } from './server-field-errors.service';
 
@@ -55,6 +60,13 @@ function extractFieldErrors(body: ErrorResponse | null): FieldErrorDetail[] {
 
 function navigateToErrorPage(router: Router, path: string, code: string): void {
   void router.navigate([path], { state: { code } });
+}
+
+function isSilenced(request: HttpRequest<unknown>, code: string | null): boolean {
+  if (code === null) {
+    return false;
+  }
+  return request.context.get(SILENCED_ERROR_CODES).includes(code);
 }
 
 export const errorInterceptor: HttpInterceptorFn = (
@@ -101,7 +113,7 @@ export const errorInterceptor: HttpInterceptorFn = (
           } else {
             notifications.showErrorKey('errors.VALIDATION_ERROR');
           }
-        } else {
+        } else if (!isSilenced(request, code)) {
           notifications.showErrorCode(code);
         }
       } else if (error.status === 409 && code === OPTIMISTIC_LOCK_ERROR_CODE) {
@@ -126,7 +138,7 @@ export const errorInterceptor: HttpInterceptorFn = (
           });
       } else if (error.status >= 500) {
         notifications.showErrorKey('errors.SERVER_ERROR');
-      } else {
+      } else if (!isSilenced(request, code)) {
         notifications.showErrorCode(code);
       }
 
