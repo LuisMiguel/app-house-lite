@@ -7,7 +7,7 @@ interface JsonObject {
 }
 
 const LANGUAGES = ['es', 'en'] as const;
-const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules', 'groups'] as const;
+const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules', 'groups', 'users'] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
@@ -131,6 +131,7 @@ describe('translation catalog', () => {
         'menu.accessLogs',
         'menu.mailbox',
         'menu.mailFilters',
+        'menu.pendingUsers',
       ],
       layout: [
         'layout.appName',
@@ -253,6 +254,54 @@ describe('translation catalog', () => {
         'groups.users.states.REJECTED',
         'groups.users.states.DISABLED',
         'groups.users.states.UNKNOWN',
+      ],
+      users: [
+        'users.title',
+        'users.subtitle',
+        'users.filters.statusLabel',
+        'users.filters.statusAll',
+        'users.filters.groupLabel',
+        'users.filters.groupAriaLabel',
+        'users.statuses.PENDING',
+        'users.statuses.APPROVED',
+        'users.statuses.REJECTED',
+        'users.statuses.DISABLED',
+        'users.statuses.UNKNOWN',
+        'users.roles.NO_ACCESS',
+        'users.roles.READER',
+        'users.roles.ADMIN',
+        'users.group.label',
+        'users.group.ariaLabel',
+        'users.group.all',
+        'users.group.none',
+        'users.lastAccess.never',
+        'users.table.label',
+        'users.table.email',
+        'users.table.name',
+        'users.table.group',
+        'users.table.status',
+        'users.table.lastAccess',
+        'users.table.viewDetail',
+        'users.table.empty',
+        'users.detail.title',
+        'users.detail.backToList',
+        'users.detail.readOnly',
+        'users.detail.lastAccessAt',
+        'users.detail.name.title',
+        'users.detail.name.firstName',
+        'users.detail.name.lastName',
+        'users.detail.groupChange.title',
+        'users.detail.modules.title',
+        'users.actions.approve',
+        'users.actions.reject',
+        'users.actions.reopen',
+        'users.actions.disable',
+        'users.actions.enable',
+        'users.confirm.reopenMessage',
+        'users.confirm.conflictMessage',
+        'users.confirm.conflictReload',
+        'users.approveDialog.title',
+        'users.messages.error',
       ],
     };
 

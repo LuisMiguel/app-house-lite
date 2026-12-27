@@ -23,6 +23,7 @@ const PAYLOADS: Record<(typeof FEATURE_TRANSLATION_FILES)[number], object> = {
   auth: { auth: { login: { title: 'Sign in' } } },
   modules: { modules: { title: 'Modules' } },
   groups: { groups: { title: 'Groups' } },
+  users: { users: { title: 'Users' } },
 };
 
 function configureTestingModule(): void {
