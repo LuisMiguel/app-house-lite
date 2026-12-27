@@ -357,6 +357,98 @@ relativas al mismo origen.
   → `/forbidden`, `404` → `/not-found`, axe sin violaciones graves/críticas y ausencia de
   peticiones de escritura o secretos.
 
+## Pantalla de cuentas de correo
+
+- **Ruta, menú y guarda**: dentro de `mantenimiento`, la hija lazy `correo`
+  (`MailAccountsPageComponent`, `pathMatch: 'full'`,
+  `canActivate: [moduleAccessGuard('mailbox')]`) se sirve en `/mantenimiento/correo`; se retiró el
+  placeholder `/mailbox` y `MENU_CONFIG.mailbox` apunta a `/mantenimiento/correo` (el menú la
+  muestra solo si `canRead('mailbox')`). Sin rol en `mailbox` la guarda redirige a `/forbidden`;
+  `READER` entra en modo consulta y ve un aviso `role="status"`. El backend sigue siendo la
+  validación definitiva.
+- **Arquitectura (`features/mailbox`)**: `mailbox-api.service.ts` encapsula `MailboxService`
+  generado (sin `HttpClient` en componentes), resuelve el token CSRF con `CsrfTokenService`
+  (cookie o refresco único `GET /api/v1/ping`), envía `X-XSRF-TOKEN` en `POST`/`PUT`/`DELETE` y
+  propaga el `HttpContext`. `mail-account.ts` concentra funciones puras tipadas: normalización
+  de `MailAccountResponse` (descarta cuentas sin id válido y degrada campos opcionales), estados
+  conocidos y tonos accesibles, clave traducida de estado (`mailbox.status.*`), último error
+  conocido (`mailbox.lastError.*` y explicación para duplicado/desajuste; un motivo desconocido
+  cae en mensaje genérico sin mostrar el código crudo), opciones de estado permitidas en edición
+  (`DISABLED` desde cualquier estado; desde `DISABLED`, `CONNECTED` o `PENDING_AUTH` según haya
+  conexión previa), claves `mailbox.status.*` de estados válidos para reconectar y clave de
+  versión `mail-account:<id>`. `MailAccountsPageComponent` (OnPush y signals) carga en paralelo
+  `GET /api/v1/groups/tree` (fallo no bloquea: muestra «Grupo no disponible» o «Sin grupo») y
+  `GET /api/v1/mailbox/accounts` con paginador de servidor (20 por defecto, opciones 10/20/50),
+  estados de carga/vacío/error con reintento, aviso permanente `role="note"` de caducidad a 7 días
+  si Google está en modo de pruebas, tabla Material en escritorio y tarjetas `<dl>` en móvil con
+  nombre, email (vacío si no conectada), grupo, estado con texto y color, fecha de conexión
+  (`LocalizedDatePipe`), último error con fecha en `ERROR` y acciones. Los enlaces «Correos»
+  apuntan a `/mantenimiento/correo/mensajes?account=<id>` (pantalla de HIST-031).
+- **Roles y acciones**: `canWrite('mailbox')` (solo `ADMIN`) muestra «Nueva cuenta», «Conectar»
+  (`PENDING_AUTH`), «Reconectar» (`CONNECTED`/`ERROR`), «Editar» y «Eliminar»; `DISABLED` no
+  ofrece conexión y `READER` solo ve «Detalle» y «Correos». El diálogo
+  `MailAccountDetailDialogComponent` (`MatDialog`, `autoFocus: 'dialog'`, `restoreFocus: true`)
+  carga `GET /api/v1/mailbox/accounts/{id}` y muestra nombre, email, grupo, estado, fechas,
+  último error con fecha y enlace a correos, con estados de carga/error y reintento; se cierra
+  sin resultado si el error provoca navegación global (401, 403 distinto de CSRF o 404).
+- **Alta y edición**: `MailAccountFormDialogComponent` (Reactive Forms) valida nombre obligatorio
+  no blanco (máx. 120) y, en alta, grupo obligatorio con `UserGroupSelectComponent` y el árbol
+  visible (`GET /api/v1/groups/tree`); crea con `POST /api/v1/mailbox/accounts` (`{ name, groupId }`,
+  resultado `PENDING_AUTH`). En edición muestra selector de estado con las opciones válidas y
+  envía `PUT /api/v1/mailbox/accounts/{id}` con `version` de `EditVersionService` (clave
+  `mail-account:<id>`); un `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` se muestra traducido por el
+  interceptor. Ambos envían `FIELD_ERRORS_CONTROL` para marcar los `400 VALIDATION_ERROR` por
+  campo con `FieldErrorComponent`. Ante `409 OPTIMISTIC_LOCK_CONFLICT`, el callback
+  `OPTIMISTIC_LOCK_RELOAD` consulta `GET /api/v1/mailbox/accounts/{id}`, actualiza la versión en
+  `EditVersionService` y en el formulario, conserva los valores escritos y permite reintentar sin
+  cerrar el diálogo ni recargar la página. Los textos visibles se traducen.
+- **Borrado con datos y refresco**: «Eliminar» pide confirmación con `ConfirmDialogService`
+  (tono `warn`) y envía `DELETE /api/v1/mailbox/accounts/{id}` con `SILENCED_ERROR_CODES`
+  (`MAIL_ACCOUNT_HAS_DATA`) en el `HttpContext` para evitar el aviso duplicado del interceptor. Si
+  responde `409 MAIL_ACCOUNT_HAS_DATA` y la cuenta no está `DISABLED`, un segundo diálogo explica
+  que solo puede deshabilitarse y ofrece «Deshabilitar», que envía `PUT` con
+  `status: 'DISABLED'` y la versión actual; si ya está `DISABLED`, un aviso traducido indica que
+  tiene datos y ya está deshabilitada. Tras alta, edición, borrado o deshabilitación se refrescan
+  listado y grupos sin recargar la página, conservando página y tamaño (si al borrar la página
+  queda vacía se retrocede una página).
+- **Flujo OAuth2 y retorno**: «Conectar»/«Reconectar» llama a
+  `POST /api/v1/mailbox/accounts/{id}/authorize`, deshabilita el botón mientras espera y navega a
+  `authorizationUrl` mediante `ExternalNavigator` (`core/navigation`), que solo redirige URLs
+  absolutas `https:`; si la URL no es válida avisa con `NotificationService` y no navega. Un error
+  de `authorize` lo muestra el interceptor central y no navega. Al volver a
+  `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id>` la
+  pantalla lee los parámetros una sola vez con parseo estricto: `CONNECTED` muestra un aviso de
+  éxito (`role="status"`), `DENIED` un aviso de permiso denegado (`role="alert"`) y `ERROR` un
+  aviso de error (`role="alert"`) con la causa de `lastErrorMessage` consultada en
+  `GET /api/v1/mailbox/accounts/{id}` si el id es válido (o el mensaje genérico si no hay id,
+  motivo o falla la consulta); después refresca el listado y limpia `result` y `account` con
+  `router.navigate([], { relativeTo, queryParams: {}, replaceUrl: true })` sin recargar ni perder
+  el aviso. Los parámetros desconocidos se ignoran y nunca se muestran valores crudos de la URL.
+- **Seguridad, i18n y pruebas**: no hay campos ni controles de contraseña ni token y no se leen,
+  muestran ni almacenan tokens, contraseñas ni credenciales en estado, almacenamiento web, URL o
+  logs. Añade `public/i18n/{es,en}/mailbox.json` (títulos, avisos, estados, motivos de error,
+  tabla/tarjetas, paginación, detalle, acciones, formulario, confirmaciones y textos de callback)
+  registrado en `FeatureTranslocoLoader` y `translation-catalog.spec.ts`; los códigos HTTP
+  `MAIL_ACCOUNT_*` siguen en `errors.json`. Las unitarias cubren `MailboxApiService`
+  (operaciones, CSRF y contexto), `mail-account.ts`, `ExternalNavigator`, `errorInterceptor` con
+  `SILENCED_ERROR_CODES`, `MailAccountsPageComponent` (carga, paginación, tabla/tarjetas, roles,
+  aviso permanente, callback con y sin causa, limpieza de URL, conectar/reconectar, URL inválida,
+  borrado con confirmación, `MAIL_ACCOUNT_HAS_DATA` ofreciendo deshabilitar o ya deshabilitada,
+  refresco sin recargar y página vacía), `MailAccountFormDialogComponent` (validaciones, límites,
+  grupo obligatorio, estados válidos, `400` por campo, `version`, conflicto con recarga que
+  conserva valores y cierre al navegar) y `MailAccountDetailDialogComponent`. `e2e/mailbox.spec.ts`
+  simula la API (`auth/me`, `me/modules`, `groups/tree`, `mailbox/accounts*`, cookie
+  `XSRF-TOKEN`) y Google interceptando `https://accounts.google.com/**` con `page.route` para
+  redirigir al callback local sin red externa: navegación desde el menú, listado en tabla y
+  tarjetas, aviso de 7 días, alta con validación y selector de grupo, conexión correcta con
+  resultado y URL limpia, consentimiento denegado, error con causa, email duplicado y desajuste
+  explicados, `ERROR` con motivo/fecha y «Reconectar», edición con `version` y conflicto optimista
+  con recarga, borrado con confirmación y borrado con datos ofreciendo deshabilitar y ya
+  deshabilitada, `READER` en solo lectura, sin rol en `mailbox` redirigido a `/forbidden` y menú
+  oculto, `404` a `/not-found`, enlace a correos, sin desbordamiento horizontal a 360 px, sin
+  campos de contraseña/token, axe sin violaciones graves/críticas y teclado/foco visible en
+  diálogos en `desktop-chromium` y `mobile-chromium`.
+
 ## Scripts
 
 | Comando | Uso |
@@ -369,16 +461,16 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios y registros en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros y cuentas de correo en escritorio/móvil y axe). |
 
 ## Arquitectura
 
 - `src/app/core/`: servicios e infraestructura transversal (`api/generated`, `csrf`,
-  `errors`, `i18n`, `layout`, `menu`, `version`, `auth-session`, `users-pending`).
+  `errors`, `i18n`, `layout`, `menu`, `navigation`, `version`, `auth-session`, `users-pending`).
 - `src/app/shared/`: componentes reutilizables (`ui/` y `forms/`) sin lógica de negocio.
 - `src/app/features/`: páginas y envoltorios por funcionalidad; rutas con `loadComponent`
   (`features/login`, `features/home`, `features/modules`, `features/groups`, `features/users`,
-  `features/logs`, `features/placeholders`, `features/errors`).
+  `features/logs`, `features/mailbox`, `features/placeholders`, `features/errors`).
 - Componentes standalone con `ChangeDetectionStrategy.OnPush`, estado con signals y
   `computed()`, y `provideZonelessChangeDetection()` (sin `zone.js`).
 - `features/modules` agrupa `modules-api.service.ts`, `module-system-codes.ts`,
@@ -393,10 +485,14 @@ relativas al mismo origen.
 - `features/logs` agrupa `logs-query.ts`, `audit-catalog.ts`, `audit-diff.ts`,
   `logs-api.service.ts`, `logs-filters.component.ts`, `logs-page.component.ts` y
   `audit-detail-dialog.component.ts`, con las pruebas unitarias de cada pieza.
-- Las rutas `/mailbox` y `/mail-filters` son rutas padre preparadas para colgar pantallas
-  hijas de historias posteriores; `/mantenimiento/modulos`, su detalle,
-  `/mantenimiento/grupos`, `/mantenimiento/usuarios` (con su detalle) y
-  `/mantenimiento/registros` ya están implementados.
+- `features/mailbox` agrupa `mailbox-api.service.ts`, `mail-account.ts`,
+  `mail-accounts-page.component.ts`, `mail-account-detail-dialog.component.ts`,
+  `mail-account-form-dialog.component.ts` y sus pruebas; `core/navigation` aporta
+  `ExternalNavigator` (navegación externa inyectable con validación de URL `https`).
+- La ruta `/mail-filters` es una ruta padre preparada para colgar pantallas hijas de historias
+  posteriores; `/mantenimiento/modulos`, su detalle, `/mantenimiento/grupos`,
+  `/mantenimiento/usuarios` (con su detalle), `/mantenimiento/registros` y
+  `/mantenimiento/correo` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -427,11 +523,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con nueve ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs}.json`. El
-`FeatureTranslocoLoader` combina los nueve ficheros del idioma activo en un único namespace
+Transloco usa `es` por defecto y `en` preparado, con diez ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs,mailbox}.json`. El
+`FeatureTranslocoLoader` combina los diez ficheros del idioma activo en un único namespace
 (`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`,
-`users.*`, `logs.*`).
+`users.*`, `logs.*`, `mailbox.*`).
 `LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
@@ -442,9 +538,9 @@ activo.
 Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
-   `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json` y `logs.json` con la
-   misma estructura de claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
-   `errors.<CODE>`.
+   `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json`, `logs.json` y
+   `mailbox.json` con la misma estructura de claves que `es`/`en` y todos los códigos de
+   `docs/api/error-codes.md` en `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
 3. Añade `layout.languages.<codigo>` en los ficheros `layout.json` de los idiomas existentes.
@@ -465,7 +561,9 @@ Para añadir un idioma:
   caducidad en `/login` y navega; el `401` inicial de `/api/v1/auth/me` no muestra aviso);
   `403`/`404` navegan a `/forbidden`/`/not-found`; `400 VALIDATION_ERROR` aplica
   `fieldErrors[]` a los controles del formulario mediante `ServerFieldErrorsService` y
-  `FieldErrorComponent`; `409` y demás `code` muestran el mensaje `errors.<CODE>`;
+  `FieldErrorComponent`; `409` y demás `code` muestran el mensaje `errors.<CODE>` salvo los
+  listados en `SILENCED_ERROR_CODES` del `HttpContext` (p. ej. `MAIL_ACCOUNT_HAS_DATA` en el
+  borrado de cuentas de correo), que se relanzan sin aviso para que la pantalla los gestione;
   `OPTIMISTIC_LOCK_CONFLICT` ofrece recargar en `ConfirmDialogComponent` y, si la petición
   trae `OPTIMISTIC_LOCK_RELOAD`, ejecuta ese callback en lugar de recargar la página; `5xx` y
   errores de red muestran `errors.SERVER_ERROR`/`errors.NETWORK_ERROR`; un código desconocido
@@ -501,9 +599,12 @@ validaciones, paginación y conversiones de fecha), `audit-catalog`, `audit-diff
 `logs-api.service` (solo `GET`, sin CSRF), `logs-filters` (formulario, errores, opción
 desconocida y plegado móvil), `logs-page` (estado en URL, carga y respuestas obsoletas, estados,
 tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail-dialog`
-(metadatos, diff resaltado, sin valores y cierre). `translation-catalog.spec.ts` incluye los
-nueve ficheros (`groups.json`, `users.json` y `logs.json`) y comprueba que todos los códigos de
-`docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
+(metadatos, diff resaltado, sin valores y cierre). Las de `features/mailbox` cubren
+`MailboxApiService`, `mail-account.ts`, `ExternalNavigator`, `MailAccountsPageComponent`,
+`MailAccountFormDialogComponent` y `MailAccountDetailDialogComponent`, además del token
+`SILENCED_ERROR_CODES` en `error.interceptor.spec.ts`. `translation-catalog.spec.ts` incluye los
+diez ficheros (`groups.json`, `users.json`, `logs.json` y `mailbox.json`) y comprueba que todos
+los códigos de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
 
 ```bash
 cd frontend
@@ -573,6 +674,19 @@ grupo y roles opcionales, rechazo, reapertura con aviso, deshabilitación y reha
 transiciones inválidas, conflicto con recarga y reintento, actualización sin recargar página,
 `404` a `/not-found`, sin desbordamiento horizontal a 360 px y axe/teclado en
 `desktop-chromium` y `mobile-chromium`.
+`e2e/mailbox.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`,
+`GET /api/v1/groups/tree` y las operaciones de `/api/v1/mailbox/accounts` (listado paginado,
+detalle, `POST`, `PUT` con `version`, `DELETE` con `MAIL_ACCOUNT_HAS_DATA` y `authorize`) con
+cookie `XSRF-TOKEN` e intercepta `https://accounts.google.com/**` con `page.route` para devolver
+la redirección local al callback (`result`/`account`) sin red externa: menú y listado en tabla o
+tarjetas, aviso permanente de 7 días, alta con validación y selector de grupo visible, conexión
+correcta con resultado y URL limpia, consentimiento denegado, error con causa, email duplicado y
+desajuste explicados, `ERROR` con motivo/fecha y «Reconectar», edición con `version` y conflicto
+optimista con recarga que conserva valores, borrado con confirmación y borrado con datos
+ofreciendo deshabilitar más aviso si ya está deshabilitada, `READER` en solo lectura con enlace a
+correos, sin rol en `mailbox` redirigido a `/forbidden` y menú oculto, `404` a `/not-found`, sin
+desbordamiento horizontal a 360 px, sin campos de contraseña/token y axe/teclado (foco visible en
+diálogos) en ambos proyectos.
 `e2e/logs.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`,
 `GET /api/v1/users/pending-count`, `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con
 `page.route`: menú «Registros» y navegación a `/mantenimiento/registros`, pestañas y textos
