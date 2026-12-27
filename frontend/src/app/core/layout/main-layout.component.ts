@@ -158,7 +158,9 @@ export class MainLayoutComponent {
   }
 
   protected onSidenavOpenedChange(opened: boolean): void {
-    this.sidenavOpened.set(opened);
+    if (!opened) {
+      this.sidenavOpened.set(false);
+    }
   }
 
   protected onMenuSelected(): void {
