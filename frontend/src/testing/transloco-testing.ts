@@ -26,7 +26,7 @@ const TEST_TRANSLATIONS: Translation = {
     users: 'Users',
     groups: 'Groups',
     modules: 'Modules',
-    accessLogs: 'Access log',
+    accessLogs: 'Logs',
     mailbox: 'Mailboxes',
     mailFilters: 'Mail filters',
     pendingUsers: '{{ count }} users pending approval',
