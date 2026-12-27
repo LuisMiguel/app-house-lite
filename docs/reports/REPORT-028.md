@@ -17,31 +17,35 @@
 
 ## Metadatos
 
-Origen `docs/backlog/HIST-028.md` · Loop Feature · Modo Completo · DESIGN `docs/design/DESIGN-028.md` · Rama `feature/hist-028-gestion-usuarios` · PR pendiente · Commit verificado (Operación) `d2058f6` · Iteraciones: dev — (ver etapas previas), verify pendiente, devops 1
+Origen `docs/backlog/HIST-028.md` · Loop Feature · Modo Completo · DESIGN `docs/design/DESIGN-028.md` · Rama `feature/hist-028-gestion-usuarios` · PR pendiente · Commit verificado `de2ad4c` (código `d2058f6`; Operación medida en `d2058f6`, artefactos de despliegue sin cambios hasta `de2ad4c`) · Iteraciones: dev — (ver etapas previas), verify 1, devops 1
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | | | |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
-| 9 | Regresión (Bugfix) | | | |
-| 10 | Tests intactos (Refactor) | | | |
-| 11 | Documentación | | | |
-| 12 | Operación | ✅ | Ver sección **Operación**: artefactos sin cambios (`docker-compose.yml`, `backend/Dockerfile`, `backend/.dockerignore`); compose válido; build `33.109 s` y tamaño `290 141 041` bytes; segundo `--no-cache` mismo tamaño (`DEP-009` preexistente de bit-reproducibilidad); arranque healthy `16.825 s`; `/actuator/health` y `/actuator/health/readiness` 200; reinicio vuelve a healthy; fallo claro con `APP_LOGS_RETENTION_MONTHS=0`; usuario `10001:10001`, `read_only`, `cap_drop: ALL`; versiones fijadas por tag+digest; 0 secretos en ficheros de despliegue e imagen | `d2058f6` |
-| 13 | Trazabilidad | | | |
+| 1 | Compila | ✅ | Backend `./mvnw -B -ntp verify` → `BUILD SUCCESS`; frontend `npm run verify` OK (lint, `ng build --configuration production` OK; aviso informativo de presupuesto `559,70 kB > 500 kB`, `VAL-024`) | `de2ad4c` |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | Backend 1062 pruebas, 0 fallos/errores/omitidos; frontend Vitest 406 pruebas; Playwright `npm run e2e` 72 passed (incluye 20 de `users.spec.ts`: 10 casos × escritorio/móvil) | `de2ad4c` |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | Backend JaCoCo nuevo/modificado 99,2 % (372/375) ≥80 %, global 97,2 % (GroupController 98,4 %, GroupManagementService 100 %, UserAdministrationController 97,0 %, DTOs/mapper 100 %, UserPersistenceAdapter 100 %); frontend Sonar `new_coverage` 95,6 % (2395 líneas nuevas, 68 sin cubrir), global 97,81 % stmts / 97,91 % líneas, `features/users` 96,27 % stmts / 95,9 % líneas, `core/users-pending` 100 % líneas | `de2ad4c` |
+| 4 | Duplicación | ✅ | Sonar: backend 1,1 % global (preexistente), clases tocadas sin duplicación relevante; frontend 0,4 % global, 0,15851 % `new code` (28 líneas: 14 `groups-api.service.ts` + 14 `users-api.service.ts`); ambos ≤5 %. QG frontend en ERROR solo por `new_violations=2` (`VAL-023`, test) | `de2ad4c` |
+| 5 | Criterios de aceptación | ✅ | CA1–CA14 con evidencia en **Detalle de verificación** (tests backend/frontend/Playwright y lectura con fichero:línea) | `de2ad4c` |
+| 6 | Secretos | ✅ | `secret-scan.py --base origin/master`: 0 confirmados, 0 `.env` versionados, 0 lint en líneas añadidas; 10 literales de test revisados; escaneo completo con 1 falso positivo preexistente `MailboxSettingsTest.java:84`; hotspots Sonar 0 | `de2ad4c` |
+| 7 | Vulnerabilidades críticas | ✅ | Backend OSV 179 coordenadas, control log4j 2.14.1 → 8 avisos (fiable), 0 vulnerabilidades; frontend `npm audit` 0 críticas (24 moderadas, 12 altas, 36 total; `SEC-016` preexistente, manifiestos sin cambios vs base) | `de2ad4c` |
+| 8 | Seguridad de código | ✅ | Validación de entrada, errores centralizados y sin datos sensibles en logs/endpoints (evidencia con fichero:línea en **Detalle de verificación**) | `de2ad4c` |
+| 9 | Regresión (Bugfix) | n.a. | Feature (no Bugfix) | `de2ad4c` |
+| 10 | Tests intactos (Refactor) | n.a. | Feature (no Refactor) | `de2ad4c` |
+| 11 | Documentación | ✅ | `backend/README.md` (contrato `lastAccessAt`, orden `PENDING` primero, `groups/tree` con `users`, tabla de endpoints) y `frontend/README.md` (ruta/menú, refresco 60 s, i18n, `e2e/users.spec.ts`, pruebas); cliente OpenAPI regenerado con `lastAccessAt`; README sin cambios en `docs/api/error-codes.md` porque no hay códigos nuevos | `de2ad4c` |
+| 12 | Operación | ✅ | Ver sección **Operación**: artefactos sin cambios (`docker-compose.yml`, `backend/Dockerfile`, `backend/.dockerignore`); compose válido; build `33.109 s` y tamaño `290 141 041` bytes; segundo `--no-cache` mismo tamaño (`DEP-009` preexistente de bit-reproducibilidad); arranque healthy `16.825 s`; `/actuator/health` y `/actuator/health/readiness` 200; reinicio vuelve a healthy; fallo claro con `APP_LOGS_RETENTION_MONTHS=0`; usuario `10001:10001`, `read_only`, `cap_drop: ALL`; versiones fijadas por tag+digest; 0 secretos en ficheros de despliegue e imagen. `git diff --stat d2058f6..de2ad4c -- docker-compose.yml backend/Dockerfile backend/.dockerignore` vacío: vigente en `de2ad4c` | `d2058f6` |
+| 13 | Trazabilidad | Pendiente (review) | Origen → DESIGN → tareas 1–11 → tests → REPORT; PR pendiente | `de2ad4c` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | DEP-009 | Baja | Empaquetado Maven/Spring Boot no bit-reproducible (preexistente y ajeno a HIST-028): dos builds `--no-cache` dan el mismo tamaño de imagen (`290 141 041` bytes) pero distinto `image ID` y distinto `sha256` del jar. Sin hallazgos `DEP-` nuevos en la etapa de operación (siguiente ID libre `DEP-013`, no usado). | Seguimiento como deuda técnica; no bloquea (preexistente) |
+| VAL-023 | Baja | Sonar QG frontend en ERROR por `new_violations=2`: `typescript:S2699` nuevo en `pending-users.service.spec.ts:185` (`ignores duplicate start calls` sin `expect` explícito; sí usa `httpMock.expectOne`) y preexistente en `csrf.interceptor.spec.ts:69`. Solo afecta a código de test; sin impacto en producción ni en cobertura. | Añadir aserción explícita en el test nuevo en próxima tarea de dev; no bloquea |
+| VAL-024 | Baja | Aviso de presupuesto de bundle Angular en `ng build --configuration production`: `559,70 kB > 500 kB` (informativo, no rompe el build). | Seguimiento como deuda técnica; no bloquea |
+| SEC-016 | Media | `npm audit` frontend: 24 vulnerabilidades moderadas y 12 altas (0 críticas, 36 total) preexistentes en dependencias; `package.json`/`package-lock.json` sin cambios frente a la base (`md5sum` registrado en verificación). | Seguimiento como deuda técnica; no introducidas por HIST-028; no bloquea (gate 7: 0 críticas) |
+| SEC-017 | Baja | Issues Sonar preexistentes ajenos al diff: frontend `typescript:S6268` en `app-icons.service.ts:40`; backend `S4502` en `SecurityConfiguration.java:120` y `S3330` en `SecurityConfiguration.java:121` (8 issues backend preexistentes). | Seguimiento; no bloquea (preexistentes, fuera del diff) |
 
 ## Riesgos abiertos y excepciones
 
@@ -52,6 +56,8 @@ Origen `docs/backlog/HIST-028.md` · Loop Feature · Modo Completo · DESIGN `do
 ## Desviaciones respecto al DESIGN
 
 Ninguna en Operación: DESIGN-028 excluye cambios de Docker, CI, dependencias y variables de entorno; no se modifican ficheros de despliegue ni código de aplicación en esta etapa.
+
+En verificación: `GET /api/v1/groups/tree` sin rol `groups` ni `users` devuelve `404 RESOURCE_NOT_FOUND` (semántica uniforme del motor de autorización, ADR-015) en lugar del `403` que mencionaba DESIGN-028 §Solución 1 y §Pruebas; implementado y probado con `404` en `GroupsApiIntegrationTest.java:283-347`, documentado en `backend/README.md:440-446`. No afecta a ningún CA: los usuarios con rol `users` (`READER`/`ADMIN`) reciben `200` con su subárbol, sin rol la guarda de ruta impide el acceso y el interceptor del frontend lleva el 404 a `/not-found`.
 
 ## Trazabilidad y PR
 
@@ -114,8 +120,50 @@ Aplica por ser Feature (FRAMEWORK §3). DESIGN-028 no introduce cambios en `Dock
 
 ## Detalle de verificación (solo valores medidos)
 
-Pendiente de las etapas de verificación (gates 1-11 y 13).
+Commit verificado `de2ad4c` (incluye dev `d2058f6` y el registro de Operación). Fuente de los resultados: ejecución de herramientas e inspección con `grep`/lectura.
+
+### Pruebas y cobertura (gates 1–4)
+
+- **Compila (gate 1):** backend `./mvnw -B -ntp verify` → `BUILD SUCCESS`; frontend `npm run verify` OK (`lint`, 406 tests y `ng build --configuration production`; aviso no bloqueante de presupuesto `559,70 kB > 500 kB`, `VAL-024`).
+- **Pruebas (gate 2):** backend 1062 pruebas, 0 fallos/errores/omitidos; frontend 406 pruebas; Playwright `npm run e2e` 72 passed (incluye 20 de `users.spec.ts`: 10 casos en `desktop-chromium` y `mobile-chromium`).
+- **Cobertura (gate 3):** backend JaCoCo código nuevo/modificado **99,2 %** (372/375) ≥80 %; global 97,2 % (GroupController 98,4 %, GroupManagementService 100 %, UserAdministrationController 97,0 %, DTOs/mapper 100 %, UserPersistenceAdapter 100 %). Frontend: Sonar `new_coverage` **95,6 %** (2395 líneas nuevas, 68 sin cubrir); Vitest global 97,81 % stmts / 97,91 % líneas; `features/users` 96,27 % stmts / 95,9 % líneas; `core/users-pending` 100 % líneas.
+- **Duplicación (gate 4):** Sonar backend 1,1 % global (preexistente) y clases tocadas sin duplicación relevante; frontend 0,4 % global y 0,15851 % en `new code` (28 líneas: 14 `groups-api.service.ts` + 14 `users-api.service.ts`). Ambos ≤5 %.
+- **Sonar (informativo):** QG frontend en ERROR solo por `new_violations=2` (`typescript:S2699` nuevo en `pending-users.service.spec.ts:185` y preexistente en `csrf.interceptor.spec.ts:69`, tratado en `VAL-023`); issues preexistentes `S6268` en `app-icons.service.ts:40` y `S4502`/`S3330` en `SecurityConfiguration.java:120-121` (`SEC-017`); hotspots 0. Backend: 8 issues preexistentes ajenos al diff. Complejidad no bloqueante.
+
+### Criterios de aceptación (gate 5)
+
+| CA | Evidencia |
+|---|---|
+| 1 | `npm run verify` frontend OK (lint, 406 tests, build producción) — ver gate 1. |
+| 2 | Rutas guardadas `app.routes.ts:89-98` con `moduleAccessGuard('users')`; menú `menu-config.ts:24-27` → `/mantenimiento/usuarios`; pruebas `app.routes.spec.ts`, `menu.service.spec.ts`, `menu.component.spec.ts`; e2e `e2e/users.spec.ts:835` (sin rol no ve menú y `/forbidden`). |
+| 3 | `UsersPageComponent` consume `UsersApiService.list` (`users-api.service.ts:23-39`, `users-page.component.ts:373-396`) con `status/groupId/page/size`; filtros y selector de árbol visible (`users-page.component.ts:76-106`), paginador servidor (`:233-241`), tabla/tarjetas (`:113-229`), `lastAccessAt` con `localizedDate` y «Nunca» (`:155-156,213-214`). Backend ordena `PENDING` primero por consulta (`UserPersistenceAdapter.java:91-95`); pruebas `UsersAdministrationApiIntegrationTest.java:207,277,320`; e2e `e2e/users.spec.ts:733` (tarjetas, filtros, paginación, último acceso). |
+| 4 | `pending-users.service.ts:12,36-79`: 60 s, solo pestaña visible, navegación, *single-flight*, sin consulta sin acceso (`canQuery`, `:93-95`), conserva valor ante error; badge `menu.component.ts:36-44` con `aria-label` traducido y número `aria-hidden`; refresco tras mutaciones en `user-detail-page.component.ts:866-884` y `approve-user-dialog.component.ts:273-276`; arranque/parada en `main-layout.component.ts:147-157`; e2e `e2e/users.spec.ts:733,851,1043`. |
+| 5 | Detalle y edición: `user-detail-page.component.ts:496-507` (validadores no blanco y longitudes), `:602-648` (`version` vía `EditVersionService`, `FIELD_ERRORS_CONTROL`, `OPTIMISTIC_LOCK_RELOAD`), `:521-561` (autoprotección/rol); backend `UsersAdministrationApiIntegrationTest.java:422,542`; e2e `e2e/users.spec.ts:916` (nombre/grupo con versión). |
+| 6 | `user-access.ts:51-74` (`roleOptionsFor`, `roleOptionsForUser`; módulo ausente ⇒ `NO_ACCESS` por `normalizeModuleRole`), matriz en `user-detail-page.component.ts:561`; backend tope de roles en `UsersAdministrationApiIntegrationTest.java:606`; `ROLE_EXCEEDS_OWN` explicado por interceptor central (`error.interceptor.ts:89-105`); e2e `e2e/users.spec.ts:916`. |
+| 7 | `approve-user-dialog.component.ts:130` botón deshabilitado sin grupo, `:202` grupo obligatorio, `:260-266` omite `NO_ACCESS`, `:267` `FIELD_ERRORS_CONTROL` para 400; backend `UsersAdministrationApiIntegrationTest.java:687`; e2e `e2e/users.spec.ts:851`. |
+| 8 | `user-access.ts:76-84` acciones por estado; confirmaciones en detalle; texto de reapertura `i18n/es/users.json:103-105`; `INVALID_STATE_TRANSITION` por interceptor central; backend `UsersAdministrationApiIntegrationTest.java:769`; e2e `e2e/users.spec.ts:1043,1098`. |
+| 9 | `user-access.ts:82` (`disable` nunca sobre sí mismo), `:67-73` (no reducir rol propio en `users`); backend `UsersAdministrationApiIntegrationTest.java:606,769`; mensajes traducidos por interceptor; e2e `e2e/users.spec.ts:1043,1118`. |
+| 10 | Actualización de detalle/versión sin recargar (`user-detail-page.component.ts:850-889`), refresco del contador (`:866-884`) y `AccessService.reload()` si el objetivo es el actor (`:873-883`); backend efecto en siguiente petición `UsersAdministrationApiIntegrationTest.java:846`; e2e `e2e/users.spec.ts:851,999` (sin recargar, marca `__usersNoReload`). |
+| 11 | `OPTIMISTIC_LOCK_CONFLICT` abre confirmación y recarga con `OPTIMISTIC_LOCK_RELOAD` (`error.interceptor.ts:107-126`, `user-detail-page.component.ts:608,638`); e2e `e2e/users.spec.ts:999`. |
+| 12 | `READER` solo consulta (`user-access.ts`, matriz/acciones en detalle; e2e `e2e/users.spec.ts:815`), guarda sin rol `app.routes.ts:89-98` + e2e `:835`; 404 a `/not-found` (`error.interceptor.ts:93-94`; e2e `:1156`). |
+| 13 | Vitest specs de `users-api`, `user-access`, `pending-users`, `users-page`, `user-detail-page`, `approve-user-dialog`, `user-group-select`, `menu`/`layout`; Playwright 10 casos × 2 proyectos con API simulada; axe (helper en `e2e/users.spec.ts:715-722`, sin violaciones graves/críticas), teclado (`page.keyboard.press` en `:778-782,795,869-870,930,981`), 360 px en `:729`. |
+| 14 | Cobertura ≥80 % (gate 3: 99,2 % backend, 95,6 % frontend new code); textos en `i18n/{es,en}/users.json` y `menu.json` registrados en `feature-transloco-loader.ts:14` con `translation-catalog.spec.ts`; secretos 0 (gate 6). |
+
+### Seguridad (gates 6–8)
+
+- **Secretos (gate 6):** `python3 scripts/secret-scan.py --base origin/master` → 0 confirmados, 0 ficheros de entorno versionados, 0 lint en líneas añadidas; 10 literales de test (`XSRF-TOKEN`/CSRF de pruebas) revisados; escaneo completo con 1 falso positivo preexistente `MailboxSettingsTest.java:84`; hotspots Sonar 0. Sin credenciales en código ni configuración; el servicio CSRF solo lee la cookie `XSRF-TOKEN` (`csrf-token.service.ts:20`).
+- **Dependencias (gate 7):** backend OSV con `scripts/osv-check.py` sobre 179 coordenadas; control log4j 2.14.1 → 8 avisos (consulta fiable), 0 vulnerabilidades. Frontend `npm audit`: 0 críticas, 24 moderadas, 12 altas, 36 total (`SEC-016`, preexistentes; `md5sum` de `backend/pom.xml`, `frontend/package.json` y `frontend/package-lock.json` sin cambios frente a base).
+- **Código backend (gate 8):** validación de entrada con `@Validated` (`UserAdministrationController.java:57`), `@Valid` en cuerpos (`:240,301,361,420`), `@Min/@Max` en paginación (`:110-111`) y DTOs (`UpdateUserRequest.java:13-15` con `@Size`/`@Pattern`, `UpdateUserGroupRequest.java:11`); errores centralizados en `GlobalExceptionHandler.java:33-61,119-141`; sin logs de datos sensibles en los ficheros del diff (`UserAdministrationController`, `UserPersistenceAdapter`, `GroupManagementService` sin `log.*` de usuario; mapper sin logging). Autorización: `GroupManagementService.java:220-259` autoriza `groups` y, si no, `users` (mismo alcance `GROUP_SUBTREE`, solo lectura); mutaciones de grupos siguen exigiendo `groups` (`:67,101,108,116,143,176`), verificado en `GroupsApiIntegrationTest.java:283-347`.
+- **Código frontend (gate 8):** sin `console.log`/`innerHTML`/`bypassSecurityTrust` en el código añadido (único `bypassSecurityTrustHtml` preexistente en `app-icons.service.ts:40`, iconos internos); ni componentes ni servicios de `features/users` inyectan `HttpClient` (solo `UsersApiService` encapsula los servicios generados, `users-api.service.ts:19-21,127-137` con CSRF por cookie o un único refresco); validación Reactive Forms con `nonBlankValidator`/`Validators.maxLength` (`user-detail-page.component.ts:77-79,496-507`) y `Validators.required` (`approve-user-dialog.component.ts:202`); errores centralizados en `error.interceptor.ts:75-133` (401 sesión, 403 `/forbidden`, 404 `/not-found`, 400 a `FIELD_ERRORS_CONTROL` o aviso, 409 conflicto con recarga) y avisos traducidos por `NotificationService` (`notification.service.ts:14-31`); IDs inválidos en ruta se rechazan (`user-detail-page.component.ts:513-514`); sin logs ni datos sensibles nuevos (`pending-users.service.ts` no registra nada y silencia errores con `catchError` + `SKIP_ERROR_INTERCEPTOR`, `:45,53`; e2e usa API simulada con tokens de prueba).
+
+### Documentación (gate 11)
+
+- `git diff --stat origin/master...HEAD -- backend/README.md frontend/README.md` → `backend/README.md` 19 líneas cambiadas y `frontend/README.md` 129 líneas cambiadas (+111/-18).
+- `backend/README.md`: `lastAccessAt` y orden `PENDING` primero en `:1458,1460`; `groups/tree` con `groups` o `users` en `:439-446,1452`; tabla de endpoints de usuarios `:1458-1468`; registro de cambios `:1632,1648`.
+- `frontend/README.md`: rutas y menú `/mantenimiento/usuarios` `:92,220-222`; refresco 60 s `:265-268`; i18n y pruebas `:273-283`; `e2e/users.spec.ts` `:278,479-489`; `users.json` en `:366,421`.
+- Cliente OpenAPI regenerado: `user-response.ts:14` y `user-detail-response.ts:15` con `lastAccessAt`; descripciones de `GET /users` y detalle en `users.service.ts:277-354`; contrato cubierto por `UsersAdministrationApiIntegrationTest.java:926` y `GroupsApiIntegrationTest.java:706`. Sin cambios en `docs/api/error-codes.md` (no hay códigos nuevos).
 
 ## Historial
 
 - it.1 (2026-12-27): Operación completada sobre `d2058f6`; gate 12 ✅; sin hallazgos `DEP-` nuevos (`DEP-009` preexistente, Baja); artefactos de despliegue sin cambios.
+- it.2 (2026-12-27): Verificación sobre `de2ad4c`; gates 1–8 y 11 ✅, 9–10 n.a.; 12 mantenido (artefactos sin cambios entre `d2058f6` y `de2ad4c`); desviación 403→404 en `groups/tree` documentada sin impacto en CA; hallazgos abiertos no bloqueantes `VAL-023`, `VAL-024`, `SEC-016`, `SEC-017` (además de `DEP-009`); gate 13 pendiente de review.
