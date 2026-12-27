@@ -26,7 +26,7 @@ La aplicación queda en `http://localhost:4200`. `npm start` ejecuta
 `ng serve --host 0.0.0.0 --proxy-config proxy.conf.json`. Los datos del menú y las llamadas
 de la aplicación salen contra el mismo origen; sin backend el arranque funciona, pero las
 peticiones a la API fallan (las pruebas de Playwright simulan `GET /api/v1/auth/me`,
-`GET /api/v1/me/modules`, las APIs de módulos y el flujo de Google).
+`GET /api/v1/me/modules`, las APIs de módulos y grupos y el flujo de Google).
 
 Para el backend local en otra terminal:
 
@@ -88,8 +88,8 @@ relativas al mismo origen.
   espera a `ensureLoaded()`, permite si `canRead(code)` y redirige a `/forbidden` con
   `state.code = 'FORBIDDEN'` si no; ante error de carga devuelve `false` y el interceptor
   central gestiona la respuesta. Los módulos de `MENU_CONFIG` usan la ruta
-  `/mantenimiento/modulos` para `modules` y el menú se actualiza sin recargar cuando cambian
-  los roles (`reload`).
+  `/mantenimiento/modulos` para `modules` y `/mantenimiento/grupos` para `groups`; el menú se
+  actualiza sin recargar cuando cambian los roles (`reload`).
 
 ## Pantalla de módulos
 
@@ -140,6 +140,78 @@ relativas al mismo origen.
   `shared.table.actions`; ningún texto visible ni `aria-label` queda fuera de i18n.
   `e2e/modules.spec.ts` comprueba la pantalla en escritorio y móvil, `READER` y `ADMIN`.
 
+## Pantalla de grupos
+
+- **Rutas y menú**: dentro de `mantenimiento` se declara la hija lazy `grupos`
+  (`GroupsPageComponent`, `pathMatch: 'full'`, `canActivate: [moduleAccessGuard('groups')]`)
+  en `/mantenimiento/grupos`. Se retiró el placeholder `/groups`; `MENU_CONFIG.groups` apunta
+  a `/mantenimiento/grupos`, el menú filtra por `canRead('groups')` y la guarda redirige a
+  `/forbidden` sin acceso. El backend sigue siendo la validación definitiva.
+- **Arquitectura (`features/groups`)**: `groups-api.service.ts` encapsula el `GroupsService`
+  generado (sin `HttpClient` en componentes), resuelve el token CSRF de `XSRF-TOKEN` (o lo
+  refresca con `GET /api/v1/ping`), envía `X-XSRF-TOKEN` en `POST`/`PUT`/`DELETE` y propaga
+  el `HttpContext`. `group-tree.ts` concentra utilidades puras tipadas de normalización,
+  búsqueda, descendientes, raíz visible, ancestros y reconciliación de estado.
+  `GroupsPageComponent` es el contenedor inteligente con signals y `OnPush` (árbol,
+  selección, nodos expandidos y vista móvil) y registra la versión de cada nodo en
+  `EditVersionService` con la clave `group:<id>`. `GroupTreeComponent` es presentacional y
+  reutilizado por el diálogo de mover; `GroupDetailComponent` y `GroupUsersComponent`
+  completan el detalle y el listado paginado.
+- **Árbol y detalle**: `mat-tree` de Material 21 con `mat-nested-tree-node` y
+  `childrenAccessor` (la versión usa solo `childrenAccessor`, sin `levelAccessor`), expansión
+  controlada con `isExpanded`/`expandedChange`, `matTreeNodeToggle` con `aria-label`
+  traducido, selección por clic y activación por teclado (`Enter`/espacio) con
+  `aria-selected`, `typeaheadLabel`, `disabledIds` para destinos y sin arrastrar y soltar.
+  Se carga el árbol visible completo con `GET /api/v1/groups/tree` (no hay endpoint de hijos
+  por nodo; limitación documentada) y el detalle se deriva del nodo del árbol
+  (`GroupTreeNodeResponse`), usando `GroupResponse` solo para `id`/`version` por la colisión
+  de nombres de OpenAPI. El detalle muestra nombre, descripción, fecha localizada y padre
+  (nombre si está en el árbol, `groups.detail.noParent` si no tiene y
+  `groups.detail.parentOutOfScope` si está fuera del subárbol visible).
+- **Roles y raíz**: solo `AccessService.canWrite('groups')` (`ADMIN`) ve las acciones «Nuevo
+  subgrupo», «Editar», «Mover» y «Eliminar»; `READER` consulta árbol, detalle y usuarios sin
+  botones de escritura. La raíz visible (nivel 0 del árbol) mantiene «Nuevo subgrupo» y
+  «Editar» y oculta «Mover» y «Eliminar».
+- **Usuarios paginados**: `GroupUsersComponent` solicita
+  `GET /api/v1/groups/{id}/users?page=&size=` al cambiar de grupo (vuelve a página 0), con
+  `mat-paginator` de servidor (`totalElements`, `pageIndex`, `pageSize` defecto 20 y opciones
+  10/20/50), tabla Material en escritorio y tarjetas por debajo de `md`. Traduce estados
+  `PENDING`, `APPROVED`, `REJECTED`, `DISABLED` y desconocidos, y muestra carga, vacío, error
+  con reintento; un `404` lo lleva el interceptor central a `/not-found`.
+- **Responsive**: en escritorio se muestran dos paneles (árbol lateral y detalle); en móvil
+  el árbol ocupa la pantalla y al seleccionar aparece solo el detalle con «Volver al árbol».
+  La selección y la expansión viven en `GroupsPageComponent`, por lo que se conservan al
+  volver del detalle y al refrescar el árbol; sin scroll horizontal a 360 px.
+- **Alta, edición y conflictos**: `GroupFormDialogComponent` reutiliza un formulario Reactive
+  Forms para alta (bajo `parentId` seleccionado) y edición, con nombre obligatorio no blanco
+  (máx. 120), descripción opcional (máx. 500), `FieldErrorComponent` y errores `400` por
+  campo mediante `FIELD_ERRORS_CONTROL`; `GROUP_NAME_DUPLICATED` se traduce con el aviso
+  central. La edición envía `version` desde `EditVersionService`; ante `409
+  OPTIMISTIC_LOCK_CONFLICT` el interceptor pide recargar, el callback
+  `OPTIMISTIC_LOCK_RELOAD` consulta `GET /api/v1/groups/{id}` para actualizar solo la versión
+  conservando lo escrito y permite reintentar sin llamar a `location.reload`.
+- **Mover y eliminar**: `MoveGroupDialogComponent` muestra el árbol visible de destinos con
+  `disabledIds` formado por el propio grupo y sus descendientes, sin preselección y con
+  confirmación deshabilitada hasta elegir un destino válido; envía `PUT
+  /api/v1/groups/{id}/parent` con `parentId` y `version`. Errores `GROUP_CYCLE`,
+  `GROUP_MOVE_OUT_OF_SCOPE` y `GROUP_NAME_DUPLICATED` se traducen por el interceptor; ante
+  conflicto recarga árbol y versión, recalcula deshabilitados y permite reintentar sin cerrar
+  el diálogo. «Eliminar» pide confirmación con `ConfirmDialogService` (tono `warn`) y envía
+  `DELETE /api/v1/groups/{id}`; `GROUP_HAS_CHILDREN`, `GROUP_HAS_USERS` y
+  `GROUP_ROOT_PROTECTED` se muestran traducidos. Los diálogos se cierran sin resultado si el
+  error provoca navegación global (`401`, `403` distinto de CSRF o `404`).
+- **Refresco sin recargar**: tras crear, editar, mover o eliminar se recarga el árbol con
+  `GET /api/v1/groups/tree` y se reconcilian selección y nodos expandidos; se expanden los
+  ancestros necesarios para mantener visible el nodo afectado. Al eliminar se selecciona el
+  padre si sigue existiendo o se limpia la selección; en móvil se vuelve al árbol.
+- **i18n y pruebas**: la feature añade el séptimo fichero `public/i18n/{es,en}/groups.json`
+  (títulos, acciones, árbol, detalle, usuarios, formularios, diálogos y estados); los códigos
+  `GROUP_*` ya estaban en `errors.json` y no se modifican. Las pruebas unitarias cubren API,
+  utilidades de árbol, componentes, diálogos y página; `e2e/groups.spec.ts` recorre árbol,
+  paginación, alta, edición con conflicto, movimiento con `GROUP_CYCLE`, borrados rechazados,
+  raíz, 404, roles, teclado, vista móvil, 360 px y axe en `desktop-chromium` y
+  `mobile-chromium` con API simulada.
+
 ## Scripts
 
 | Comando | Uso |
@@ -152,7 +224,7 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, flujos de sesión y módulos en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos y grupos en escritorio/móvil y axe). |
 
 ## Arquitectura
 
@@ -160,15 +232,18 @@ relativas al mismo origen.
   `errors`, `i18n`, `layout`, `menu`, `version`, `auth-session`).
 - `src/app/shared/`: componentes reutilizables (`ui/` y `forms/`) sin lógica de negocio.
 - `src/app/features/`: páginas y envoltorios por funcionalidad; rutas con `loadComponent`
-  (`features/login`, `features/home`, `features/modules`, `features/placeholders`,
-  `features/errors`).
+  (`features/login`, `features/home`, `features/modules`, `features/groups`,
+  `features/placeholders`, `features/errors`).
 - Componentes standalone con `ChangeDetectionStrategy.OnPush`, estado con signals y
   `computed()`, y `provideZonelessChangeDetection()` (sin `zone.js`).
 - `features/modules` agrupa `modules-api.service.ts`, `module-system-codes.ts`,
   `modules-list-page.component.ts` y `module-detail-page.component.ts`.
+- `features/groups` agrupa `groups-api.service.ts`, `group-tree.ts`, `groups-page.component.ts`,
+  `group-tree.component.ts`, `group-detail.component.ts`, `group-users.component.ts` y los
+  diálogos de formulario y movimiento.
 - Las rutas `/mailbox` y `/mail-filters` son rutas padre preparadas para colgar pantallas
-  hijas de historias posteriores; `/mantenimiento/modulos` y su detalle ya están
-  implementados.
+  hijas de historias posteriores; `/mantenimiento/modulos`, su detalle y
+  `/mantenimiento/grupos` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -199,10 +274,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con seis ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules}.json`. El
-`FeatureTranslocoLoader` combina los seis ficheros del idioma activo en un único namespace
-(`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`). `LanguageService`
+Transloco usa `es` por defecto y `en` preparado, con siete ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups}.json`. El
+`FeatureTranslocoLoader` combina los siete ficheros del idioma activo en un único namespace
+(`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`).
+`LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
 preferencia en `localStorage` (`app-house-lite.language`). `LocalizedDatePipe` y
@@ -212,8 +288,9 @@ activo.
 Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
-   `shared.json`, `auth.json` y `modules.json` con la misma estructura de claves que `es`/`en`
-   y todos los códigos de `docs/api/error-codes.md` en `errors.<CODE>`.
+   `shared.json`, `auth.json`, `modules.json` y `groups.json` con la misma estructura de
+   claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
+   `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
 3. Añade `layout.languages.<codigo>` en los ficheros `layout.json` de los idiomas existentes.
@@ -257,7 +334,11 @@ Las pruebas unitarias de `features/modules` cubren el servicio API, la lista de 
 sistema, el listado (carga, estados, idioma y acción) y el detalle (solo lectura, formulario,
 validación de cliente, `400` por campo, módulos de sistema, versión, confirmación de
 desactivación, conflicto optimista y `AccessService.reload()`), además de la guarda, los
-componentes compartidos, las rutas y el menú.
+componentes compartidos, las rutas y el menú. Las de `features/groups` cubren
+`GroupsApiService` (CSRF y `HttpContext`), `group-tree`, árbol accesible, detalle, usuarios
+paginados de servidor, página (roles, raíz, refresco, borrado, conflicto y vista móvil) y
+diálogos de alta/edición/movimiento; `translation-catalog.spec.ts` incluye el séptimo
+fichero `groups.json`.
 
 ```bash
 cd frontend
@@ -302,8 +383,22 @@ desactivación con texto de ocultación para todos, `PUT` con `version` y `X-XSR
 listado y menú actualizados sin recargar, `400` junto al campo, `409 SYSTEM_MODULE_PROTECTED`
 traducido, `409 OPTIMISTIC_LOCK_CONFLICT` con recarga que conserva lo escrito y segundo intento
 con versión nueva, `404` a `/not-found`), sin desbordamiento horizontal y con axe sin
-violaciones graves ni críticas en los dos proyectos. Los artefactos de
-test/cobertura/Playwright están ignorados por git.
+violaciones graves ni críticas en los dos proyectos.
+`e2e/groups.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`,
+`GET /api/v1/groups/tree` de tres niveles, `GET /api/v1/groups/{id}/users` paginado,
+`GET /api/v1/groups/{id}` y las mutaciones con estado y cookie `XSRF-TOKEN`: navegación desde
+el menú, árbol expandible, detalle y usuarios paginados, alta, edición con `version`,
+conflicto `OPTIMISTIC_LOCK_CONFLICT` con recarga y reintento, movimiento con propios y
+descendientes deshabilitados, `GROUP_CYCLE` rechazado, borrado rechazado (`GROUP_HAS_CHILDREN`
+y `GROUP_HAS_USERS`), raíz sin mover/eliminar, `READER` sin escritura, usuario sin acceso
+redirigido a `/forbidden`, `404` fuera de alcance a `/not-found`, refresco del árbol sin
+recargar conservando selección y expansión, vista móvil árbol→detalle con «Volver al árbol»,
+teclado, sin desbordamiento horizontal a 360 px y axe sin violaciones graves ni críticas en
+`desktop-chromium` y `mobile-chromium`.
+El contenedor actual tiene navegadores Playwright en `/opt/pw-browsers` cuya revisión no
+coincide con la versión fijada de Playwright; el spec queda versionado y la ejecución de
+`npm run e2e` se reporta como bloqueo sin instalar navegadores ni cambiar rutas de entorno.
+Los artefactos de test/cobertura/Playwright están ignorados por git.
 
 ## Seguridad y secretos
 
