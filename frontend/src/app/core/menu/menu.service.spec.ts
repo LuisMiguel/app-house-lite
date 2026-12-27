@@ -29,7 +29,7 @@ describe('MenuService', () => {
 
   function loadModules(modules: readonly MeModuleResponse[]): void {
     TestBed.inject(AccessService)
-      .load()
+      .ensureLoaded()
       .subscribe();
     httpMock.expectOne('/api/v1/me/modules').flush(modules);
   }
@@ -107,6 +107,25 @@ describe('MenuService', () => {
     const menu = TestBed.inject(MenuService);
     expect(menu.items()).toEqual([]);
     expect(menu.groups()).toEqual([]);
+  });
+
+  it('updates the menu when the access roles are reloaded', () => {
+    setup();
+    loadModules([{ code: 'users', active: true, role: 'ADMIN' }]);
+    const menu = TestBed.inject(MenuService);
+    expect(menu.items().map((item) => item.code)).toEqual(['users']);
+
+    TestBed.inject(AccessService)
+      .reload()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([
+        { code: 'users', active: true, role: 'NO_ACCESS' },
+        { code: 'groups', active: true, role: 'READER' },
+      ]);
+
+    expect(menu.items().map((item) => item.code)).toEqual(['groups']);
   });
 
   it('excludes configured modules without a route and keeps only readable ones', () => {

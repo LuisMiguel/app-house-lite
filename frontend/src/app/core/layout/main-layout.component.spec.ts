@@ -7,6 +7,7 @@ import { MatSidenav } from '@angular/material/sidenav';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
+import { AccessService } from '../access.service';
 import { ApiConfiguration } from '../api/generated/api-configuration';
 import type { MeModuleResponse } from '../api/generated/models';
 import { SessionService } from '../auth-session/session.service';
@@ -174,5 +175,20 @@ describe('MainLayoutComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.querySelector('mat-toolbar')).not.toBeNull();
     expect(element.querySelector('nav')).toBeNull();
+  });
+
+  it('resets the access cache on destroy so a new session loads modules again', async () => {
+    const access = TestBed.inject(AccessService);
+    const resetSpy = vi.spyOn(access, 'reset');
+    const fixture = await createLayout();
+    expect(access.canRead('users')).toBe(true);
+
+    fixture.destroy();
+    expect(resetSpy).toHaveBeenCalledTimes(1);
+    expect(access.role('users')).toBe('NO_ACCESS');
+
+    const nextFixture = await createLayout();
+    expect(access.canRead('users')).toBe(true);
+    nextFixture.destroy();
   });
 });

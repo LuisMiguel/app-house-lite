@@ -33,9 +33,9 @@ describe('AccessService', () => {
     expect(service.canWrite('users')).toBe(false);
   });
 
-  it('loads visible modules, filters defensive cases and exposes role capabilities', () => {
+  it('loads visible modules on ensureLoaded, filters defensive cases and exposes role capabilities', () => {
     const values: (void | undefined)[] = [];
-    service.reload().subscribe((value) => values.push(value));
+    service.ensureLoaded().subscribe((value) => values.push(value));
 
     expect(service.loading()).toBe(true);
     const request = httpMock.expectOne('/api/v1/me/modules');
@@ -72,6 +72,59 @@ describe('AccessService', () => {
     expect(values).toHaveLength(1);
   });
 
+  it('caches the loaded modules and returns immediately on later ensureLoaded calls', () => {
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+
+    let completed = false;
+    service.ensureLoaded().subscribe(() => {
+      completed = true;
+    });
+
+    httpMock.expectNone('/api/v1/me/modules');
+    expect(completed).toBe(true);
+    expect(service.canRead('users')).toBe(true);
+  });
+
+  it('shares a single in-flight request between concurrent ensureLoaded calls', () => {
+    const first: unknown[] = [];
+    const second: unknown[] = [];
+    service.ensureLoaded().subscribe((value) => first.push(value));
+    service.ensureLoaded().subscribe((value) => second.push(value));
+
+    const requests = httpMock.match('/api/v1/me/modules');
+    expect(requests).toHaveLength(1);
+    requests[0]?.flush([{ code: 'users', active: true, role: 'READER' }]);
+
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(service.role('users')).toBe('READER');
+  });
+
+  it('stores the error, clears loading and allows retrying after a failure', () => {
+    const errors: unknown[] = [];
+    service.ensureLoaded().subscribe({ error: (error: unknown) => errors.push(error) });
+
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush({ code: 'INTERNAL_ERROR' }, { status: 500, statusText: 'Server Error' });
+
+    expect(service.loading()).toBe(false);
+    expect(service.error()).not.toBeNull();
+    expect((service.error() as { status?: number }).status).toBe(500);
+    expect(errors).toHaveLength(1);
+    expect(service.role('users')).toBe('NO_ACCESS');
+
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'READER' }]);
+    expect(service.error()).toBeNull();
+    expect(service.role('users')).toBe('READER');
+  });
+
   it('reloads the modules and replaces previous roles', () => {
     service.reload().subscribe();
     httpMock
@@ -89,18 +142,75 @@ describe('AccessService', () => {
     expect(service.canWrite('users')).toBe(true);
   });
 
-  it('stores the error, clears loading and propagates the failure', () => {
-    let capturedError: unknown;
-    service.load().subscribe({ error: (error: unknown) => (capturedError = error) });
+  it('forces a new request on reload even when modules are already cached', () => {
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'READER' }]);
 
+    service.reload().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+
+    expect(service.role('users')).toBe('ADMIN');
+  });
+
+  it('keeps previous roles when reload fails and allows reloading again', () => {
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'READER' }]);
+
+    const errors: unknown[] = [];
+    service.reload().subscribe({ error: (error: unknown) => errors.push(error) });
+    expect(service.loading()).toBe(true);
     httpMock
       .expectOne('/api/v1/me/modules')
       .flush({ code: 'INTERNAL_ERROR' }, { status: 500, statusText: 'Server Error' });
 
+    expect(service.role('users')).toBe('READER');
     expect(service.loading()).toBe(false);
     expect(service.error()).not.toBeNull();
-    expect((service.error() as { status?: number }).status).toBe(500);
-    expect((capturedError as { status?: number }).status).toBe(500);
+    expect(errors).toHaveLength(1);
+
+    service.reload().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+    expect(service.role('users')).toBe('ADMIN');
+  });
+
+  it('reset clears state and cache so modules are requested again', () => {
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+    expect(service.role('users')).toBe('ADMIN');
+
+    service.reset();
+
     expect(service.role('users')).toBe('NO_ACCESS');
+    expect(service.roles().size).toBe(0);
+    expect(service.loading()).toBe(false);
+    expect(service.error()).toBeNull();
+
+    service.ensureLoaded().subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'READER' }]);
+    expect(service.role('users')).toBe('READER');
+  });
+
+  it('ignores an in-flight response that settles after reset', () => {
+    service.ensureLoaded().subscribe();
+    const staleRequest = httpMock.expectOne('/api/v1/me/modules');
+
+    service.reset();
+    staleRequest.flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+
+    expect(service.role('users')).toBe('NO_ACCESS');
+    expect(service.roles().size).toBe(0);
+    expect(service.loading()).toBe(false);
   });
 });
