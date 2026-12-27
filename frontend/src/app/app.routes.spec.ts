@@ -30,7 +30,6 @@ const MODULES: readonly MeModuleResponse[] = [
 
 const MODULE_ROUTES: readonly (readonly [string, string])[] = [
   ['/users', 'Users'],
-  ['/groups', 'Groups'],
   ['/access-logs', 'Access log'],
   ['/mailbox', 'Mailboxes'],
   ['/mail-filters', 'Mail filters'],
@@ -143,7 +142,7 @@ describe('app routes', () => {
     expect(maintenance?.component).toBeUndefined();
     expect(maintenance?.loadComponent).toBeUndefined();
     const children = maintenance?.children ?? [];
-    expect(children.map((route) => route.path)).toEqual(['modulos', 'modulos/:code']);
+    expect(children.map((route) => route.path)).toEqual(['modulos', 'modulos/:code', 'grupos']);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
       expect(child.canActivate).toHaveLength(1);
@@ -172,6 +171,67 @@ describe('app routes', () => {
     expect(TestBed.inject(Router).url).toBe('/mantenimiento/modulos');
     expect(element.querySelector('app-modules-list')).not.toBeNull();
     expect(element.textContent).toContain('Users module');
+  });
+
+  it('renders the groups page for an authorized user on /mantenimiento/grupos', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/grupos');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/groups/tree').flush([
+      {
+        id: 1,
+        name: 'Root',
+        description: 'Root group',
+        createdAt: '2026-01-01T00:00:00Z',
+        version: 1,
+        children: [],
+      },
+    ]);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/grupos');
+    expect(element.querySelector('app-groups-page')).not.toBeNull();
+    expect(element.textContent).toContain('Root');
+  });
+
+  it('redirects to /forbidden when the user cannot read the groups module', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'groups', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/grupos');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/groups/tree');
+  });
+
+  it('no longer serves the /groups placeholder route', async () => {
+    authenticate();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/groups');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.querySelector('app-module-placeholder')).toBeNull();
+    expect(element.matches('app-not-found')).toBe(true);
   });
 
   it('renders the module detail page for an authorized user', async () => {

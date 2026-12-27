@@ -22,7 +22,12 @@ export const MENU_GROUPS: readonly MenuGroupDefinition[] = [
 
 export const MENU_CONFIG: MenuConfig = {
   users: { route: '/users', icon: 'group', labelKey: 'menu.users', group: 'maintenance' },
-  groups: { route: '/groups', icon: 'folder', labelKey: 'menu.groups', group: 'maintenance' },
+  groups: {
+    route: '/mantenimiento/grupos',
+    icon: 'folder',
+    labelKey: 'menu.groups',
+    group: 'maintenance',
+  },
   modules: {
     route: '/mantenimiento/modulos',
     icon: 'extension',

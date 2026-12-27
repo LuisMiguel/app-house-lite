@@ -7,7 +7,7 @@ interface JsonObject {
 }
 
 const LANGUAGES = ['es', 'en'] as const;
-const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules'] as const;
+const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules', 'groups'] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
@@ -203,6 +203,37 @@ describe('translation catalog', () => {
         'modules.confirm.deactivateTitle',
         'modules.confirm.deactivateMessage',
         'modules.errors.load',
+      ],
+      groups: [
+        'groups.title',
+        'groups.subtitle',
+        'groups.tree.label',
+        'groups.tree.expand',
+        'groups.tree.collapse',
+        'groups.tree.empty',
+        'groups.tree.noSelection',
+        'groups.tree.loadError',
+        'groups.detail.title',
+        'groups.detail.backToTree',
+        'groups.detail.name',
+        'groups.detail.description',
+        'groups.detail.createdAt',
+        'groups.detail.parent',
+        'groups.detail.noParent',
+        'groups.detail.parentOutOfScope',
+        'groups.detail.noDescription',
+        'groups.users.title',
+        'groups.users.label',
+        'groups.users.email',
+        'groups.users.name',
+        'groups.users.status',
+        'groups.users.empty',
+        'groups.users.loadError',
+        'groups.users.states.PENDING',
+        'groups.users.states.APPROVED',
+        'groups.users.states.REJECTED',
+        'groups.users.states.DISABLED',
+        'groups.users.states.UNKNOWN',
       ],
     };
 
