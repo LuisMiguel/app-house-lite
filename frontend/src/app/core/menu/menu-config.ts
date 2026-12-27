@@ -45,7 +45,12 @@ export const MENU_CONFIG: MenuConfig = {
     labelKey: 'menu.accessLogs',
     group: 'maintenance',
   },
-  mailbox: { route: '/mailbox', icon: 'mail', labelKey: 'menu.mailbox', group: 'maintenance' },
+  mailbox: {
+    route: '/mantenimiento/correo',
+    icon: 'mail',
+    labelKey: 'menu.mailbox',
+    group: 'maintenance',
+  },
   'mail-filters': {
     route: '/mail-filters',
     icon: 'filter_alt',

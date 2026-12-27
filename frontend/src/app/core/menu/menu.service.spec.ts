@@ -67,7 +67,7 @@ describe('MenuService', () => {
       group: 'maintenance',
     });
     expect(MENU_CONFIG['mailbox']).toMatchObject({
-      route: '/mailbox',
+      route: '/mantenimiento/correo',
       labelKey: 'menu.mailbox',
       group: 'maintenance',
     });
@@ -144,7 +144,12 @@ describe('MenuService', () => {
       },
       groups: { icon: 'folder', labelKey: 'menu.groups', group: 'maintenance' },
       modules: { route: '   ', icon: 'extension', labelKey: 'menu.modules', group: 'maintenance' },
-      mailbox: { route: ' /mailbox ', icon: 'mail', labelKey: 'menu.mailbox', group: 'maintenance' },
+      mailbox: {
+        route: ' /mantenimiento/correo ',
+        icon: 'mail',
+        labelKey: 'menu.mailbox',
+        group: 'maintenance',
+      },
     };
     setup(config);
     loadModules([
@@ -165,7 +170,7 @@ describe('MenuService', () => {
       },
       {
         code: 'mailbox',
-        route: '/mailbox',
+        route: '/mantenimiento/correo',
         icon: 'mail',
         labelKey: 'menu.mailbox',
         group: 'maintenance',
