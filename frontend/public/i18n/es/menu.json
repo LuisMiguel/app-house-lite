@@ -5,7 +5,7 @@
     "users": "Usuarios",
     "groups": "Grupos",
     "modules": "Módulos",
-    "accessLogs": "Registro de accesos",
+    "accessLogs": "Registros",
     "mailbox": "Correos",
     "mailFilters": "Filtros de correo",
     "pendingUsers": "{{ count }} usuarios pendientes de aprobación"

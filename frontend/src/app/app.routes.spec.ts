@@ -31,7 +31,6 @@ const MODULES: readonly MeModuleResponse[] = [
 ];
 
 const MODULE_ROUTES: readonly (readonly [string, string])[] = [
-  ['/access-logs', 'Access log'],
   ['/mailbox', 'Mailboxes'],
   ['/mail-filters', 'Mail filters'],
 ];
@@ -153,6 +152,7 @@ describe('app routes', () => {
       'grupos',
       'usuarios',
       'usuarios/:id',
+      'registros',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
@@ -400,13 +400,82 @@ describe('app routes', () => {
     httpMock.expectNone('/api/v1/modules');
   });
 
+  it('renders the logs page for an authorized user on /mantenimiento/registros', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/registros');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/access-logs?page=0&size=20').flush({
+      content: [
+        {
+          id: 1,
+          userId: 5,
+          email: 'ada@example.com',
+          type: 'LOGIN_OK',
+          occurredAt: '2026-01-15T10:30:00.000Z',
+          ip: '10.0.0.1',
+          userAgent: 'Test agent',
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/registros');
+    expect(element.querySelector('app-logs-page')).not.toBeNull();
+    expect(element.textContent).toContain('Logs');
+    expect(element.textContent).toContain('ada@example.com');
+  });
+
+  it('redirects to /forbidden when the user cannot read access-logs', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'access-logs', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/registros');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/access-logs?page=0&size=20');
+  });
+
+  it('no longer serves the legacy /access-logs placeholder route', async () => {
+    authenticate();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/access-logs');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.querySelector('app-module-placeholder')).toBeNull();
+    expect(element.matches('app-not-found')).toBe(true);
+  });
+
   it('redirects anonymous users from protected routes to login and keeps the return URL', async () => {
     makeAnonymous();
     const harness = await RouterTestingHarness.create();
-    const element = await navigate(harness, '/access-logs');
+    const element = await navigate(harness, '/mantenimiento/registros');
 
     expect(TestBed.inject(Router).url).toBe('/login');
-    expect(sessionStorage.getItem(RETURN_URL_STORAGE_KEY)).toBe('/access-logs');
+    expect(sessionStorage.getItem(RETURN_URL_STORAGE_KEY)).toBe('/mantenimiento/registros');
     expect(element.matches('app-login')).toBe(true);
     expect(element.querySelector('app-main-layout')).toBeNull();
   });

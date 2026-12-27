@@ -40,7 +40,7 @@ export const MENU_CONFIG: MenuConfig = {
     group: 'maintenance',
   },
   'access-logs': {
-    route: '/access-logs',
+    route: '/mantenimiento/registros',
     icon: 'history',
     labelKey: 'menu.accessLogs',
     group: 'maintenance',
