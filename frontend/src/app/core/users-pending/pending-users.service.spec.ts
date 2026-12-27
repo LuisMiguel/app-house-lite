@@ -9,6 +9,7 @@ import { Subject } from 'rxjs';
 import { ApiConfiguration } from '../api/generated/api-configuration';
 import { AccessService } from '../access.service';
 import { SessionService, type SessionStatus } from '../auth-session/session.service';
+import { SKIP_ERROR_INTERCEPTOR } from '../errors/error-context';
 import {
   PENDING_USERS_REFRESH_INTERVAL_MS,
   PendingUsersService,
@@ -69,6 +70,7 @@ describe('PendingUsersService', () => {
 
     const request = httpMock.expectOne('/api/v1/users/pending-count');
     expect(request.request.method).toBe('GET');
+    expect(request.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
     request.flush({ count: 3 });
 
     expect(service.count()).toBe(3);

@@ -1,10 +1,12 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpContext } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Observable, Subscription, catchError, filter, finalize, map, of, shareReplay, tap } from 'rxjs';
 
 import { AccessService } from '../access.service';
 import { SessionService } from '../auth-session/session.service';
+import { SKIP_ERROR_INTERCEPTOR } from '../errors/error-context';
 import { UsersApiService } from '../../features/users/users-api.service';
 
 export const PENDING_USERS_REFRESH_INTERVAL_MS = 60_000;
@@ -40,7 +42,8 @@ export class PendingUsersService {
       return this.inFlight$;
     }
 
-    const request$ = this.usersApi.pendingCount().pipe(
+    const context = new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true);
+    const request$ = this.usersApi.pendingCount(context).pipe(
       tap((count) => {
         if (this.canQuery()) {
           this.countState.set(count);
