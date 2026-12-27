@@ -21,8 +21,20 @@ const CSRF_ERROR_CODE = 'CSRF_TOKEN_INVALID';
 const VALIDATION_ERROR_CODE = 'VALIDATION_ERROR';
 const OPTIMISTIC_LOCK_ERROR_CODE = 'OPTIMISTIC_LOCK_CONFLICT';
 
+function parseJsonObject(raw: string): ErrorResponse | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === 'object' && parsed !== null ? (parsed as ErrorResponse) : null;
+  } catch {
+    return null;
+  }
+}
+
 function extractBody(error: HttpErrorResponse): ErrorResponse | null {
   const payload: unknown = error.error;
+  if (typeof payload === 'string') {
+    return parseJsonObject(payload);
+  }
   return typeof payload === 'object' && payload !== null ? (payload as ErrorResponse) : null;
 }
 

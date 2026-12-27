@@ -21,6 +21,12 @@ function loadModuleDetail() {
   );
 }
 
+function loadGroupsPage() {
+  return import('./features/groups/groups-page.component').then(
+    (module) => module.GroupsPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -53,11 +59,6 @@ export const routes: Routes = [
         data: { titleKey: 'menu.users' },
       },
       {
-        path: 'groups',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.groups' },
-      },
-      {
         path: 'mantenimiento',
         children: [
           {
@@ -70,6 +71,12 @@ export const routes: Routes = [
             path: 'modulos/:code',
             canActivate: [moduleAccessGuard('modules')],
             loadComponent: loadModuleDetail,
+          },
+          {
+            path: 'grupos',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('groups')],
+            loadComponent: loadGroupsPage,
           },
         ],
       },

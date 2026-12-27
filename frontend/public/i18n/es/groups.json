@@ -1,0 +1,68 @@
+{
+  "groups": {
+    "title": "Grupos",
+    "subtitle": "Consulta la jerarquía de grupos y sus usuarios.",
+    "tree": {
+      "label": "Árbol de grupos",
+      "expand": "Expandir {{ name }}",
+      "collapse": "Colapsar {{ name }}",
+      "empty": "No hay grupos visibles.",
+      "noSelection": "Selecciona un grupo para ver su detalle.",
+      "loadError": "No se han podido cargar los grupos."
+    },
+    "detail": {
+      "title": "Detalle del grupo",
+      "backToTree": "Volver al árbol",
+      "name": "Nombre",
+      "description": "Descripción",
+      "createdAt": "Fecha de creación",
+      "parent": "Grupo padre",
+      "noParent": "Sin grupo padre",
+      "parentOutOfScope": "Fuera de tu ámbito",
+      "noDescription": "Sin descripción"
+    },
+    "actions": {
+      "newChild": "Nuevo subgrupo",
+      "edit": "Editar",
+      "move": "Mover",
+      "delete": "Eliminar"
+    },
+    "form": {
+      "createTitle": "Nuevo subgrupo",
+      "editTitle": "Editar grupo",
+      "name": "Nombre",
+      "description": "Descripción",
+      "create": "Crear",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    },
+    "move": {
+      "title": "Mover grupo",
+      "hint": "Selecciona el nuevo grupo padre. El propio grupo y sus descendientes no son destinos válidos.",
+      "treeLabel": "Grupos de destino",
+      "confirm": "Mover",
+      "saving": "Moviendo…"
+    },
+    "delete": {
+      "confirmTitle": "Eliminar grupo",
+      "confirmMessage": "¿Seguro que quieres eliminar este grupo? Esta acción no se puede deshacer.",
+      "confirm": "Eliminar"
+    },
+    "users": {
+      "title": "Usuarios del grupo",
+      "label": "Usuarios del grupo",
+      "email": "Correo electrónico",
+      "name": "Nombre",
+      "status": "Estado",
+      "empty": "Este grupo no tiene usuarios.",
+      "loadError": "No se han podido cargar los usuarios.",
+      "states": {
+        "PENDING": "Pendiente",
+        "APPROVED": "Aprobado",
+        "REJECTED": "Rechazado",
+        "DISABLED": "Deshabilitado",
+        "UNKNOWN": "Desconocido"
+      }
+    }
+  }
+}

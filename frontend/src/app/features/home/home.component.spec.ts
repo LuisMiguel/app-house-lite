@@ -87,7 +87,10 @@ describe('HomeComponent', () => {
     );
     expect(element.querySelector('h2')?.textContent?.trim()).toBe('Your modules');
     const links = [...element.querySelectorAll('a')];
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/users', '/groups']);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/users',
+      '/mantenimiento/grupos',
+    ]);
     expect(links[0]?.textContent).toContain('Users');
     expect(links[1]?.textContent).toContain('Groups');
     expect(links[0]?.querySelector('mat-icon')).not.toBeNull();
@@ -129,7 +132,7 @@ describe('HomeComponent', () => {
     await fixture.whenStable();
 
     expect([...element.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/groups',
+      '/mantenimiento/grupos',
     ]);
   });
 
