@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (9 y 10 n.a. por Loop Feature) · hallazgos abiertos: C/A/M/B = 0/0/0/0 |
 | **Debes mirar tú** | 1) PR no abierta (`gh pr view`: `no pull requests found for branch "feature/hist-027-grupos-jerarquicos"`): abrirla y obtener revisión técnica de una persona distinta del autor antes del merge; push y merge son decisión tuya. 2) Riesgo RSK-180 (Baja) del bump `@playwright/test` 1.50.0 → 1.66.1 (adenda G1 2026-12-27, ADR-025 actualizado): sin hallazgo nuevo. 3) Sin excepciones a estándares (EXC) pendientes. 4) Deuda preexistente fuera de alcance: DEP-002/RSK-017 (reproducibilidad bit a bit) y SEC-014/SEC-015 (12 high/24 moderate y 30 paquetes desactualizados de toolchain), no bloquean. 5) Desviación técnica sin cambio de decisión: `core/errors/error.interceptor.ts` (parseo JSON de cuerpo de error en respuestas de texto) fuera de `features/groups`; confirmar que la aceptas (no invalida G1) |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | La persona que aprueba (G2) · 2026-12-27 · distinto de quien generó el cambio: Sí · Aprobado con observaciones (confirmado por respuesta explícita; observación: PR pendiente de abrir y revisión técnica por persona distinta del autor antes del merge) |
 
 ## Metadatos
 
