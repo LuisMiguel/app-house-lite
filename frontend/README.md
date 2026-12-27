@@ -88,9 +88,9 @@ relativas al mismo origen.
   espera a `ensureLoaded()`, permite si `canRead(code)` y redirige a `/forbidden` con
   `state.code = 'FORBIDDEN'` si no; ante error de carga devuelve `false` y el interceptor
   central gestiona la respuesta. Los módulos de `MENU_CONFIG` usan la ruta
-  `/mantenimiento/modulos` para `modules`, `/mantenimiento/grupos` para `groups` y
-  `/mantenimiento/usuarios` para `users`; el menú se actualiza sin recargar cuando cambian los
-  roles (`reload`).
+  `/mantenimiento/modulos` para `modules`, `/mantenimiento/grupos` para `groups`,
+  `/mantenimiento/usuarios` para `users` y `/mantenimiento/registros` para `access-logs`; el menú
+  se actualiza sin recargar cuando cambian los roles (`reload`).
 
 ## Pantalla de módulos
 
@@ -282,6 +282,81 @@ relativas al mismo origen.
   inválidas, protecciones propias y del último administrador, conflicto con recarga, `READER`,
   `404`, refresco sin recargar, 360 px y axe/teclado en ambos proyectos.
 
+## Pantalla de registros de accesos y auditoría
+
+- **Ruta, menú y guarda**: dentro de `mantenimiento`, la hija lazy `registros`
+  (`LogsPageComponent`, `pathMatch: 'full'`, `canActivate: [moduleAccessGuard('access-logs')]`)
+  se sirve en `/mantenimiento/registros`; se retiró el placeholder `/access-logs`.
+  `MENU_CONFIG['access-logs']` apunta a `/mantenimiento/registros` con etiqueta `menu.accessLogs`
+  («Registros»/«Logs») y el menú la muestra solo si `canRead('access-logs')`. Sin rol la guarda
+  redirige a `/forbidden`; un `404` de las APIs lo lleva el interceptor central a `/not-found`.
+- **Componentes (`features/logs`)**: `logs-query.ts` (funciones puras tipadas para parsear y
+  serializar la URL, validar filtros, convertir `datetime-local`↔ISO y cambiar de pestaña),
+  `audit-catalog.ts` (8 tipos de acceso, 26 acciones y 6 tipos de entidad), `audit-diff.ts`
+  (diff anterior/nuevo y formato JSON legible), `logs-api.service.ts` (fachada de solo lectura
+  sobre `AuditService.list5`/`list6`; solo emite `GET`, sin CSRF), `logs-filters.component.ts`
+  (Typed Reactive Forms, validación y plegado móvil), `logs-page.component.ts` (estado en URL,
+  carga, tabla/tarjetas, paginación y detalle) y `audit-detail-dialog.component.ts`.
+- **Pestañas y listados**: `LogsPageComponent` es la única fuente de verdad; deriva la pestaña
+  `tab=access|audit` de la URL con `mat-tab-group` lazy (`matTabContent`). «Accesos» muestra
+  fecha y hora localizada, email, tipo de evento traducido (`logs.accessTypes.*`), IP y user
+  agent; «Auditoría» muestra fecha y hora, actor (`actorId`, sin inventar nombre/email), acción
+  traducida (`logs.actions.*`, incluidas las de correo), entidad traducida
+  (`logs.entityTypes.*` o el código tal cual), id de entidad y «Ver detalle». Los códigos de
+  acción desconocidos se muestran tal cual en un badge neutro (`app-logs-page__unknown-action`)
+  con etiqueta accesible; los valores nulos se muestran como «—» (`logs.values.empty`) y los
+  textos largos usan `overflow-wrap: anywhere`. En escritorio se pinta tabla Material y en móvil
+  (`< md`) tarjetas `<ul>`/`<li>` con `<dl>`, sin scroll horizontal a 360 px.
+- **Filtros y URL**: parámetros canónicos `tab`, `userId`, `type` (solo en `access`), `action`
+  (solo en `audit`), `from`, `to`, `page` y `size`; se omiten los valores por defecto
+  (`tab=access`, `page=0`, `size=20`) y los filtros nulos. `parseLogsQuery` ignora valores
+  inválidos, exige `userId` entero ≥ 1, `type` del catálogo, `action` con
+  `^[A-Z][A-Z0-9_]{0,63}$`, instantes ISO-8601 válidos y `size` 1..100; un rango invertido
+  descarta `from` y `to`. Aplicar o limpiar filtros vuelve a `page=0` y conserva `size`; cambiar
+  de pestaña conserva `userId`, `from`, `to` y `size`, descarta el filtro específico anterior y
+  vuelve a `page=0`. El formulario valida `userId`, formato de acción y rango, muestra errores
+  inline traducidos y no emite si hay error; en móvil los filtros se pliegan tras un botón con
+  `aria-expanded`/`aria-controls` y en escritorio se muestran siempre. El select de acción
+  incluye las acciones conocidas traducidas y, si la URL trae un código válido desconocido, lo
+  añade como opción para conservar la selección. Recargar, atrás/adelante o abrir un enlace
+  compartido restaura pestaña, filtros y paginación; un contador de generación descarta
+  respuestas obsoletas.
+- **Fechas, zona horaria y paginación**: `from` y `to` viven en la URL como instantes ISO UTC;
+  los inputs `datetime-local` (`step=60`) trabajan en la zona horaria local del navegador:
+  `from` toma el inicio del minuto (`:00.000`) y `to` el final (`:59.999`), y la lista y el
+  detalle muestran los instantes con `LocalizedDatePipe` (`dateStyle`/`timeStyle` `medium`) en
+  el locale del idioma activo (`es-ES`/`en-US`). `mat-paginator` usa paginación de servidor
+  (`length=totalElements`, `pageIndex=page`, `pageSize=size`, opciones 10/20/50/100); cambiar de
+  página actualiza `page`, cambiar de tamaño actualiza `size` y vuelve a `page=0`, y cada
+  petición envía `page` y `size`.
+- **Detalle de auditoría**: `AuditDetailDialogComponent` (`MatDialog`, ancho
+  `min(48rem, 95vw)`, `autoFocus: 'dialog'`, `restoreFocus: true`) muestra solo los metadatos
+  devueltos (fecha localizada, `actorId`, acción traducida o código, entidad e id) y la tabla
+  «Campo | Anterior | Nuevo» en escritorio o bloques apilados en móvil con `<pre>` de scroll
+  propio. `buildAuditDiff` compara valores con serialización canónica (claves ordenadas, arrays
+  en orden, `null` distinto de clave ausente) y las filas cambiadas se resaltan con clase propia
+  y texto traducido (`Modificado`/`Añadido`/`Eliminado`) además del color; las no cambiadas no
+  se resaltan. Sin valores muestra `logs.detail.noValues`; el contenido desplazable es enfocable
+  (`tabindex="0"`) para cumplir accesibilidad.
+- **Solo lectura**: ambas pestañas y el detalle no ofrecen edición ni botones de mutación y
+  `LogsApiService` solo emite `GET /api/v1/access-logs` y `GET /api/v1/audit-logs`; no se pide
+  token CSRF. Los `403` y `404` los gestiona el interceptor central.
+- **i18n y catálogo**: `public/i18n/{es,en}/logs.json` (namespace `logs`) contiene título,
+  pestañas, filtros, columnas, estados, paginación, detalle, `values.empty`, los 8 tipos de
+  acceso, las 26 acciones y los 6 tipos de entidad; `FeatureTranslocoLoader` lo incorpora y
+  `translation-catalog.spec.ts` comprueba paridad `es`/`en` y que todos los códigos de
+  `docs/api/audit-actions.md` existen en `AUDIT_ACTIONS` y tienen traducción no vacía. Al añadir
+  una acción de auditoría en backend hay que incorporarla a `AUDIT_ACTIONS`, a `logs.json` de
+  cada idioma y a `docs/api/audit-actions.md`; un código desconocido se muestra tal cual.
+- **Pruebas**: unitarias de `logs-query`, `audit-catalog`, `audit-diff`,
+  `logs-api.service`, `logs-filters`, `logs-page`, `audit-detail-dialog`, menú, rutas e i18n;
+  `e2e/logs.spec.ts` simula la API con `page.route` en ambos proyectos y cubre menú/ruta,
+  pestañas y textos traducidos, listados en orden descendente, acciones de correo y código
+  desconocido neutro, filtros y validación con URL/recarga, paginación de servidor, detalle y
+  resaltado de cambios, tarjetas y filtros plegables sin desbordamiento a 360 px, `NO_ACCESS`
+  → `/forbidden`, `404` → `/not-found`, axe sin violaciones graves/críticas y ausencia de
+  peticiones de escritura o secretos.
+
 ## Scripts
 
 | Comando | Uso |
@@ -294,7 +369,7 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos y grupos en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios y registros en escritorio/móvil y axe). |
 
 ## Arquitectura
 
@@ -303,7 +378,7 @@ relativas al mismo origen.
 - `src/app/shared/`: componentes reutilizables (`ui/` y `forms/`) sin lógica de negocio.
 - `src/app/features/`: páginas y envoltorios por funcionalidad; rutas con `loadComponent`
   (`features/login`, `features/home`, `features/modules`, `features/groups`, `features/users`,
-  `features/placeholders`, `features/errors`).
+  `features/logs`, `features/placeholders`, `features/errors`).
 - Componentes standalone con `ChangeDetectionStrategy.OnPush`, estado con signals y
   `computed()`, y `provideZonelessChangeDetection()` (sin `zone.js`).
 - `features/modules` agrupa `modules-api.service.ts`, `module-system-codes.ts`,
@@ -315,9 +390,13 @@ relativas al mismo origen.
   `user-group-select.component.ts`, `users-page.component.ts`, `user-detail-page.component.ts`
   y `approve-user-dialog.component.ts`; `core/users-pending` mantiene el indicador de
   pendientes y el refresco moderado.
+- `features/logs` agrupa `logs-query.ts`, `audit-catalog.ts`, `audit-diff.ts`,
+  `logs-api.service.ts`, `logs-filters.component.ts`, `logs-page.component.ts` y
+  `audit-detail-dialog.component.ts`, con las pruebas unitarias de cada pieza.
 - Las rutas `/mailbox` y `/mail-filters` son rutas padre preparadas para colgar pantallas
   hijas de historias posteriores; `/mantenimiento/modulos`, su detalle,
-  `/mantenimiento/grupos` y `/mantenimiento/usuarios` (con su detalle) ya están implementados.
+  `/mantenimiento/grupos`, `/mantenimiento/usuarios` (con su detalle) y
+  `/mantenimiento/registros` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -348,11 +427,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con ocho ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users}.json`. El
-`FeatureTranslocoLoader` combina los ocho ficheros del idioma activo en un único namespace
+Transloco usa `es` por defecto y `en` preparado, con nueve ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs}.json`. El
+`FeatureTranslocoLoader` combina los nueve ficheros del idioma activo en un único namespace
 (`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`,
-`users.*`).
+`users.*`, `logs.*`).
 `LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
@@ -363,8 +442,8 @@ activo.
 Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
-   `shared.json`, `auth.json`, `modules.json`, `groups.json` y `users.json` con la misma
-   estructura de claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
+   `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json` y `logs.json` con la
+   misma estructura de claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
    `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
@@ -417,8 +496,14 @@ diálogos de alta/edición/movimiento. Las de `features/users` cubren `UsersApiS
 `UserDetailPageComponent` (edición, grupo, matriz, errores, conflicto, autoprotección y
 recarga de acceso) y `ApproveUserDialogComponent`; `PendingUsersService` cubre refresco,
 temporizador, visibilidad, *single-flight* y errores; `MenuComponent` y `MainLayoutComponent`
-cubren el badge y el arranque/parada. `translation-catalog.spec.ts` incluye los ocho ficheros
-(`groups.json` y `users.json`).
+cubren el badge y el arranque/parada. Las de `features/logs` cubren `logs-query` (URL,
+validaciones, paginación y conversiones de fecha), `audit-catalog`, `audit-diff`,
+`logs-api.service` (solo `GET`, sin CSRF), `logs-filters` (formulario, errores, opción
+desconocida y plegado móvil), `logs-page` (estado en URL, carga y respuestas obsoletas, estados,
+tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail-dialog`
+(metadatos, diff resaltado, sin valores y cierre). `translation-catalog.spec.ts` incluye los
+nueve ficheros (`groups.json`, `users.json` y `logs.json`) y comprueba que todos los códigos de
+`docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
 
 ```bash
 cd frontend
@@ -488,6 +573,18 @@ grupo y roles opcionales, rechazo, reapertura con aviso, deshabilitación y reha
 transiciones inválidas, conflicto con recarga y reintento, actualización sin recargar página,
 `404` a `/not-found`, sin desbordamiento horizontal a 360 px y axe/teclado en
 `desktop-chromium` y `mobile-chromium`.
+`e2e/logs.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`,
+`GET /api/v1/users/pending-count`, `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con
+`page.route`: menú «Registros» y navegación a `/mantenimiento/registros`, pestañas y textos
+traducidos, «Accesos» en orden descendente con fecha/hora localizada, email, tipo traducido, IP
+y user agent, «Auditoría» con actor, acciones traducidas (incluidas las de correo), entidad e id
+y código desconocido tal cual en estilo neutro, filtros `type`/`action`, `userId` y rango
+`from`/`to` reflejados en la URL y en la petición y restaurados al recargar, validación de
+entrada y rango, paginación de servidor (página y tamaño) con URL y petición, detalle de
+auditoría con anterior/nuevo y resaltado de cambios, tarjetas y filtros plegables sin scroll
+horizontal a 360 px, `access-logs` `NO_ACCESS` → `/forbidden`, respuestas `404` → `/not-found`,
+axe sin violaciones graves/críticas en listas y detalle y comprobación de solo lectura (sin
+peticiones de escritura) y sin secretos en ambos proyectos.
 El contenedor actual dispone de los navegadores Playwright en `/opt/pw-browsers` (Chromium
 revisión 1260), compatibles con la versión fijada `@playwright/test` 1.66.1: `npm run e2e`
 ejecuta la suite versionada contra ellos sin instalar navegadores ni cambiar
