@@ -39,6 +39,12 @@ function loadUserDetailPage() {
   );
 }
 
+function loadLogsPage() {
+  return import('./features/logs/logs-page.component').then(
+    (module) => module.LogsPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -96,12 +102,13 @@ export const routes: Routes = [
             canActivate: [moduleAccessGuard('users')],
             loadComponent: loadUserDetailPage,
           },
+          {
+            path: 'registros',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('access-logs')],
+            loadComponent: loadLogsPage,
+          },
         ],
-      },
-      {
-        path: 'access-logs',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.accessLogs' },
       },
       {
         path: 'mailbox',

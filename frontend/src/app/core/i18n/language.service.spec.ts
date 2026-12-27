@@ -24,6 +24,7 @@ const PAYLOADS: Record<(typeof FEATURE_TRANSLATION_FILES)[number], object> = {
   modules: { modules: { title: 'Modules' } },
   groups: { groups: { title: 'Groups' } },
   users: { users: { title: 'Users' } },
+  logs: { logs: { title: 'Logs' } },
 };
 
 function configureTestingModule(): void {

@@ -1,0 +1,142 @@
+{
+  "logs": {
+    "title": "Registros",
+    "subtitle": "Consulta de solo lectura del registro de accesos y de auditoría.",
+    "tabs": {
+      "label": "Pestañas de registros",
+      "access": "Accesos",
+      "audit": "Auditoría"
+    },
+    "filters": {
+      "label": "Filtros de registros",
+      "toggle": "Filtros",
+      "show": "Mostrar filtros",
+      "hide": "Ocultar filtros",
+      "userId": {
+        "label": "ID de usuario",
+        "error": "Introduce un ID de usuario entero mayor o igual que 1."
+      },
+      "type": {
+        "label": "Tipo de evento",
+        "all": "Todos los tipos"
+      },
+      "action": {
+        "label": "Acción",
+        "all": "Todas las acciones",
+        "error": "La acción debe ser un código en mayúsculas, números y guiones bajos."
+      },
+      "from": {
+        "label": "Desde"
+      },
+      "to": {
+        "label": "Hasta"
+      },
+      "rangeError": "La fecha de inicio no puede ser posterior a la fecha de fin.",
+      "apply": "Aplicar",
+      "clear": "Limpiar"
+    },
+    "columns": {
+      "occurredAt": "Fecha y hora",
+      "email": "Correo electrónico",
+      "type": "Tipo de evento",
+      "ip": "IP",
+      "userAgent": "Agente de usuario",
+      "actor": "Actor",
+      "action": "Acción",
+      "entityType": "Entidad",
+      "entityId": "ID de entidad",
+      "actions": "Acciones"
+    },
+    "access": {
+      "tableLabel": "Lista de eventos de acceso",
+      "cardsLabel": "Eventos de acceso",
+      "empty": "No hay eventos de acceso que mostrar.",
+      "loadError": "No se pudieron cargar los eventos de acceso."
+    },
+    "audit": {
+      "tableLabel": "Lista de registros de auditoría",
+      "cardsLabel": "Registros de auditoría",
+      "empty": "No hay registros de auditoría que mostrar.",
+      "loadError": "No se pudieron cargar los registros de auditoría.",
+      "viewDetail": "Ver detalle",
+      "viewDetailAria": "Ver detalle de la acción {{ action }}",
+      "unknownActionLabel": "Acción no catalogada"
+    },
+    "values": {
+      "empty": "—"
+    },
+    "pagination": {
+      "label": "Paginación de registros",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "detail": {
+      "title": "Detalle de auditoría",
+      "close": "Cerrar",
+      "occurredAt": "Fecha y hora",
+      "actor": "Actor",
+      "action": "Acción",
+      "entityType": "Entidad",
+      "entityId": "ID de entidad",
+      "valuesTitle": "Valores anterior y nuevo",
+      "field": "Campo",
+      "previous": "Anterior",
+      "next": "Nuevo",
+      "change": "Cambio",
+      "noValues": "Esta entrada no tiene valores anterior ni nuevo.",
+      "tableLabel": "Cambios de la entrada de auditoría",
+      "changes": {
+        "added": "Añadido",
+        "removed": "Eliminado",
+        "modified": "Modificado",
+        "unchanged": "Sin cambios"
+      }
+    },
+    "accessTypes": {
+      "LOGIN_OK": "Inicio de sesión correcto",
+      "LOGIN_DENIED_PENDING": "Acceso denegado: cuenta pendiente",
+      "LOGIN_DENIED_REJECTED": "Acceso denegado: cuenta rechazada",
+      "LOGIN_DENIED_DISABLED": "Acceso denegado: cuenta deshabilitada",
+      "LOGIN_DENIED_DOMAIN": "Acceso denegado: dominio no permitido",
+      "LOGIN_DENIED_EMAIL_NOT_VERIFIED": "Acceso denegado: correo no verificado",
+      "LOGIN_FAILED": "Inicio de sesión fallido",
+      "LOGOUT": "Cierre de sesión"
+    },
+    "actions": {
+      "USER_APPROVED": "Aprobar usuario",
+      "USER_REJECTED": "Rechazar usuario",
+      "USER_REOPENED": "Reabrir usuario",
+      "USER_DISABLED": "Deshabilitar usuario",
+      "USER_ENABLED": "Rehabilitar usuario",
+      "USER_UPDATED": "Editar datos del usuario",
+      "USER_GROUP_CHANGED": "Cambiar grupo del usuario",
+      "USER_ROLE_CHANGED": "Cambiar rol en un módulo",
+      "GROUP_CREATED": "Crear grupo",
+      "GROUP_UPDATED": "Modificar grupo",
+      "GROUP_MOVED": "Mover grupo",
+      "GROUP_DELETED": "Eliminar grupo",
+      "MODULE_UPDATED": "Editar módulo",
+      "MAIL_ACCOUNT_CREATED": "Crear cuenta de correo",
+      "MAIL_ACCOUNT_UPDATED": "Modificar nombre o estado de la cuenta",
+      "MAIL_ACCOUNT_CONNECTED": "Conectar o reconectar la cuenta por OAuth2",
+      "MAIL_ACCOUNT_ERROR": "Error o denegación en el flujo OAuth2",
+      "MAIL_ACCOUNT_DELETED": "Eliminar cuenta de correo",
+      "MAIL_FILTER_CREATED": "Crear filtro de correo",
+      "MAIL_FILTER_UPDATED": "Modificar filtro de correo",
+      "MAIL_FILTER_ACTIVATED": "Activar filtro de correo",
+      "MAIL_FILTER_DEACTIVATED": "Desactivar filtro de correo",
+      "MAIL_FILTER_DELETED": "Eliminar filtro de correo",
+      "MAIL_FILTER_RUN_MANUAL": "Lanzar una ejecución manual de un filtro de correo",
+      "MAIL_FILTER_REPROCESSED": "Reprocesar ejecuciones de un filtro de correo",
+      "MAIL_ATTACHMENT_DOWNLOADED": "Descargar bajo demanda un adjunto de correo"
+    },
+    "entityTypes": {
+      "USER": "Usuario",
+      "GROUP": "Grupo",
+      "MODULE": "Módulo",
+      "MAIL_ACCOUNT": "Cuenta de correo",
+      "MAIL_FILTER": "Filtro de correo",
+      "MAIL_ATTACHMENT": "Adjunto de correo"
+    }
+  }
+}

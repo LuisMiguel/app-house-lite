@@ -62,7 +62,7 @@ describe('MenuService', () => {
       group: 'maintenance',
     });
     expect(MENU_CONFIG['access-logs']).toMatchObject({
-      route: '/access-logs',
+      route: '/mantenimiento/registros',
       labelKey: 'menu.accessLogs',
       group: 'maintenance',
     });
