@@ -395,9 +395,11 @@ redirigido a `/forbidden`, `404` fuera de alcance a `/not-found`, refresco del �
 recargar conservando selección y expansión, vista móvil árbol→detalle con «Volver al árbol»,
 teclado, sin desbordamiento horizontal a 360 px y axe sin violaciones graves ni críticas en
 `desktop-chromium` y `mobile-chromium`.
-El contenedor actual tiene navegadores Playwright en `/opt/pw-browsers` cuya revisión no
-coincide con la versión fijada de Playwright; el spec queda versionado y la ejecución de
-`npm run e2e` se reporta como bloqueo sin instalar navegadores ni cambiar rutas de entorno.
+El contenedor actual dispone de los navegadores Playwright en `/opt/pw-browsers` (Chromium
+revisión 1260), compatibles con la versión fijada `@playwright/test` 1.66.1: `npm run e2e`
+ejecuta la suite versionada contra ellos sin instalar navegadores ni cambiar
+`PLAYWRIGHT_BROWSERS_PATH`. En otra máquina, `npx playwright install chromium` instala el
+navegador de la versión fijada.
 Los artefactos de test/cobertura/Playwright están ignorados por git.
 
 ## Seguridad y secretos
