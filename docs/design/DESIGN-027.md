@@ -112,6 +112,7 @@ Loop Feature ⇒ Modo Completo.
 | RSK-177 | Playwright/Chromium no disponible en el contenedor y CA11 sin evidencia ejecutada. | Media | Ejecutar `npm run e2e` en la etapa de verificación; si no hay navegador disponible se reporta el bloqueo y no se da el gate por cumplido. |
 | RSK-178 | La raíz visible puede tener `parentId` de un grupo fuera del subárbol visible y no hay nombre del padre en la API. | Baja | Mostrar nombre si el padre está en el árbol; si no, etiqueta traducida «fuera de tu ámbito» (`parentId` presente) o «sin grupo padre» (`parentId` ausente); pruebas. |
 | RSK-179 | La raíz visible no global tiene `parentId` no nulo: backend podría permitir borrarla si está vacía o rechazar moverla por ciclo, mientras CA8 pide no ofrecer mover/eliminar en la raíz. | Baja | En UI se considera raíz el nodo de nivel 0 del árbol visible y se ocultan mover/eliminar; backend sigue validando con sus códigos; documentado y probado. |
+| RSK-180 | Bump de `@playwright/test` de 1.50.0 a 1.66.1 fuera del alcance inicial para usar el Chromium del contenedor; puede cambiar comportamiento de la suite e2e. | Baja | Versiones fijadas en `package.json`/`package-lock.json`; OSV sin avisos para `@playwright/test`, `playwright` y `playwright-core` 1.66.1; `npm run verify` OK y `npm run e2e` 52/52 con el lock actualizado. |
 
 ## Plan y etapas (L)
 
@@ -128,9 +129,19 @@ Loop Feature ⇒ Modo Completo.
 | 9 | Actualizar `frontend/README.md` (ruta, arquitectura, reglas, paginación, conflictos, i18n y pruebas). | Frontend | 2 |
 | 10 | `devops`: en `dind`, build/arranque de artefactos existentes sin cambios de config/Docker; medir versiones de imagen, salud, tamaños, arranque y 0 secretos; sección Operación del REPORT. | Operación | — |
 | 11 | `verify` (gates 1–8 y 11; 9–10 no aplican a Feature), cobertura ≥ 80 % y `review` (trazabilidad y ficha G2). | Frontend/Calidad | — |
+| 12 | Adenda 2026-12-27: commitear `frontend/package.json`/`package-lock.json` con `@playwright/test` 1.66.1 y actualizar la nota del README sobre el navegador Playwright. | Frontend | 2 |
 
 Etapas: dev ✔ (tanda 1: tareas 1–4; tanda 2: tareas 5–9) · devops: Sí (Feature siempre; sin ficheros de despliegue nuevos; mide versiones de imagen, salud, tamaños, arranque y secretos en `dind`) · verify ✔ · review ✔.
 
 ## Trazabilidad
 
 Origen `docs/backlog/HIST-027.md` (CA1–CA12) → `DESIGN-027` → tareas 1–9 → pruebas unitarias y `e2e/groups.spec.ts` → `REPORT-027`. Dependencias verificadas en `DESIGN-013` (API de grupos, `version` y códigos `GROUP_*`), `DESIGN-024` (frontend, errores, CSRF, `EditVersionService`, componentes compartidos) y `DESIGN-025` (sesión, `authGuard`, `moduleAccessGuard`). Sin ADR nuevo.
+
+## Adenda 2026-12-27 · Actualización de `@playwright/test` a 1.66.1 (VAL-021)
+
+- **Motivo:** `verify` dejó VAL-021 (Alta, entorno) porque Playwright 1.50.0 esperaba `/opt/pw-browsers/chromium_headless_shell-1155/...` y el contenedor solo dispone de Chromium revisión 1260. La persona autorizó asumir el bump local ya existente para poder ejecutar CA11 con la suite versionada sin configuración temporal.
+- **Decisión:** actualizar `@playwright/test` de 1.50.0 a 1.66.1 en `frontend/package.json` y `frontend/package-lock.json` (transitivos `playwright` y `playwright-core` 1.66.1). No cambia el código de la aplicación, la configuración de Playwright, ni backend/OpenAPI/datos/despliegue. Sustituye la afirmación inicial de esta ficha de «sin cambios de dependencias»; la versión fijada en `ADR-025` se actualiza de forma anotada.
+- **Verificación previa:** `npm view @playwright/test version` → `1.66.1`; Context7 Playwright 1.66 (Chromium 160, sin APIs eliminadas que afecten a la suite); OSV `querybatch` 2026-12-27 con control `org.apache.logging.log4j:log4j-core:2.14.1` → 8 avisos (fiabilidad confirmada), y `@playwright/test`, `playwright`, `playwright-core` 1.66.1 → 0 avisos. `npm audit` con el lock actualizado → 0 críticas (12 high y 24 moderate preexistentes de toolchain). Con el cambio, `npm run e2e` versionado pasa 52/52 (incluido `groups` 18/18 en escritorio y móvil) y `npm run verify` sigue OK.
+- **Plan:** se añade la tarea 12 (Tanda 2, Frontend) para que `dev` commitee `frontend/package.json`, `frontend/package-lock.json` y actualice la nota del README sobre el navegador Playwright; después `verify` reverifica gates 7 y lo afectado, y se sigue con `review` y G2. `devops` no cambia ficheros de despliegue.
+- **Riesgo nuevo:** RSK-180 (Baja), con mitigación en la tabla de riesgos.
+- **Aprobación G1 de la adenda:** La persona que aprueba · 2026-12-27 · Aprobado (respuesta explícita a la consulta de G1 sobre el bump de Playwright).
