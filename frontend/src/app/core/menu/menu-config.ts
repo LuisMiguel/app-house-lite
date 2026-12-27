@@ -24,7 +24,7 @@ export const MENU_CONFIG: MenuConfig = {
   users: { route: '/users', icon: 'group', labelKey: 'menu.users', group: 'maintenance' },
   groups: { route: '/groups', icon: 'folder', labelKey: 'menu.groups', group: 'maintenance' },
   modules: {
-    route: '/modules',
+    route: '/mantenimiento/modulos',
     icon: 'extension',
     labelKey: 'menu.modules',
     group: 'maintenance',

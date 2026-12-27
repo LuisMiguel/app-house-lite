@@ -54,7 +54,10 @@ describe('MenuService', () => {
       group: 'maintenance',
     });
     expect(MENU_CONFIG['groups']).toMatchObject({ route: '/groups', group: 'maintenance' });
-    expect(MENU_CONFIG['modules']).toMatchObject({ route: '/modules', group: 'maintenance' });
+    expect(MENU_CONFIG['modules']).toMatchObject({
+      route: '/mantenimiento/modulos',
+      group: 'maintenance',
+    });
     expect(MENU_CONFIG['access-logs']).toMatchObject({
       route: '/access-logs',
       labelKey: 'menu.accessLogs',

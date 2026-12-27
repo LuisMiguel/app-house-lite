@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { ApiConfiguration } from './core/api/generated/api-configuration';
 import type { MeModuleResponse } from './core/api/generated/models';
+import { AccessService } from './core/access.service';
 import { authGuard } from './core/auth-session/auth.guard';
 import { RETURN_URL_STORAGE_KEY } from './core/auth-session/return-url';
 import { SessionService } from './core/auth-session/session.service';
@@ -30,7 +31,6 @@ const MODULES: readonly MeModuleResponse[] = [
 const MODULE_ROUTES: readonly (readonly [string, string])[] = [
   ['/users', 'Users'],
   ['/groups', 'Groups'],
-  ['/modules', 'Modules'],
   ['/access-logs', 'Access log'],
   ['/mailbox', 'Mailboxes'],
   ['/mail-filters', 'Mail filters'],
@@ -134,6 +134,93 @@ describe('app routes', () => {
 
     expect(mailbox?.children).toEqual([]);
     expect(mailFilters?.children).toEqual([]);
+  });
+
+  it('declares the mantenimiento parent with guarded lazy modules children and no placeholder', () => {
+    const layoutRoute = routes.find((route) => route.path === '');
+    const maintenance = layoutRoute?.children?.find((route) => route.path === 'mantenimiento');
+
+    expect(maintenance?.component).toBeUndefined();
+    expect(maintenance?.loadComponent).toBeUndefined();
+    const children = maintenance?.children ?? [];
+    expect(children.map((route) => route.path)).toEqual(['modulos', 'modulos/:code']);
+    for (const child of children) {
+      expect(child.loadComponent).toBeTypeOf('function');
+      expect(child.canActivate).toHaveLength(1);
+      expect(child.canActivate?.[0]).toBeTypeOf('function');
+    }
+    expect(layoutRoute?.children?.some((route) => route.path === 'modules')).toBe(false);
+  });
+
+  it('renders the modules list page for an authorized user', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/modulos');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/modules').flush([
+      { id: 1, code: 'users', name: 'Users', description: 'Users module', active: true, version: 1 },
+    ]);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/modulos');
+    expect(element.querySelector('app-modules-list')).not.toBeNull();
+    expect(element.textContent).toContain('Users module');
+  });
+
+  it('renders the module detail page for an authorized user', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/modulos/users');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/modules/users').flush({
+      id: 1,
+      code: 'users',
+      name: 'Users',
+      description: 'Users module',
+      active: true,
+      version: 1,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/modulos/users');
+    expect(element.querySelector('app-module-detail')).not.toBeNull();
+    expect(
+      element.querySelector<HTMLInputElement>('input[formcontrolname="name"]')?.value,
+    ).toBe('Users');
+    expect(element.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('users');
+  });
+
+  it('redirects to /forbidden when the user cannot read the modules module', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'modules', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/modulos');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/modules');
   });
 
   it('redirects anonymous users from protected routes to login and keeps the return URL', async () => {
