@@ -23,6 +23,27 @@ function extractServerErrorCode(control: AbstractControl): string | null {
   return null;
 }
 
+function extractClientErrorCode(control: AbstractControl): string | null {
+  const errors = control.errors;
+  if (!errors) {
+    return null;
+  }
+  if ('required' in errors) {
+    return 'REQUIRED';
+  }
+  if ('maxlength' in errors || 'minlength' in errors) {
+    return 'SIZE';
+  }
+  if ('pattern' in errors) {
+    return 'PATTERN';
+  }
+  return null;
+}
+
+function extractErrorCode(control: AbstractControl): string | null {
+  return extractServerErrorCode(control) ?? extractClientErrorCode(control);
+}
+
 @Component({
   selector: 'app-field-error',
   imports: [TranslocoPipe],
@@ -54,7 +75,7 @@ export class FieldErrorComponent {
   constructor() {
     effect((onCleanup) => {
       const control = this.control();
-      const update = () => this.errorCodeState.set(extractServerErrorCode(control));
+      const update = () => this.errorCodeState.set(extractErrorCode(control));
       update();
       const subscription = merge(control.events, this.serverFieldErrors.changes$).subscribe(update);
       onCleanup(() => subscription.unsubscribe());

@@ -7,6 +7,7 @@ import {
   output,
   signal,
 } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { MatPaginatorModule, type PageEvent } from '@angular/material/paginator';
 import { MatTableModule } from '@angular/material/table';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -22,12 +23,15 @@ export interface DataTableColumn {
   readonly formatter?: (value: unknown) => string;
 }
 
+const ACTION_COLUMN_KEY = '__action';
+
 @Component({
   selector: 'app-data-table',
   imports: [
     EmptyStateComponent,
     ErrorStateComponent,
     LoadingStateComponent,
+    MatButtonModule,
     MatPaginatorModule,
     MatTableModule,
     TranslocoPipe,
@@ -56,8 +60,20 @@ export interface DataTableColumn {
                 <td mat-cell *matCellDef="let row">{{ cellValue(row, column) }}</td>
               </ng-container>
             }
-            <tr mat-header-row *matHeaderRowDef="columnKeys()"></tr>
-            <tr mat-row *matRowDef="let row; columns: columnKeys()"></tr>
+            @if (hasAction()) {
+              <ng-container [matColumnDef]="actionColumnKey">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'shared.table.actions' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let row">
+                  <button mat-button type="button" (click)="onRowAction(row)">
+                    {{ actionLabel() | transloco }}
+                  </button>
+                </td>
+              </ng-container>
+            }
+            <tr mat-header-row *matHeaderRowDef="displayColumnKeys()"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayColumnKeys()"></tr>
           </table>
         </div>
       } @else {
@@ -72,6 +88,16 @@ export interface DataTableColumn {
                   </div>
                 }
               </dl>
+              @if (hasAction()) {
+                <button
+                  mat-button
+                  type="button"
+                  class="app-data-table__card-action"
+                  (click)="onRowAction(row)"
+                >
+                  {{ actionLabel() | transloco }}
+                </button>
+              }
             </li>
           }
         </ul>
@@ -135,6 +161,10 @@ export interface DataTableColumn {
       overflow-wrap: anywhere;
     }
 
+    .app-data-table__card-action {
+      margin-top: 0.5rem;
+    }
+
     .app-data-table__paginator {
       margin-top: 0.5rem;
     }
@@ -148,15 +178,23 @@ export class DataTableComponent {
   readonly errorKey = input<string | null>(null);
   readonly emptyKey = input('shared.table.empty');
   readonly labelKey = input('shared.table.label');
+  readonly actionLabelKey = input<string | null>(null);
   readonly pageSize = input(10);
   readonly pageSizeOptions = input<readonly number[]>([5, 10, 25]);
   readonly retry = output<void>();
+  readonly rowAction = output<object>();
 
   protected readonly viewport = inject(ViewportService);
+  protected readonly actionColumnKey = ACTION_COLUMN_KEY;
 
   private readonly pageIndexState = signal(0);
   private readonly selectedPageSize = signal<number | null>(null);
 
+  protected readonly hasAction = computed(() => {
+    const key = this.actionLabelKey();
+    return key !== null && key.trim().length > 0;
+  });
+  protected readonly actionLabel = computed(() => this.actionLabelKey() ?? '');
   protected readonly pageSizeOptionsList = computed(() => [...this.pageSizeOptions()]);
   protected readonly currentPageSize = computed(() => {
     const selected = this.selectedPageSize();
@@ -177,6 +215,11 @@ export class DataTableComponent {
   protected readonly columnKeys = computed(() =>
     this.columns().map((column) => column.key),
   );
+  protected readonly displayColumnKeys = computed(() =>
+    this.hasAction()
+      ? [...this.columnKeys(), this.actionColumnKey]
+      : this.columnKeys(),
+  );
 
   protected cellValue(row: object, column: DataTableColumn): string {
     const value = (row as Record<string, unknown>)[column.key];
@@ -184,6 +227,10 @@ export class DataTableComponent {
       return column.formatter(value);
     }
     return value === null || value === undefined ? '' : String(value);
+  }
+
+  protected onRowAction(row: object): void {
+    this.rowAction.emit(row);
   }
 
   protected onPage(event: PageEvent): void {
