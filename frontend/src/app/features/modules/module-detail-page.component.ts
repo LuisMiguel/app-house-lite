@@ -121,16 +121,20 @@ function nonBlankValidator(control: AbstractControl<string>): ValidationErrors |
             </div>
 
             <div class="app-module-detail__active">
-              <mat-slide-toggle
-                formControlName="active"
-                [aria-describedby]="isSystem() ? 'module-system-protected' : ''"
-              >
-                {{ 'modules.form.active' | transloco }}
-              </mat-slide-toggle>
               @if (isSystem()) {
+                <mat-slide-toggle
+                  formControlName="active"
+                  aria-describedby="module-system-protected"
+                >
+                  {{ 'modules.form.active' | transloco }}
+                </mat-slide-toggle>
                 <p id="module-system-protected" class="app-module-detail__hint">
                   {{ 'modules.form.systemProtected' | transloco }}
                 </p>
+              } @else {
+                <mat-slide-toggle formControlName="active">
+                  {{ 'modules.form.active' | transloco }}
+                </mat-slide-toggle>
               }
             </div>
 

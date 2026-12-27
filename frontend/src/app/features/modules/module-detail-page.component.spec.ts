@@ -170,7 +170,7 @@ describe('ModuleDetailPageComponent', () => {
     const switchButton = element.querySelector('button[role="switch"]') as HTMLButtonElement;
     expect(switchButton.disabled).toBe(false);
     expect(switchButton.getAttribute('aria-checked')).toBe('true');
-    expect(switchButton.getAttribute('aria-describedby')).toBeFalsy();
+    expect(switchButton.getAttribute('aria-describedby')).toBeNull();
     expect(element.querySelector('#module-system-protected')).toBeNull();
     expect(element.querySelectorAll('app-field-error')).toHaveLength(2);
     expect(element.querySelectorAll('button[type="submit"]')).toHaveLength(1);
