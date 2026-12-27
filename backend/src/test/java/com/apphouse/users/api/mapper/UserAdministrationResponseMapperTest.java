@@ -19,9 +19,13 @@ import org.junit.jupiter.api.Test;
 class UserAdministrationResponseMapperTest {
 
     private static final Instant NOW = Instant.parse("2026-12-24T10:00:00Z");
+    private static final Instant LAST_ACCESS = Instant.parse("2026-12-23T08:30:00Z");
     private static final User USER = new User(
             1L, "user@example.com", "Ada", "Lovelace", UserStatus.APPROVED, 7L,
             NOW, NOW, null, 3);
+    private static final User USER_WITH_LAST_ACCESS = new User(
+            2L, "accessed@example.com", "Grace", "Hopper", UserStatus.APPROVED, 7L,
+            NOW, NOW, LAST_ACCESS, 4);
     private final UserAdministrationResponseMapper mapper =
             new UserAdministrationResponseMapper();
 
@@ -37,7 +41,22 @@ class UserAdministrationResponseMapperTest {
         assertThat(response.groupId()).isEqualTo(7L);
         assertThat(response.createdAt()).isEqualTo(NOW);
         assertThat(response.approvedAt()).isEqualTo(NOW);
+        assertThat(response.lastAccessAt()).isNull();
         assertThat(response.version()).isEqualTo(3);
+    }
+
+    @Test
+    void mapsLastAccessAtWhenPresent() {
+        UserResponse listResponse = mapper.toUserResponse(USER_WITH_LAST_ACCESS);
+        UserDetailResponse detailResponse = mapper.toDetailResponse(
+                new UserDetail(USER_WITH_LAST_ACCESS, List.of()));
+
+        assertThat(listResponse.id()).isEqualTo(2L);
+        assertThat(listResponse.lastAccessAt()).isEqualTo(LAST_ACCESS);
+        assertThat(detailResponse.id()).isEqualTo(2L);
+        assertThat(detailResponse.lastAccessAt()).isEqualTo(LAST_ACCESS);
+        assertThat(mapper.toDetailResponse(new UserDetail(USER, List.of())).lastAccessAt())
+                .isNull();
     }
 
     @Test
@@ -50,6 +69,7 @@ class UserAdministrationResponseMapperTest {
 
         assertThat(response.id()).isEqualTo(USER.id());
         assertThat(response.email()).isEqualTo(USER.email());
+        assertThat(response.lastAccessAt()).isNull();
         assertThat(response.version()).isEqualTo(USER.version());
         assertThat(response.modules()).extracting("code", "name", "role")
                 .containsExactly(

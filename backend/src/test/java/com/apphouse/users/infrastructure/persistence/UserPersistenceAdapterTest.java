@@ -93,9 +93,7 @@ class UserPersistenceAdapterTest {
     void findVisiblePassesSpecificationAndPaginationAndMapsResults() {
         UserQuery query = new UserQuery(
                 UserStatus.APPROVED, Set.of(4L, 5L), true, 5L);
-        PageRequest expectedPage = PageRequest.of(1, 2,
-                org.springframework.data.domain.Sort.by(
-                        org.springframework.data.domain.Sort.Direction.ASC, "id"));
+        PageRequest expectedPage = PageRequest.of(1, 2);
         given(repository.findAll(any(Specification.class), any(PageRequest.class)))
                 .willReturn(new PageImpl<>(
                         List.of(entity("user@example.com")), expectedPage, 1));
@@ -106,6 +104,7 @@ class UserPersistenceAdapterTest {
         ArgumentCaptor<PageRequest> pageCaptor = ArgumentCaptor.forClass(PageRequest.class);
         verify(repository).findAll(any(Specification.class), pageCaptor.capture());
         assertThat(pageCaptor.getValue()).isEqualTo(expectedPage);
+        assertThat(pageCaptor.getValue().getSort().isSorted()).isFalse();
     }
 
     @Test
