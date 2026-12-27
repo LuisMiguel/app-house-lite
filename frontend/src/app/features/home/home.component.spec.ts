@@ -88,7 +88,7 @@ describe('HomeComponent', () => {
     expect(element.querySelector('h2')?.textContent?.trim()).toBe('Your modules');
     const links = [...element.querySelectorAll('a')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '/users',
+      '/mantenimiento/usuarios',
       '/mantenimiento/grupos',
     ]);
     expect(links[0]?.textContent).toContain('Users');
@@ -119,7 +119,7 @@ describe('HomeComponent', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
     expect([...element.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
-      '/users',
+      '/mantenimiento/usuarios',
     ]);
 
     TestBed.inject(AccessService)

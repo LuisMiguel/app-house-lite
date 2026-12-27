@@ -53,6 +53,7 @@ describe('MainLayoutComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
+          { path: 'mantenimiento/usuarios', component: EmptyRouteComponent },
           { path: 'users', component: EmptyRouteComponent },
           { path: 'groups', component: EmptyRouteComponent },
         ]),

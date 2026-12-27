@@ -23,6 +23,13 @@ export class NotificationService {
     });
   }
 
+  showSuccessKey(key: string): void {
+    this.snackBar.open(this.translateOrFallback(key), this.translate(CLOSE_ACTION_KEY), {
+      duration: 5000,
+      panelClass: 'app-snackbar-success',
+    });
+  }
+
   private translateOrFallback(key: string): string {
     const translated = this.translate(key);
     return translated === key ? this.translate(UNKNOWN_ERROR_KEY) : translated;

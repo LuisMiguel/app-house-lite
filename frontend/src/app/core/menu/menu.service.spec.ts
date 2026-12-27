@@ -48,7 +48,7 @@ describe('MenuService', () => {
       'mail-filters',
     ]);
     expect(MENU_CONFIG['users']).toMatchObject({
-      route: '/users',
+      route: '/mantenimiento/usuarios',
       icon: 'group',
       labelKey: 'menu.users',
       group: 'maintenance',
@@ -97,7 +97,7 @@ describe('MenuService', () => {
       labelKey: 'menu.maintenance',
     });
     expect(menu.groups()[0]?.items.map((item) => item.route)).toEqual([
-      '/users',
+      '/mantenimiento/usuarios',
       '/mantenimiento/grupos',
       '/mail-filters',
     ]);
@@ -136,7 +136,12 @@ describe('MenuService', () => {
 
   it('excludes configured modules without a route and keeps only readable ones', () => {
     const config: MenuConfig = {
-      users: { route: '/users', icon: 'group', labelKey: 'menu.users', group: 'maintenance' },
+      users: {
+        route: '/mantenimiento/usuarios',
+        icon: 'group',
+        labelKey: 'menu.users',
+        group: 'maintenance',
+      },
       groups: { icon: 'folder', labelKey: 'menu.groups', group: 'maintenance' },
       modules: { route: '   ', icon: 'extension', labelKey: 'menu.modules', group: 'maintenance' },
       mailbox: { route: ' /mailbox ', icon: 'mail', labelKey: 'menu.mailbox', group: 'maintenance' },
@@ -153,7 +158,7 @@ describe('MenuService', () => {
     expect(menu.items()).toEqual([
       {
         code: 'users',
-        route: '/users',
+        route: '/mantenimiento/usuarios',
         icon: 'group',
         labelKey: 'menu.users',
         group: 'maintenance',

@@ -75,4 +75,13 @@ describe('NotificationService', () => {
       expect.objectContaining({ panelClass: 'app-snackbar-error' }),
     );
   });
+
+  it('shows a translated success message with the success panel class', () => {
+    service.showSuccessKey('errors.VALIDATION_ERROR');
+
+    expect(snackBar.open).toHaveBeenCalledWith('Validation error', 'Close', {
+      duration: 5000,
+      panelClass: 'app-snackbar-success',
+    });
+  });
 });
