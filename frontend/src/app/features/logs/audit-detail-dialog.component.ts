@@ -22,7 +22,7 @@ const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
   imports: [LocalizedDatePipe, MatButtonModule, MatDialogModule, TranslocoPipe],
   template: `
     <h2 mat-dialog-title>{{ 'logs.detail.title' | transloco }}</h2>
-    <mat-dialog-content class="app-audit-detail-dialog">
+    <mat-dialog-content class="app-audit-detail-dialog" tabindex="0">
       <dl class="app-audit-detail-dialog__meta">
         <div class="app-audit-detail-dialog__meta-item">
           <dt>{{ 'logs.detail.occurredAt' | transloco }}</dt>
