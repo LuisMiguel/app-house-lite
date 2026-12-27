@@ -21,6 +21,33 @@
       "parentOutOfScope": "Fuera de tu ámbito",
       "noDescription": "Sin descripción"
     },
+    "actions": {
+      "newChild": "Nuevo subgrupo",
+      "edit": "Editar",
+      "move": "Mover",
+      "delete": "Eliminar"
+    },
+    "form": {
+      "createTitle": "Nuevo subgrupo",
+      "editTitle": "Editar grupo",
+      "name": "Nombre",
+      "description": "Descripción",
+      "create": "Crear",
+      "save": "Guardar",
+      "saving": "Guardando…"
+    },
+    "move": {
+      "title": "Mover grupo",
+      "hint": "Selecciona el nuevo grupo padre. El propio grupo y sus descendientes no son destinos válidos.",
+      "treeLabel": "Grupos de destino",
+      "confirm": "Mover",
+      "saving": "Moviendo…"
+    },
+    "delete": {
+      "confirmTitle": "Eliminar grupo",
+      "confirmMessage": "¿Seguro que quieres eliminar este grupo? Esta acción no se puede deshacer.",
+      "confirm": "Eliminar"
+    },
     "users": {
       "title": "Usuarios del grupo",
       "label": "Usuarios del grupo",
