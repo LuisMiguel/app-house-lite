@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LocalizedDatePipe } from '../../core/i18n/localized-date.pipe';
@@ -6,7 +7,7 @@ import type { GroupNode } from './group-tree';
 
 @Component({
   selector: 'app-group-detail',
-  imports: [LocalizedDatePipe, TranslocoPipe],
+  imports: [LocalizedDatePipe, MatButtonModule, TranslocoPipe],
   template: `
     <section class="app-group-detail" [attr.aria-label]="'groups.detail.title' | transloco">
       <h2 class="app-group-detail__title">{{ 'groups.detail.title' | transloco }}</h2>
@@ -42,6 +43,24 @@ import type { GroupNode } from './group-tree';
           </dd>
         </div>
       </dl>
+      @if (canWrite()) {
+        <div class="app-group-detail__actions">
+          <button mat-flat-button type="button" (click)="createChild.emit()">
+            {{ 'groups.actions.newChild' | transloco }}
+          </button>
+          <button mat-button type="button" (click)="edit.emit()">
+            {{ 'groups.actions.edit' | transloco }}
+          </button>
+          @if (!isRoot()) {
+            <button mat-button type="button" (click)="move.emit()">
+              {{ 'groups.actions.move' | transloco }}
+            </button>
+            <button mat-button type="button" color="warn" (click)="remove.emit()">
+              {{ 'groups.actions.delete' | transloco }}
+            </button>
+          }
+        </div>
+      }
     </section>
   `,
   styles: `
@@ -86,10 +105,23 @@ import type { GroupNode } from './group-tree';
       margin: 0;
       overflow-wrap: anywhere;
     }
+
+    .app-group-detail__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class GroupDetailComponent {
   readonly node = input.required<GroupNode>();
   readonly parentName = input<string | null>(null);
+  readonly canWrite = input(false);
+  readonly isRoot = input(false);
+  readonly createChild = output<void>();
+  readonly edit = output<void>();
+  readonly move = output<void>();
+  readonly remove = output<void>();
 }

@@ -25,12 +25,22 @@ describe('GroupDetailComponent', () => {
     });
   });
 
-  function create(node: GroupNode, parentName: string | null = null) {
+  function create(
+    node: GroupNode,
+    parentName: string | null = null,
+    options: { canWrite?: boolean; isRoot?: boolean } = {},
+  ) {
     const fixture = TestBed.createComponent(GroupDetailComponent);
     fixture.componentRef.setInput('node', node);
     fixture.componentRef.setInput('parentName', parentName);
+    fixture.componentRef.setInput('canWrite', options.canWrite ?? false);
+    fixture.componentRef.setInput('isRoot', options.isRoot ?? false);
     fixture.detectChanges();
     return fixture;
+  }
+
+  function buttonLabels(element: HTMLElement): string[] {
+    return [...element.querySelectorAll('button')].map((button) => button.textContent?.trim() ?? '');
   }
 
   it('renders name, description, localized creation date and parent name', () => {
@@ -69,5 +79,40 @@ describe('GroupDetailComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
 
     expect(text).toContain('No description');
+  });
+
+  it('hides all actions for READER', () => {
+    const fixture = create(groupNode(), 'Company', { canWrite: false });
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(buttonLabels(element)).toEqual([]);
+  });
+
+  it('shows all actions for ADMIN on a non-root group and emits each action', () => {
+    const fixture = create(groupNode(), 'Company', { canWrite: true });
+    const element = fixture.nativeElement as HTMLElement;
+    const emitted: string[] = [];
+    fixture.componentInstance.createChild.subscribe(() => emitted.push('newChild'));
+    fixture.componentInstance.edit.subscribe(() => emitted.push('edit'));
+    fixture.componentInstance.move.subscribe(() => emitted.push('move'));
+    fixture.componentInstance.remove.subscribe(() => emitted.push('remove'));
+
+    expect(buttonLabels(element)).toEqual(['New subgroup', 'Edit', 'Move', 'Delete']);
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>('button')];
+    for (const button of buttons) {
+      button.click();
+    }
+
+    expect(emitted).toEqual(['newChild', 'edit', 'move', 'remove']);
+  });
+
+  it('hides move and delete for the visible root while keeping create and edit', () => {
+    const fixture = create(groupNode({ id: 1, parentId: null }), null, {
+      canWrite: true,
+      isRoot: true,
+    });
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(buttonLabels(element)).toEqual(['New subgroup', 'Edit']);
   });
 });

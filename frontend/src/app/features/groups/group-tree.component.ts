@@ -179,7 +179,9 @@ export class GroupTreeComponent {
 
   protected readonly dataSource = computed<GroupNode[]>(() => [...this.nodes()]);
   protected readonly childrenAccessor = (node: GroupNode): GroupNode[] => node.children;
-  protected readonly trackBy = (_index: number, node: GroupNode): number => node.id;
+  // Nested tree nodes cache their direct children from the node object they were
+  // created with, so views are recreated whenever a new tree snapshot arrives.
+  protected readonly trackBy = (_index: number, node: GroupNode): GroupNode => node;
   protected readonly expansionKey = (node: GroupNode): number => node.id;
 
   private readonly expandedSet = computed(() => new Set(this.expandedIds()));

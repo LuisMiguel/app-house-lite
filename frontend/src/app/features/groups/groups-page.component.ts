@@ -6,20 +6,31 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { AccessService } from '../../core/access.service';
+import type { GroupResponse } from '../../core/api/generated/models/group-response';
 import type { GroupTreeNodeResponse } from '../../core/api/generated/models/group-tree-node-response';
 import { ViewportService } from '../../core/layout/viewport.service';
 import { EditVersionService } from '../../core/version/edit-version.service';
+import { ConfirmDialogService } from '../../shared/ui/confirm-dialog/confirm-dialog.service';
 import { EmptyStateComponent } from '../../shared/ui/states/empty-state.component';
 import { ErrorStateComponent } from '../../shared/ui/states/error-state.component';
 import { LoadingStateComponent } from '../../shared/ui/states/loading-state.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header/page-header.component';
 import {
+  GroupFormDialogComponent,
+  type GroupFormDialogData,
+} from './group-form-dialog.component';
+import {
   type GroupNode,
+  ancestorIds,
   findNode,
+  findParent,
+  isRoot as isRootNode,
   normalizeGroupTree,
   reconcile,
 } from './group-tree';
@@ -30,6 +41,16 @@ import {
 import { GroupDetailComponent } from './group-detail.component';
 import { GroupUsersComponent } from './group-users.component';
 import { GroupsApiService } from './groups-api.service';
+import {
+  MoveGroupDialogComponent,
+  type MoveGroupDialogData,
+} from './move-group-dialog.component';
+
+interface RefreshTreeOptions {
+  readonly expandAncestorsOf?: number;
+  readonly deletedId?: number;
+  readonly fallbackSelectedId?: number | null;
+}
 
 @Component({
   selector: 'app-groups-page',
@@ -69,7 +90,16 @@ import { GroupsApiService } from './groups-api.service';
           </aside>
           <div class="app-groups-page__detail min-w-0">
             @if (selectedNode(); as node) {
-              <app-group-detail [node]="node" [parentName]="parentName()" />
+              <app-group-detail
+                [node]="node"
+                [parentName]="parentName()"
+                [canWrite]="canWrite()"
+                [isRoot]="isRoot()"
+                (createChild)="onCreateChild(node)"
+                (edit)="onEdit(node)"
+                (move)="onMove(node)"
+                (remove)="onDelete(node)"
+              />
               <app-group-users [groupId]="node.id" />
             } @else {
               <p class="app-groups-page__hint">{{ 'groups.tree.noSelection' | transloco }}</p>
@@ -87,7 +117,16 @@ import { GroupsApiService } from './groups-api.service';
             {{ 'groups.detail.backToTree' | transloco }}
           </button>
           @if (selectedNode(); as node) {
-            <app-group-detail [node]="node" [parentName]="parentName()" />
+            <app-group-detail
+              [node]="node"
+              [parentName]="parentName()"
+              [canWrite]="canWrite()"
+              [isRoot]="isRoot()"
+              (createChild)="onCreateChild(node)"
+              (edit)="onEdit(node)"
+              (move)="onMove(node)"
+              (remove)="onDelete(node)"
+            />
             <app-group-users [groupId]="node.id" />
           }
         </div>
@@ -163,6 +202,9 @@ export class GroupsPageComponent {
   protected readonly viewport = inject(ViewportService);
   private readonly groupsApi = inject(GroupsApiService);
   private readonly editVersion = inject(EditVersionService);
+  private readonly access = inject(AccessService);
+  private readonly dialog = inject(MatDialog);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly tree = signal<readonly GroupNode[]>([]);
@@ -171,6 +213,8 @@ export class GroupsPageComponent {
   protected readonly selectedId = signal<number | null>(null);
   protected readonly expandedIds = signal<readonly number[]>([]);
   protected readonly mobileView = signal<'tree' | 'detail'>('tree');
+
+  protected readonly canWrite = computed(() => this.access.canWrite('groups'));
 
   private initialized = false;
 
@@ -185,6 +229,11 @@ export class GroupsPageComponent {
       return null;
     }
     return findNode(this.tree(), node.parentId)?.name ?? null;
+  });
+
+  protected readonly isRoot = computed(() => {
+    const node = this.selectedNode();
+    return node !== null && isRootNode(this.tree(), node.id);
   });
 
   protected readonly showMobileDetail = computed(
@@ -237,10 +286,159 @@ export class GroupsPageComponent {
     this.mobileView.set('tree');
   }
 
+  protected onCreateChild(node: GroupNode): void {
+    if (!this.canWrite()) {
+      return;
+    }
+    this.dialog
+      .open<GroupFormDialogComponent, GroupFormDialogData, GroupResponse>(
+        GroupFormDialogComponent,
+        {
+          data: { mode: 'create', parentId: node.id },
+          autoFocus: 'first-tabbable',
+          restoreFocus: true,
+          width: 'min(32rem, 90vw)',
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (saved) {
+          this.refreshTree({ expandAncestorsOf: saved.id ?? node.id });
+        }
+      });
+  }
+
+  protected onEdit(node: GroupNode): void {
+    if (!this.canWrite()) {
+      return;
+    }
+    this.dialog
+      .open<GroupFormDialogComponent, GroupFormDialogData, GroupResponse>(
+        GroupFormDialogComponent,
+        {
+          data: { mode: 'edit', node },
+          autoFocus: 'first-tabbable',
+          restoreFocus: true,
+          width: 'min(32rem, 90vw)',
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (saved) {
+          this.refreshTree({ expandAncestorsOf: node.id });
+        }
+      });
+  }
+
+  protected onMove(node: GroupNode): void {
+    if (!this.canWrite() || isRootNode(this.tree(), node.id)) {
+      return;
+    }
+    this.dialog
+      .open<MoveGroupDialogComponent, MoveGroupDialogData, GroupResponse>(
+        MoveGroupDialogComponent,
+        {
+          data: { tree: this.tree(), target: node },
+          autoFocus: 'dialog',
+          restoreFocus: true,
+          width: 'min(32rem, 90vw)',
+        },
+      )
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((saved) => {
+        if (saved) {
+          this.refreshTree({ expandAncestorsOf: node.id });
+        }
+      });
+  }
+
+  protected onDelete(node: GroupNode): void {
+    if (!this.canWrite() || isRootNode(this.tree(), node.id)) {
+      return;
+    }
+    this.confirmDialog
+      .confirm({
+        titleKey: 'groups.delete.confirmTitle',
+        messageKey: 'groups.delete.confirmMessage',
+        confirmKey: 'groups.delete.confirm',
+        cancelKey: 'shared.actions.cancel',
+        confirmTone: 'warn',
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((confirmed) => {
+        if (confirmed) {
+          this.deleteGroup(node);
+        }
+      });
+  }
+
+  private deleteGroup(node: GroupNode): void {
+    const parent = findParent(this.tree(), node.id);
+    const selectedDeleted = this.selectedId() === node.id;
+    this.groupsApi
+      .remove(node.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          if (selectedDeleted && !this.viewport.isDesktop()) {
+            this.mobileView.set('tree');
+          }
+          this.refreshTree({
+            deletedId: node.id,
+            fallbackSelectedId: parent?.id ?? null,
+          });
+        },
+        error: () => undefined,
+      });
+  }
+
+  private refreshTree(options: RefreshTreeOptions = {}): void {
+    this.groupsApi
+      .tree()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (rawNodes) => this.applyRefreshedTree(rawNodes, options),
+        error: () => {
+          this.errorKey.set('groups.tree.loadError');
+        },
+      });
+  }
+
+  private applyRefreshedTree(
+    rawNodes: readonly GroupTreeNodeResponse[],
+    options: RefreshTreeOptions,
+  ): void {
+    const previousSelectedId = this.selectedId();
+    const tree = this.normalizeAndRegister(rawNodes);
+    const state = reconcile(tree, {
+      selectedId: previousSelectedId,
+      expandedIds: this.expandedIds(),
+    });
+    let selectedId = state.selectedId;
+    if (options.deletedId !== undefined && previousSelectedId === options.deletedId) {
+      const fallback = options.fallbackSelectedId ?? null;
+      selectedId = fallback !== null && findNode(tree, fallback) !== null ? fallback : null;
+    }
+    const expanded = new Set(state.expandedIds);
+    if (options.expandAncestorsOf !== undefined) {
+      for (const id of ancestorIds(tree, options.expandAncestorsOf)) {
+        expanded.add(id);
+      }
+    }
+    if (selectedId !== null) {
+      for (const id of ancestorIds(tree, selectedId)) {
+        expanded.add(id);
+      }
+    }
+    this.selectedId.set(selectedId);
+    this.expandedIds.set([...expanded]);
+  }
+
   private applyTree(rawNodes: readonly GroupTreeNodeResponse[]): void {
-    const tree = normalizeGroupTree(rawNodes);
-    this.tree.set(tree);
-    this.registerVersions(tree);
+    const tree = this.normalizeAndRegister(rawNodes);
 
     if (!this.initialized) {
       this.initialized = true;
@@ -257,6 +455,13 @@ export class GroupsPageComponent {
     });
     this.selectedId.set(state.selectedId);
     this.expandedIds.set([...state.expandedIds]);
+  }
+
+  private normalizeAndRegister(rawNodes: readonly GroupTreeNodeResponse[]): GroupNode[] {
+    const tree = normalizeGroupTree(rawNodes);
+    this.tree.set(tree);
+    this.registerVersions(tree);
+    return tree;
   }
 
   private registerVersions(nodes: readonly GroupNode[]): void {

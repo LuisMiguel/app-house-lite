@@ -135,6 +135,75 @@ describe('GroupTreeComponent', () => {
     ).toBe('true');
   });
 
+  it('renders new children and names when a refreshed tree snapshot replaces the nodes', () => {
+    const fixture = create({ expandedIds: [1, 2], selectedId: 2 });
+    const element = fixture.nativeElement as HTMLElement;
+
+    const refreshed: readonly GroupNode[] = [
+      {
+        id: 1,
+        name: 'Root',
+        description: 'Root group',
+        parentId: null,
+        createdAt: '2026-01-01T00:00:00Z',
+        version: 2,
+        children: [
+          {
+            id: 2,
+            name: 'Renamed',
+            description: 'Child group',
+            parentId: 1,
+            createdAt: '2026-01-02T00:00:00Z',
+            version: 3,
+            children: [
+              {
+                id: 3,
+                name: 'Grandchild',
+                description: '',
+                parentId: 2,
+                createdAt: '',
+                version: 3,
+                children: [],
+              },
+              {
+                id: 5,
+                name: 'New',
+                description: '',
+                parentId: 2,
+                createdAt: '',
+                version: 1,
+                children: [],
+              },
+            ],
+          },
+          {
+            id: 4,
+            name: 'Sibling',
+            description: '',
+            parentId: 1,
+            createdAt: '',
+            version: 1,
+            children: [],
+          },
+        ],
+      },
+    ];
+    fixture.componentRef.setInput('nodes', refreshed);
+    fixture.componentRef.setInput('expandedIds', [1, 2]);
+    fixture.detectChanges();
+
+    expect(rows(element).map((row) => row.textContent?.trim())).toEqual([
+      'Root',
+      'Renamed',
+      'Grandchild',
+      'New',
+      'Sibling',
+    ]);
+    expect(
+      rows(element)[1]?.closest('mat-nested-tree-node')?.getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
   it('emits activation of the focused node from keyboard activation', () => {
     const fixture = create({ expandedIds: [1] });
     const selected: GroupNode[] = [];
