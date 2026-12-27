@@ -15,9 +15,23 @@ async function mockModules(page: Page): Promise<void> {
   });
 }
 
+async function mockUsersEndpoints(page: Page): Promise<void> {
+  await page.route('**/api/v1/users/pending-count', (route) =>
+    route.fulfill({ status: 200, json: { count: 0 } }),
+  );
+  await page.route('**/api/v1/groups/tree', (route) => route.fulfill({ status: 200, json: [] }));
+  await page.route('**/api/v1/users?**', (route) =>
+    route.fulfill({
+      status: 200,
+      json: { content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 },
+    }),
+  );
+}
+
 async function openHome(page: Page): Promise<void> {
   await mockSession(page);
   await mockModules(page);
+  await mockUsersEndpoints(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
   await expect(page.locator('a.app-menu__link')).toHaveCount(ACTIVE_MODULES.length);
@@ -56,7 +70,7 @@ test('boots with responsive navigation without horizontal overflow at 360px', as
     expect(openOverflow.documentWidth).toBeLessThanOrEqual(openOverflow.viewportWidth);
 
     await navigation.getByRole('link', { name: 'Usuarios' }).click();
-    await expect(page).toHaveURL(/\/users$/);
+    await expect(page).toHaveURL(/\/mantenimiento\/usuarios$/);
     await expect(sidenav).not.toHaveClass(/mat-drawer-opened/);
     return;
   }
