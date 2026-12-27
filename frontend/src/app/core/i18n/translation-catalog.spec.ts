@@ -7,7 +7,7 @@ interface JsonObject {
 }
 
 const LANGUAGES = ['es', 'en'] as const;
-const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth'] as const;
+const FEATURES = ['errors', 'menu', 'layout', 'shared', 'auth', 'modules'] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
@@ -156,6 +156,7 @@ describe('translation catalog', () => {
         'shared.states.loading',
         'shared.table.label',
         'shared.table.empty',
+        'shared.table.actions',
         'shared.placeholder.description',
       ],
       errors: ['errors.FORBIDDEN', 'errors.RESOURCE_NOT_FOUND', 'errors.UNKNOWN_CODE'],
@@ -174,6 +175,34 @@ describe('translation catalog', () => {
         'auth.menu.userMenu',
         'auth.menu.logout',
         'auth.user.greeting',
+      ],
+      modules: [
+        'modules.title',
+        'modules.subtitle',
+        'modules.status.active',
+        'modules.status.inactive',
+        'modules.list.columns.code',
+        'modules.list.columns.name',
+        'modules.list.columns.description',
+        'modules.list.columns.active',
+        'modules.list.open',
+        'modules.list.empty',
+        'modules.detail.title',
+        'modules.detail.backToList',
+        'modules.detail.readOnly',
+        'modules.detail.code',
+        'modules.detail.name',
+        'modules.detail.description',
+        'modules.detail.status',
+        'modules.form.name',
+        'modules.form.description',
+        'modules.form.active',
+        'modules.form.systemProtected',
+        'modules.form.save',
+        'modules.form.saving',
+        'modules.confirm.deactivateTitle',
+        'modules.confirm.deactivateMessage',
+        'modules.errors.load',
       ],
     };
 

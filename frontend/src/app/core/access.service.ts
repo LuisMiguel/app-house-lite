@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { finalize, map, Observable, tap } from 'rxjs';
+import { finalize, map, Observable, of, shareReplay, tap } from 'rxjs';
 
 import { UsersService } from './api/generated/services/users.service';
 import type { MeModuleResponse } from './api/generated/models';
@@ -17,6 +17,10 @@ export class AccessService {
   private readonly modulesState = signal<readonly MeModuleResponse[]>([]);
   private readonly loadingState = signal(false);
   private readonly errorState = signal<unknown>(null);
+
+  private loadInFlight$: Observable<void> | null = null;
+  private loaded = false;
+  private loadGeneration = 0;
 
   readonly loading = this.loadingState.asReadonly();
   readonly error = this.errorState.asReadonly();
@@ -36,21 +40,27 @@ export class AccessService {
     return roles;
   });
 
-  load(): Observable<void> {
-    this.loadingState.set(true);
-    this.errorState.set(null);
-    return this.usersService.modules().pipe(
-      tap({
-        next: (modules) => this.modulesState.set(modules),
-        error: (error: unknown) => this.errorState.set(error),
-      }),
-      finalize(() => this.loadingState.set(false)),
-      map(() => undefined),
-    );
+  ensureLoaded(): Observable<void> {
+    if (this.loaded) {
+      return of(undefined);
+    }
+    if (this.loadInFlight$ !== null) {
+      return this.loadInFlight$;
+    }
+    return this.startLoad();
   }
 
   reload(): Observable<void> {
-    return this.load();
+    return this.startLoad();
+  }
+
+  reset(): void {
+    this.loadGeneration += 1;
+    this.loadInFlight$ = null;
+    this.loaded = false;
+    this.modulesState.set([]);
+    this.errorState.set(null);
+    this.loadingState.set(false);
   }
 
   role(code: string): EffectiveModuleRole {
@@ -64,5 +74,41 @@ export class AccessService {
 
   canWrite(code: string): boolean {
     return this.roles().get(code) === 'ADMIN';
+  }
+
+  private startLoad(): Observable<void> {
+    const generation = ++this.loadGeneration;
+    this.loadingState.set(true);
+    this.errorState.set(null);
+    const request$ = this.usersService.modules().pipe(
+      tap({
+        next: (modules) => {
+          this.whenCurrent(generation, () => {
+            this.modulesState.set(modules);
+            this.loaded = true;
+          });
+        },
+        error: (error: unknown) => {
+          this.whenCurrent(generation, () => this.errorState.set(error));
+        },
+      }),
+      finalize(() => {
+        this.whenCurrent(generation, () => {
+          this.loadingState.set(false);
+          this.loadInFlight$ = null;
+        });
+      }),
+      map(() => undefined),
+      shareReplay({ bufferSize: 1, refCount: false }),
+    );
+    this.loadInFlight$ = request$;
+    return request$;
+  }
+
+  private whenCurrent(generation: number, action: () => void): void {
+    if (generation !== this.loadGeneration) {
+      return;
+    }
+    action();
   }
 }

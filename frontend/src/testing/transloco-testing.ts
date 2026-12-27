@@ -8,7 +8,9 @@ const TEST_TRANSLATIONS: Translation = {
     OPTIMISTIC_LOCK_CONFLICT: 'Data was modified by another user',
     REQUIRED: 'Required field',
     SIZE: 'Out of range',
+    PATTERN: 'Invalid format',
     FORBIDDEN: 'You do not have permission',
+    SYSTEM_MODULE_PROTECTED: 'System modules cannot be deactivated',
     RESOURCE_NOT_FOUND: 'Resource not found',
     ROLE_EXCEEDS_OWN: 'Role exceeds own role',
   },
@@ -61,9 +63,52 @@ const TEST_TRANSLATIONS: Translation = {
     table: {
       label: 'Data table',
       empty: 'No data to display.',
+      actions: 'Actions',
     },
     placeholder: {
       description: 'This section will be available soon.',
+    },
+  },
+  modules: {
+    title: 'Modules',
+    subtitle: 'Review and manage the module catalog.',
+    status: {
+      active: 'Active',
+      inactive: 'Inactive',
+    },
+    list: {
+      columns: {
+        code: 'Code',
+        name: 'Name',
+        description: 'Description',
+        active: 'Status',
+      },
+      open: 'View details',
+      empty: 'There are no modules to display.',
+    },
+    detail: {
+      title: 'Module details',
+      backToList: 'Back to list',
+      readOnly: 'You have read-only access to this module.',
+      code: 'Code',
+      name: 'Name',
+      description: 'Description',
+      status: 'Status',
+    },
+    form: {
+      name: 'Name',
+      description: 'Description',
+      active: 'Active',
+      systemProtected: 'System modules cannot be deactivated.',
+      save: 'Save',
+      saving: 'Saving…',
+    },
+    confirm: {
+      deactivateTitle: 'Deactivate module',
+      deactivateMessage: 'The module will be hidden for all users.',
+    },
+    errors: {
+      load: 'The modules could not be loaded.',
     },
   },
   auth: {

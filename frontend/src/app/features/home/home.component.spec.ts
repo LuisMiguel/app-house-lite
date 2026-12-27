@@ -64,7 +64,7 @@ describe('HomeComponent', () => {
 
   async function renderHome(modules: readonly MeModuleResponse[]): Promise<HTMLElement> {
     TestBed.inject(AccessService)
-      .load()
+      .ensureLoaded()
       .subscribe();
     httpMock.expectOne('/api/v1/me/modules').flush(modules);
     const fixture = TestBed.createComponent(HomeComponent);
@@ -101,6 +101,36 @@ describe('HomeComponent', () => {
       'You do not have access to any modules yet.',
     );
     expect(element.querySelectorAll('a')).toHaveLength(0);
+  });
+
+  it('updates the accessible module links when access roles are reloaded', async () => {
+    session.setUser(ADA);
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'users', active: true, role: 'ADMIN' }]);
+    const fixture = TestBed.createComponent(HomeComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect([...element.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/users',
+    ]);
+
+    TestBed.inject(AccessService)
+      .reload()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'groups', active: true, role: 'READER' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect([...element.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual([
+      '/groups',
+    ]);
   });
 
   it('falls back to the generic greeting when there is no user', async () => {

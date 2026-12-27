@@ -1,10 +1,23 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/auth-session/auth.guard';
+import { moduleAccessGuard } from './core/module-access.guard';
 
 function loadPlaceholder() {
   return import('./features/placeholders/module-placeholder.component').then(
     (module) => module.ModulePlaceholderComponent,
+  );
+}
+
+function loadModulesList() {
+  return import('./features/modules/modules-list-page.component').then(
+    (module) => module.ModulesListPageComponent,
+  );
+}
+
+function loadModuleDetail() {
+  return import('./features/modules/module-detail-page.component').then(
+    (module) => module.ModuleDetailPageComponent,
   );
 }
 
@@ -45,9 +58,20 @@ export const routes: Routes = [
         data: { titleKey: 'menu.groups' },
       },
       {
-        path: 'modules',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.modules' },
+        path: 'mantenimiento',
+        children: [
+          {
+            path: 'modulos',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('modules')],
+            loadComponent: loadModulesList,
+          },
+          {
+            path: 'modulos/:code',
+            canActivate: [moduleAccessGuard('modules')],
+            loadComponent: loadModuleDetail,
+          },
+        ],
       },
       {
         path: 'access-logs',

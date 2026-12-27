@@ -172,4 +172,56 @@ describe('DataTableComponent', () => {
     expect(element.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(element.querySelectorAll('tbody tr')[1]?.textContent?.trim()).toBe('');
   });
+
+  it('renders an optional action column on desktop and emits the clicked row', () => {
+    const fixture = create();
+    fixture.componentRef.setInput('actionLabelKey', 'shared.actions.confirm');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const headers = [...element.querySelectorAll('th')].map((header) =>
+      header.textContent?.trim(),
+    );
+    expect(headers).toEqual(['Users', 'Modules', 'Actions']);
+
+    const clicked: object[] = [];
+    fixture.componentInstance.rowAction.subscribe((row: object) => clicked.push(row));
+    const button = element.querySelector<HTMLButtonElement>('tbody tr button');
+    expect(button?.textContent?.trim()).toBe('Confirm');
+    button?.click();
+
+    expect(clicked).toEqual([ROWS[0]]);
+  });
+
+  it('renders an action button per card below md and emits the clicked row', () => {
+    viewport.setDesktop(false);
+    const fixture = create();
+    fixture.componentRef.setInput('actionLabelKey', 'shared.actions.confirm');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const cards = element.querySelectorAll('.app-data-table__card');
+    expect(cards).toHaveLength(5);
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.app-data-table__card button');
+    expect(buttons).toHaveLength(5);
+    expect(buttons[0]?.textContent?.trim()).toBe('Confirm');
+
+    const clicked: object[] = [];
+    fixture.componentInstance.rowAction.subscribe((row: object) => clicked.push(row));
+    buttons[1]?.click();
+
+    expect(clicked).toEqual([ROWS[1]]);
+  });
+
+  it('treats a blank action label key as no action', () => {
+    const fixture = create();
+    fixture.componentRef.setInput('actionLabelKey', '   ');
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const headers = [...element.querySelectorAll('th')].map((header) =>
+      header.textContent?.trim(),
+    );
+    expect(headers).toEqual(['Users', 'Modules']);
+    expect(element.querySelector('tbody button')).toBeNull();
+  });
 });

@@ -30,6 +30,66 @@ export const ACTIVE_MODULES = [
   },
 ];
 
+export interface ModuleCatalogEntry {
+  id: number;
+  code: string;
+  name: string;
+  description: string;
+  active: boolean;
+  version: number;
+}
+
+export const MODULE_CATALOG: readonly ModuleCatalogEntry[] = [
+  {
+    id: 1,
+    code: 'users',
+    name: 'Usuarios',
+    description: 'Gestión de usuarios',
+    active: true,
+    version: 1,
+  },
+  {
+    id: 2,
+    code: 'groups',
+    name: 'Grupos',
+    description: 'Gestión de grupos',
+    active: true,
+    version: 1,
+  },
+  {
+    id: 3,
+    code: 'modules',
+    name: 'Módulos',
+    description: 'Catálogo de módulos',
+    active: true,
+    version: 1,
+  },
+  {
+    id: 4,
+    code: 'access-logs',
+    name: 'Registro de accesos',
+    description: 'Consulta de accesos',
+    active: true,
+    version: 1,
+  },
+  {
+    id: 5,
+    code: 'mailbox',
+    name: 'Correos',
+    description: 'Cuentas de correo',
+    active: true,
+    version: 3,
+  },
+  {
+    id: 6,
+    code: 'mail-filters',
+    name: 'Filtros de correo',
+    description: 'Filtros de correo entrante',
+    active: true,
+    version: 1,
+  },
+];
+
 const ALLOWED_STORAGE_KEYS = ['app-house-lite.language', 'app-house-lite.return-url'];
 
 export async function expectNoHorizontalOverflow(page: Page): Promise<void> {

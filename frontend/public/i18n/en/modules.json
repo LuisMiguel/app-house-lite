@@ -1,0 +1,44 @@
+{
+  "modules": {
+    "title": "Modules",
+    "subtitle": "Review and manage the module catalog.",
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "list": {
+      "columns": {
+        "code": "Code",
+        "name": "Name",
+        "description": "Description",
+        "active": "Status"
+      },
+      "open": "View details",
+      "empty": "There are no modules to display."
+    },
+    "detail": {
+      "title": "Module details",
+      "backToList": "Back to list",
+      "readOnly": "You have read-only access to this module.",
+      "code": "Code",
+      "name": "Name",
+      "description": "Description",
+      "status": "Status"
+    },
+    "form": {
+      "name": "Name",
+      "description": "Description",
+      "active": "Active",
+      "systemProtected": "System modules cannot be deactivated.",
+      "save": "Save",
+      "saving": "Saving…"
+    },
+    "confirm": {
+      "deactivateTitle": "Deactivate module",
+      "deactivateMessage": "The module will be hidden for all users."
+    },
+    "errors": {
+      "load": "The modules could not be loaded."
+    }
+  }
+}

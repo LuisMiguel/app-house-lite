@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -142,10 +142,12 @@ export class MainLayoutComponent {
 
   constructor() {
     inject(AppIconsService);
+    const destroyRef = inject(DestroyRef);
     this.access
-      .load()
-      .pipe(takeUntilDestroyed())
+      .ensureLoaded()
+      .pipe(takeUntilDestroyed(destroyRef))
       .subscribe({ error: () => undefined });
+    destroyRef.onDestroy(() => this.access.reset());
     effect(() => {
       this.sidenavOpened.set(this.viewport.isDesktop());
     });
@@ -156,7 +158,9 @@ export class MainLayoutComponent {
   }
 
   protected onSidenavOpenedChange(opened: boolean): void {
-    this.sidenavOpened.set(opened);
+    if (!opened) {
+      this.sidenavOpened.set(false);
+    }
   }
 
   protected onMenuSelected(): void {

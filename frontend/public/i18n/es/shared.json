@@ -15,7 +15,8 @@
     },
     "table": {
       "label": "Tabla de datos",
-      "empty": "No hay datos para mostrar."
+      "empty": "No hay datos para mostrar.",
+      "actions": "Acciones"
     },
     "placeholder": {
       "description": "Esta sección estará disponible próximamente."

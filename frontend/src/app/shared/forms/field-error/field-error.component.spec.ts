@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { FormControl, FormGroup } from '@angular/forms';
+import { AbstractControl, FormControl, FormGroup, Validators } from '@angular/forms';
 import { TranslocoService } from '@jsverse/transloco';
 
 import { provideTranslocoTesting } from '../../../../testing/transloco-testing';
@@ -19,6 +19,18 @@ describe('FieldErrorComponent', () => {
     transloco.load('es').subscribe();
     serverFieldErrors = TestBed.inject(ServerFieldErrorsService);
   });
+
+  async function renderErrorText(control: AbstractControl): Promise<string | null> {
+    const fixture = TestBed.createComponent(FieldErrorComponent);
+    fixture.componentRef.setInput('control', control);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return (
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('[role="alert"]')
+        ?.textContent?.trim() ?? null
+    );
+  }
 
   it('shows the translated message for a server field error and hides it when cleared', async () => {
     const control = new FormControl('');
@@ -58,15 +70,50 @@ describe('FieldErrorComponent', () => {
     expect(element.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('hides the error when there are no errors on the control', async () => {
+  it('hides the error when there are no supported errors on the control', async () => {
     const control = new FormControl('');
+    control.setErrors({ custom: true });
+
+    expect(await renderErrorText(control)).toBeNull();
+  });
+
+  it('maps required validators to REQUIRED', async () => {
+    const control = new FormControl('', { validators: Validators.required });
+
+    expect(await renderErrorText(control)).toBe('Required field');
+  });
+
+  it('maps maxlength and minlength validators to SIZE', async () => {
+    const maxLength = new FormControl('toolong', { validators: Validators.maxLength(3) });
+    const minLength = new FormControl('a', { validators: Validators.minLength(2) });
+
+    expect(await renderErrorText(maxLength)).toBe('Out of range');
+    expect(await renderErrorText(minLength)).toBe('Out of range');
+  });
+
+  it('maps pattern validators to PATTERN', async () => {
+    const control = new FormControl('ABC', { validators: Validators.pattern(/^[a-z]+$/) });
+
+    expect(await renderErrorText(control)).toBe('Invalid format');
+  });
+
+  it('gives priority to the server error and falls back to the client validator when cleared', async () => {
+    const control = new FormControl('', { validators: Validators.required });
     const fixture = TestBed.createComponent(FieldErrorComponent);
     fixture.componentRef.setInput('control', control);
     fixture.detectChanges();
     await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Required field');
 
-    control.setErrors({ required: true });
+    serverFieldErrors.apply(new FormGroup({ name: control }), [
+      { field: 'name', code: 'SIZE' },
+    ]);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).querySelector('[role="alert"]')).toBeNull();
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Out of range');
+
+    serverFieldErrors.clear(control);
+    fixture.detectChanges();
+    expect(element.querySelector('[role="alert"]')?.textContent).toContain('Required field');
   });
 });
