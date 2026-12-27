@@ -5,6 +5,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
+  type Route,
   type TestInfo,
 } from '@playwright/test';
 
@@ -241,7 +242,7 @@ async function setupApi(page: Page, role: MockRole): Promise<ApiState> {
   );
   await page.route('**/api/v1/ping', (route) => route.fulfill({ status: 204, body: '' }));
 
-  await page.route('**/api/v1/groups**', async (route) => {
+  const handleGroupsRoute = async (route: Route): Promise<void> => {
     const request = route.request();
     const method = request.method();
     const url = new URL(request.url());
@@ -456,7 +457,10 @@ async function setupApi(page: Page, role: MockRole): Promise<ApiState> {
       status: 404,
       json: errorPayload(404, 'RESOURCE_NOT_FOUND', path),
     });
-  });
+  };
+
+  await page.route('**/api/v1/groups', handleGroupsRoute);
+  await page.route('**/api/v1/groups/**', handleGroupsRoute);
 
   return state;
 }
@@ -901,9 +905,10 @@ test('keyboard expands and activates tree nodes with no serious axe violations',
   await expect(operationsItem).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(operationsItem).toHaveAttribute('aria-expanded', 'true');
+  const supportItem = groupsTree(page).locator('mat-nested-tree-node[aria-level="3"]').first();
+  await expect(supportItem).toBeVisible();
 
   await page.keyboard.press('ArrowDown');
-  const supportItem = groupsTree(page).locator('mat-nested-tree-node[aria-level="3"]').first();
   await expect(supportItem).toBeFocused();
   await expect(supportItem).toContainText('Soporte');
   await page.keyboard.press('Enter');

@@ -249,6 +249,23 @@ describe('errorInterceptor', () => {
     expect(documentMock.defaultView.location.reload).not.toHaveBeenCalled();
   });
 
+  it('extracts the error code from JSON bodies of text responses', () => {
+    let capturedError: unknown;
+    http
+      .delete('/api/v1/groups/2', { responseType: 'text' })
+      .subscribe({ error: (error: unknown) => (capturedError = error) });
+    httpMock
+      .expectOne('/api/v1/groups/2')
+      .flush(JSON.stringify(errorPayload('GROUP_HAS_CHILDREN')), {
+        status: 409,
+        statusText: 'Conflict',
+      });
+
+    expect(capturedError).toBeInstanceOf(HttpErrorResponse);
+    expect(notifications.showErrorCode).toHaveBeenCalledWith('GROUP_HAS_CHILDREN');
+    expect(notifications.showErrorKey).not.toHaveBeenCalled();
+  });
+
   it('forwards unknown codes to NotificationService without using body.message', () => {
     sendPost();
     flush(409, errorPayload('FUTURE_UNKNOWN_CODE'), 'Conflict');
