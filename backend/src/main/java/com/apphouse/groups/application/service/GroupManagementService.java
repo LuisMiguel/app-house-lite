@@ -5,6 +5,7 @@ import com.apphouse.audit.domain.model.AuditEntityTypes;
 import com.apphouse.audit.domain.model.AuditEvent;
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.model.AuthorizationContext;
+import com.apphouse.authorization.domain.model.ModuleInaccessibleException;
 import com.apphouse.authorization.domain.model.ScopeViolationException;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
 import com.apphouse.groups.domain.model.CreateGroupCommand;
@@ -218,8 +219,7 @@ public class GroupManagementService implements GroupManagementUseCase {
 
     @Override
     public List<Group> getVisibleSubtree(String actorEmail) {
-        AuthorizationContext context =
-                authorization.authorizeModule(actorEmail, DeclaredModule.GROUPS.code());
+        AuthorizationContext context = authorizeGroupTree(actorEmail);
         return sortedVisibleGroups(context);
     }
 
@@ -242,6 +242,20 @@ public class GroupManagementService implements GroupManagementUseCase {
         long totalElements = userRepository.countByGroupId(groupId);
         int totalPages = (int) ((totalElements + size - 1) / size);
         return new GroupUserPage(content, page, size, totalElements, totalPages);
+    }
+
+    private AuthorizationContext authorizeGroupTree(String actorEmail) {
+        try {
+            return authorization.authorizeModule(
+                    actorEmail, DeclaredModule.GROUPS.code());
+        } catch (ModuleInaccessibleException ex) {
+            try {
+                return authorization.authorizeModule(
+                        actorEmail, DeclaredModule.USERS.code());
+            } catch (ModuleInaccessibleException ignored) {
+                throw ex;
+            }
+        }
     }
 
     private List<Group> sortedVisibleGroups(AuthorizationContext context) {

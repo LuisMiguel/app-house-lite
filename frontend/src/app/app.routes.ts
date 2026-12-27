@@ -27,6 +27,18 @@ function loadGroupsPage() {
   );
 }
 
+function loadUsersPage() {
+  return import('./features/users/users-page.component').then(
+    (module) => module.UsersPageComponent,
+  );
+}
+
+function loadUserDetailPage() {
+  return import('./features/users/user-detail-page.component').then(
+    (module) => module.UserDetailPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -54,11 +66,6 @@ export const routes: Routes = [
           import('./features/home/home.component').then((module) => module.HomeComponent),
       },
       {
-        path: 'users',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.users' },
-      },
-      {
         path: 'mantenimiento',
         children: [
           {
@@ -77,6 +84,17 @@ export const routes: Routes = [
             pathMatch: 'full',
             canActivate: [moduleAccessGuard('groups')],
             loadComponent: loadGroupsPage,
+          },
+          {
+            path: 'usuarios',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('users')],
+            loadComponent: loadUsersPage,
+          },
+          {
+            path: 'usuarios/:id',
+            canActivate: [moduleAccessGuard('users')],
+            loadComponent: loadUserDetailPage,
           },
         ],
       },

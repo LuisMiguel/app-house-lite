@@ -11,6 +11,7 @@ export const FEATURE_TRANSLATION_FILES = [
   'auth',
   'modules',
   'groups',
+  'users',
 ] as const;
 
 @Injectable({ providedIn: 'root' })

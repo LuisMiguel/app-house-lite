@@ -265,7 +265,7 @@ export class GroupsService extends BaseService {
   /**
    * Consultar el árbol visible de grupos.
    *
-   * Devuelve el subárbol visible del actor como árbol anidado con children. Requiere rol READER o ADMIN sobre el módulo 'groups'.
+   * Devuelve el subárbol visible del actor como árbol anidado con children. Requiere rol READER o ADMIN sobre el módulo 'groups' o, si no lo tiene, sobre el módulo 'users'; en ambos casos con la misma política de subárbol y solo para lectura (la escritura de grupos sigue exigiendo ADMIN en 'groups').
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `tree()` instead.
@@ -278,7 +278,7 @@ export class GroupsService extends BaseService {
   /**
    * Consultar el árbol visible de grupos.
    *
-   * Devuelve el subárbol visible del actor como árbol anidado con children. Requiere rol READER o ADMIN sobre el módulo 'groups'.
+   * Devuelve el subárbol visible del actor como árbol anidado con children. Requiere rol READER o ADMIN sobre el módulo 'groups' o, si no lo tiene, sobre el módulo 'users'; en ambos casos con la misma política de subárbol y solo para lectura (la escritura de grupos sigue exigiendo ADMIN en 'groups').
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `tree$Response()` instead.

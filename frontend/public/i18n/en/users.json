@@ -1,0 +1,135 @@
+{
+  "users": {
+    "title": "Users",
+    "subtitle": "Manage user requests, groups and roles.",
+    "filters": {
+      "label": "User filters",
+      "statusLabel": "Status",
+      "statusAll": "All statuses",
+      "groupLabel": "Group",
+      "groupAriaLabel": "Filter by group"
+    },
+    "statuses": {
+      "PENDING": "Pending",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected",
+      "DISABLED": "Disabled",
+      "UNKNOWN": "Unknown"
+    },
+    "roles": {
+      "NO_ACCESS": "No access",
+      "READER": "Read only",
+      "ADMIN": "Administrator"
+    },
+    "group": {
+      "label": "Group",
+      "ariaLabel": "Select group",
+      "all": "All groups",
+      "none": "No group"
+    },
+    "lastAccess": {
+      "label": "Last access",
+      "never": "Never"
+    },
+    "table": {
+      "label": "User list",
+      "email": "Email",
+      "name": "Name",
+      "group": "Group",
+      "status": "Status",
+      "lastAccess": "Last access",
+      "actions": "Actions",
+      "viewDetail": "View details",
+      "empty": "There are no users to display."
+    },
+    "cards": {
+      "label": "Users",
+      "viewDetail": "View details"
+    },
+    "pagination": {
+      "label": "User pagination",
+      "pageSize": "Rows per page",
+      "page": "Page"
+    },
+    "states": {
+      "loadError": "The users could not be loaded.",
+      "detailLoadError": "The user could not be loaded."
+    },
+    "detail": {
+      "title": "User details",
+      "backToList": "Back to list",
+      "readOnly": "You have read-only access.",
+      "email": "Email",
+      "status": "Status",
+      "group": "Group",
+      "createdAt": "Created on",
+      "approvedAt": "Approved on",
+      "lastAccessAt": "Last access",
+      "name": {
+        "title": "First and last name",
+        "firstName": "First name",
+        "lastName": "Last name",
+        "save": "Save name",
+        "saving": "Saving…"
+      },
+      "groupChange": {
+        "title": "Change group",
+        "label": "New group",
+        "ariaLabel": "Select new group",
+        "save": "Change group",
+        "saving": "Changing…"
+      },
+      "modules": {
+        "title": "Roles by module",
+        "module": "Module",
+        "role": "Role",
+        "ariaLabel": "Role in {{ module }}",
+        "empty": "There are no active modules.",
+        "saving": "Updating role…"
+      }
+    },
+    "actions": {
+      "approve": "Approve",
+      "reject": "Reject",
+      "reopen": "Reopen",
+      "disable": "Disable",
+      "enable": "Enable",
+      "ariaLabel": "User actions"
+    },
+    "confirm": {
+      "rejectTitle": "Reject user",
+      "rejectMessage": "The user will move to rejected status and lose their group and roles.",
+      "rejectConfirm": "Reject",
+      "reopenTitle": "Reopen user",
+      "reopenMessage": "The user will return to pending status, without a group or roles.",
+      "reopenConfirm": "Reopen",
+      "disableTitle": "Disable user",
+      "disableMessage": "The user will not be able to sign in until enabled again.",
+      "disableConfirm": "Disable",
+      "enableTitle": "Enable user",
+      "enableMessage": "The user will recover their group and roles and be able to sign in again.",
+      "enableConfirm": "Enable",
+      "conflictTitle": "Outdated data",
+      "conflictMessage": "The user was modified in another session. Reload the data to continue.",
+      "conflictReload": "Reload"
+    },
+    "approveDialog": {
+      "title": "Approve user",
+      "cancel": "Cancel",
+      "submit": "Approve",
+      "submitting": "Approving…",
+      "groupError": "Select a group to approve the user."
+    },
+    "messages": {
+      "updated": "User updated.",
+      "groupChanged": "User group updated.",
+      "roleChanged": "Role updated.",
+      "approved": "User approved.",
+      "rejected": "User rejected.",
+      "reopened": "User reopened.",
+      "disabled": "User disabled.",
+      "enabled": "User enabled.",
+      "error": "The operation could not be completed."
+    }
+  }
+}

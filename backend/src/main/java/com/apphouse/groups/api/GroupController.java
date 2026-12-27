@@ -170,7 +170,10 @@ public class GroupController {
     @Operation(
             summary = "Consultar el árbol visible de grupos",
             description = "Devuelve el subárbol visible del actor como árbol anidado con children. "
-                    + "Requiere rol READER o ADMIN sobre el módulo 'groups'.",
+                    + "Requiere rol READER o ADMIN sobre el módulo 'groups' o, si no lo tiene, "
+                    + "sobre el módulo 'users'; en ambos casos con la misma política de subárbol "
+                    + "y solo para lectura (la escritura de grupos sigue exigiendo ADMIN en "
+                    + "'groups').",
             tags = "groups",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(

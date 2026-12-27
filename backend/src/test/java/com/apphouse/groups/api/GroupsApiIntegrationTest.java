@@ -79,6 +79,8 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
     private User noGroupAdmin;
     private User outsideAdmin;
     private User rootAdmin;
+    private User usersReader;
+    private User usersAdmin;
 
     @BeforeEach
     void setUp() {
@@ -108,6 +110,12 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
         rootAdmin = saveUserWithRole(
                 "groups-it-root-admin@example.com", UserStatus.APPROVED, root.id(),
                 ModuleRole.ADMIN);
+        usersReader = saveUserWithModuleRole(
+                "groups-it-users-reader@example.com", UserStatus.APPROVED, scope.id(),
+                "users", ModuleRole.READER);
+        usersAdmin = saveUserWithModuleRole(
+                "groups-it-users-admin@example.com", UserStatus.APPROVED, scope.id(),
+                "users", ModuleRole.ADMIN);
     }
 
     @AfterEach
@@ -269,6 +277,73 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
                         .value("groups-it-grandchild"))
                 .andExpect(jsonPath("$[0].children[0].children[0].children").isEmpty())
                 .andExpect(content().string(not(containsString("groups-it-outside"))));
+    }
+
+    @Test
+    void treeAllowsUsersModuleReadersAndAdminsScopedToOwnSubtree() throws Exception {
+        for (User actor : List.of(usersReader, usersAdmin)) {
+            mockMvc.perform(get("/api/v1/groups/tree").with(user(actor.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].name").value("groups-it-scope"))
+                    .andExpect(jsonPath("$[0].children[0].name").value("groups-it-child"))
+                    .andExpect(jsonPath("$[0].children[0].children[0].name")
+                            .value("groups-it-grandchild"))
+                    .andExpect(content().string(not(containsString("groups-it-outside"))));
+        }
+
+        mockMvc.perform(get("/api/v1/groups/tree").with(user(noRole.email())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/groups/tree").with(user(noAccess.email())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        mockMvc.perform(get("/api/v1/groups/tree").with(user(pending.email())))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void usersModuleRoleDoesNotGrantGroupListOrMutations() throws Exception {
+        mockMvc.perform(get("/api/v1/groups").with(user(usersAdmin.email())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mockMvc.perform(post("/api/v1/groups")
+                        .with(user(usersAdmin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"groups-it-users-denied\",\"parentId\":"
+                                + scope.id() + "}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mockMvc.perform(put("/api/v1/groups/" + child.id())
+                        .with(user(usersAdmin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"groups-it-users-renamed\",\"description\":\"x\","
+                                + "\"version\":0}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mockMvc.perform(delete("/api/v1/groups/" + grandChild.id())
+                        .with(user(usersAdmin.email()))
+                        .with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        mockMvc.perform(put("/api/v1/groups/" + grandChild.id() + "/parent")
+                        .with(user(usersAdmin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"parentId\":" + scope.id() + ",\"version\":0}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+
+        assertThat(groupRepository.findSubtreeIncludingSelf(scope.id()))
+                .extracting(Group::name)
+                .containsExactlyInAnyOrder(
+                        "groups-it-scope", "groups-it-child", "groups-it-grandchild");
     }
 
     @Test
@@ -794,10 +869,15 @@ class GroupsApiIntegrationTest extends PostgresTestSupport {
 
     private User saveUserWithRole(
             String email, UserStatus status, Long groupId, ModuleRole role) {
+        return saveUserWithModuleRole(email, status, groupId, "groups", role);
+    }
+
+    private User saveUserWithModuleRole(
+            String email, UserStatus status, Long groupId, String moduleCode, ModuleRole role) {
         User user = saveUser(email, status, groupId);
-        Module groupsModule = moduleRepository.findByCode("groups").orElseThrow();
+        Module module = moduleRepository.findByCode(moduleCode).orElseThrow();
         userModuleRoleRepository.save(
-                new UserModuleRole(user.id(), groupsModule.id(), role));
+                new UserModuleRole(user.id(), module.id(), role));
         return user;
     }
 

@@ -3,12 +3,12 @@ package com.apphouse.users.infrastructure.persistence;
 import com.apphouse.authorization.infrastructure.persistence.GroupScopeSpecification;
 import com.apphouse.users.domain.model.User;
 import com.apphouse.users.domain.model.UserQuery;
+import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.out.UserRepository;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 /**
@@ -58,8 +58,9 @@ public class UserPersistenceAdapter implements UserRepository {
 
     @Override
     public List<User> findVisible(UserQuery query, int page, int size) {
-        PageRequest pageRequest = PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "id"));
-        return repository.findAll(visibleSpecification(query), pageRequest)
+        Specification<UserJpaEntity> specification =
+                visibleSpecification(query).and(pendingFirstOrderSpecification());
+        return repository.findAll(specification, PageRequest.of(page, size))
                 .getContent()
                 .stream()
                 .map(mapper::toDomain)
@@ -81,6 +82,20 @@ public class UserPersistenceAdapter implements UserRepository {
     @Override
     public User save(User user) {
         return mapper.toDomain(repository.saveAndFlush(mapper.toEntity(user)));
+    }
+
+    private static Specification<UserJpaEntity> pendingFirstOrderSpecification() {
+        return (root, criteriaQuery, builder) -> {
+            if (criteriaQuery.getResultType() != Long.class
+                    && criteriaQuery.getResultType() != long.class) {
+                criteriaQuery.orderBy(
+                        builder.asc(builder.selectCase()
+                                .when(builder.equal(root.get("status"), UserStatus.PENDING), 0)
+                                .otherwise(1)),
+                        builder.asc(root.get("id")));
+            }
+            return builder.conjunction();
+        };
     }
 
     private static Specification<UserJpaEntity> visibleSpecification(UserQuery query) {

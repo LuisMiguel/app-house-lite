@@ -1,0 +1,135 @@
+{
+  "users": {
+    "title": "Usuarios",
+    "subtitle": "Gestiona solicitudes, grupos y roles de los usuarios.",
+    "filters": {
+      "label": "Filtros de usuarios",
+      "statusLabel": "Estado",
+      "statusAll": "Todos los estados",
+      "groupLabel": "Grupo",
+      "groupAriaLabel": "Filtrar por grupo"
+    },
+    "statuses": {
+      "PENDING": "Pendiente",
+      "APPROVED": "Aprobado",
+      "REJECTED": "Rechazado",
+      "DISABLED": "Deshabilitado",
+      "UNKNOWN": "Desconocido"
+    },
+    "roles": {
+      "NO_ACCESS": "Sin acceso",
+      "READER": "Solo lectura",
+      "ADMIN": "Administrador"
+    },
+    "group": {
+      "label": "Grupo",
+      "ariaLabel": "Seleccionar grupo",
+      "all": "Todos los grupos",
+      "none": "Sin grupo"
+    },
+    "lastAccess": {
+      "label": "Último acceso",
+      "never": "Nunca"
+    },
+    "table": {
+      "label": "Listado de usuarios",
+      "email": "Correo electrónico",
+      "name": "Nombre",
+      "group": "Grupo",
+      "status": "Estado",
+      "lastAccess": "Último acceso",
+      "actions": "Acciones",
+      "viewDetail": "Ver detalle",
+      "empty": "No hay usuarios que mostrar."
+    },
+    "cards": {
+      "label": "Usuarios",
+      "viewDetail": "Ver detalle"
+    },
+    "pagination": {
+      "label": "Paginación de usuarios",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "states": {
+      "loadError": "No se pudieron cargar los usuarios.",
+      "detailLoadError": "No se pudo cargar el usuario."
+    },
+    "detail": {
+      "title": "Detalle del usuario",
+      "backToList": "Volver al listado",
+      "readOnly": "Tienes acceso de solo lectura.",
+      "email": "Correo electrónico",
+      "status": "Estado",
+      "group": "Grupo",
+      "createdAt": "Fecha de alta",
+      "approvedAt": "Fecha de aprobación",
+      "lastAccessAt": "Último acceso",
+      "name": {
+        "title": "Nombre y apellidos",
+        "firstName": "Nombre",
+        "lastName": "Apellidos",
+        "save": "Guardar nombre",
+        "saving": "Guardando…"
+      },
+      "groupChange": {
+        "title": "Cambiar grupo",
+        "label": "Nuevo grupo",
+        "ariaLabel": "Seleccionar nuevo grupo",
+        "save": "Cambiar grupo",
+        "saving": "Cambiando…"
+      },
+      "modules": {
+        "title": "Roles por módulo",
+        "module": "Módulo",
+        "role": "Rol",
+        "ariaLabel": "Rol en {{ module }}",
+        "empty": "No hay módulos activos.",
+        "saving": "Actualizando rol…"
+      }
+    },
+    "actions": {
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "reopen": "Reabrir",
+      "disable": "Deshabilitar",
+      "enable": "Rehabilitar",
+      "ariaLabel": "Acciones del usuario"
+    },
+    "confirm": {
+      "rejectTitle": "Rechazar usuario",
+      "rejectMessage": "El usuario pasará a estado rechazado y perderá su grupo y roles.",
+      "rejectConfirm": "Rechazar",
+      "reopenTitle": "Reabrir usuario",
+      "reopenMessage": "El usuario volverá a estado pendiente, sin grupo ni roles.",
+      "reopenConfirm": "Reabrir",
+      "disableTitle": "Deshabilitar usuario",
+      "disableMessage": "El usuario no podrá acceder hasta que se le rehabilite.",
+      "disableConfirm": "Deshabilitar",
+      "enableTitle": "Rehabilitar usuario",
+      "enableMessage": "El usuario recuperará su grupo y roles y podrá volver a acceder.",
+      "enableConfirm": "Rehabilitar",
+      "conflictTitle": "Datos desactualizados",
+      "conflictMessage": "El usuario se ha modificado en otra sesión. Recarga los datos para continuar.",
+      "conflictReload": "Recargar"
+    },
+    "approveDialog": {
+      "title": "Aprobar usuario",
+      "cancel": "Cancelar",
+      "submit": "Aprobar",
+      "submitting": "Aprobando…",
+      "groupError": "Selecciona un grupo para aprobar al usuario."
+    },
+    "messages": {
+      "updated": "Usuario actualizado.",
+      "groupChanged": "Grupo del usuario actualizado.",
+      "roleChanged": "Rol actualizado.",
+      "approved": "Usuario aprobado.",
+      "rejected": "Usuario rechazado.",
+      "reopened": "Usuario reabierto.",
+      "disabled": "Usuario deshabilitado.",
+      "enabled": "Usuario rehabilitado.",
+      "error": "La operación no se pudo completar."
+    }
+  }
+}

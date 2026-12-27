@@ -73,8 +73,9 @@ public class UserAdministrationController {
     @Operation(
             summary = "Listar usuarios visibles",
             description = "Devuelve una página de usuarios visibles por el subárbol del actor, "
-                    + "ordenada por id ascendente, con filtros opcionales por estado y grupo. "
-                    + "Requiere rol READER o ADMIN sobre el módulo 'users'.",
+                    + "ordenada con los usuarios PENDING primero y por id ascendente en el resto, "
+                    + "con filtros opcionales por estado y grupo. Incluye lastAccessAt (null si "
+                    + "nunca ha accedido). Requiere rol READER o ADMIN sobre el módulo 'users'.",
             tags = "users",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -154,9 +155,10 @@ public class UserAdministrationController {
 
     @Operation(
             summary = "Consultar un usuario",
-            description = "Devuelve los datos del usuario, su versión y los módulos activos con su "
-                    + "rol efectivo (NO_ACCESS si no hay fila o el usuario está PENDING/REJECTED). "
-                    + "Requiere rol READER o ADMIN sobre el módulo 'users'.",
+            description = "Devuelve los datos del usuario, su versión, lastAccessAt (null si "
+                    + "nunca ha accedido) y los módulos activos con su rol efectivo (NO_ACCESS si "
+                    + "no hay fila o el usuario está PENDING/REJECTED). Requiere rol READER o "
+                    + "ADMIN sobre el módulo 'users'.",
             tags = "users",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(

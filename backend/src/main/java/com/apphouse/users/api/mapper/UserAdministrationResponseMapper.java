@@ -28,6 +28,7 @@ public class UserAdministrationResponseMapper {
                 user.groupId(),
                 user.createdAt(),
                 user.approvedAt(),
+                user.lastAccessAt(),
                 user.version());
     }
 
@@ -49,6 +50,7 @@ public class UserAdministrationResponseMapper {
                 user.groupId(),
                 user.createdAt(),
                 user.approvedAt(),
+                user.lastAccessAt(),
                 user.version(),
                 modules);
     }

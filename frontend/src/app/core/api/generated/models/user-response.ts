@@ -7,6 +7,11 @@ export interface UserResponse {
   firstName?: string;
   groupId?: number;
   id?: number;
+
+  /**
+   * Fecha del último acceso; null si el usuario nunca ha accedido
+   */
+  lastAccessAt?: string;
   lastName?: string;
   status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'DISABLED';
   version?: number;

@@ -224,12 +224,15 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
         UserQuery withNoGroup = new UserQuery(null, Set.of(g1.id()), true, null);
         assertThat(userRepository.findVisible(withNoGroup, 0, 10))
                 .extracting(User::id)
-                .containsExactly(g1Approved.id(), g1Disabled.id(),
-                        noGroupPending.id(), noGroupRejected.id());
+                .containsExactly(noGroupPending.id(), g1Approved.id(), g1Disabled.id(),
+                        noGroupRejected.id());
         assertThat(userRepository.countVisible(withNoGroup)).isEqualTo(4L);
+        assertThat(userRepository.findVisible(withNoGroup, 0, 2))
+                .extracting(User::id)
+                .containsExactly(noGroupPending.id(), g1Approved.id());
         assertThat(userRepository.findVisible(withNoGroup, 1, 2))
                 .extracting(User::id)
-                .containsExactly(noGroupPending.id(), noGroupRejected.id());
+                .containsExactly(g1Disabled.id(), noGroupRejected.id());
 
         UserQuery pendingWithNoGroup = new UserQuery(
                 UserStatus.PENDING, Set.of(g1.id()), true, null);
@@ -276,14 +279,14 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                 null, Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), false, null);
         List<User> visible = userRepository.findVisible(subtreeOnly, 0, 10);
         assertThat(visible).extracting(User::id)
-                .containsExactly(parentUser.id(), childUser.id(), grandchildUser.id());
+                .containsExactly(grandchildUser.id(), parentUser.id(), childUser.id());
         assertThat(userRepository.countVisible(subtreeOnly)).isEqualTo(3L);
 
         UserQuery includingRoot = new UserQuery(
                 null, Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), true, null);
         assertThat(userRepository.findVisible(includingRoot, 0, 10))
                 .extracting(User::id)
-                .containsExactly(parentUser.id(), childUser.id(), grandchildUser.id(),
+                .containsExactly(grandchildUser.id(), parentUser.id(), childUser.id(),
                         ungroupedUser.id());
         assertThat(userRepository.countVisible(includingRoot)).isEqualTo(4L);
         assertThat(userRepository.findVisible(
@@ -307,7 +310,8 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                 .map(User::id)
                 .toList();
         assertThat(inMemoryVisible)
-                .isEqualTo(visible.stream().map(User::id).toList());
+                .containsExactlyInAnyOrderElementsOf(
+                        visible.stream().map(User::id).toList());
 
         AccessScope rootScope = new AccessScope(
                 Set.of(treeParent.id(), treeChild.id(), treeGrandchild.id()), true);
@@ -316,9 +320,10 @@ class UserPersistenceIntegrationTest extends PostgresTestSupport {
                 .map(User::id)
                 .toList();
         assertThat(inMemoryRootVisible)
-                .isEqualTo(userRepository.findVisible(includingRoot, 0, 10).stream()
-                        .map(User::id)
-                        .toList());
+                .containsExactlyInAnyOrderElementsOf(
+                        userRepository.findVisible(includingRoot, 0, 10).stream()
+                                .map(User::id)
+                                .toList());
     }
 
     @Test

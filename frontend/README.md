@@ -88,8 +88,9 @@ relativas al mismo origen.
   espera a `ensureLoaded()`, permite si `canRead(code)` y redirige a `/forbidden` con
   `state.code = 'FORBIDDEN'` si no; ante error de carga devuelve `false` y el interceptor
   central gestiona la respuesta. Los módulos de `MENU_CONFIG` usan la ruta
-  `/mantenimiento/modulos` para `modules` y `/mantenimiento/grupos` para `groups`; el menú se
-  actualiza sin recargar cuando cambian los roles (`reload`).
+  `/mantenimiento/modulos` para `modules`, `/mantenimiento/grupos` para `groups` y
+  `/mantenimiento/usuarios` para `users`; el menú se actualiza sin recargar cuando cambian los
+  roles (`reload`).
 
 ## Pantalla de módulos
 
@@ -212,6 +213,75 @@ relativas al mismo origen.
   raíz, 404, roles, teclado, vista móvil, 360 px y axe en `desktop-chromium` y
   `mobile-chromium` con API simulada.
 
+## Pantalla de usuarios
+
+- **Rutas y menú**: dentro de `mantenimiento` se declaran las hijas lazy `usuarios`
+  (`UsersPageComponent`, `pathMatch: 'full'`) y `usuarios/:id` (`UserDetailPageComponent`),
+  ambas con `canActivate: [moduleAccessGuard('users')]`, en `/mantenimiento/usuarios` y
+  `/mantenimiento/usuarios/:id`. Se retiró el placeholder `/users`; `MENU_CONFIG.users` apunta
+  a `/mantenimiento/usuarios` y el menú filtra por `canRead('users')`. Sin rol la guarda
+  redirige a `/forbidden`; con `READER` se accede en modo consulta. El backend sigue siendo la
+  validación definitiva.
+- **Arquitectura (`features/users`)**: `users-api.service.ts` encapsula `UsersService` y
+  `GroupsService` generados (las componentes no usan `HttpClient`), resuelve el token CSRF con
+  `CsrfTokenService` (cookie o un único refresco `GET /api/v1/ping`), envía `X-XSRF-TOKEN` en
+  mutaciones y propaga el `HttpContext`. `user-access.ts` concentra funciones puras tipadas de
+  rangos (`NO_ACCESS < READER < ADMIN`), opciones de rol según el rol propio, acciones
+  permitidas por estado y normalización de estados/roles. `user-group-select.component.ts` es
+  el selector presentacional de grupos (árbol visible, indentación por profundidad y opción
+  vacía opcional) y `user-group-select` se reutiliza en filtros, cambio de grupo y diálogo de
+  aprobación. `UsersPageComponent` (OnPush y signals) pinta tabla Material en escritorio y
+  tarjetas en móvil, filtros por estado y grupo con el árbol de `GET /api/v1/groups/tree`,
+  paginador de servidor (`page=0`, `size=20`, opciones 10/20/50) que vuelve a página 0 al
+  filtrar, estados de carga/vacío/error con reintento, grupo y último acceso (`LocalizedDatePipe`
+  o «Nunca» si es nulo) y enlace «Ver detalle».
+- **Detalle y edición**: `UserDetailPageComponent` carga en paralelo el detalle de
+  `GET /api/v1/users/{id}` y el árbol visible, guarda la versión en `EditVersionService` con
+  la clave `user:<id>` y muestra email, estado, grupo, fechas, acciones del estado actual y la
+  matriz módulo × rol de solo lectura para `READER`. En edición, el formulario Reactive Forms de
+  nombre/apellidos valida no blancos y longitudes (120/200), envía `PATCH` con `version` y
+  muestra el `400 VALIDATION_ERROR` junto al campo con `FIELD_ERRORS_CONTROL`; el cambio de
+  grupo (solo en `APPROVED`/`DISABLED`) usa el selector con el subárbol visible y `PUT` con
+  `version`. Ante `409 OPTIMISTIC_LOCK_CONFLICT`, la confirmación existente invoca
+  `OPTIMISTIC_LOCK_RELOAD` para recargar detalle, versión y formularios sin recargar la página
+  y poder reintentar. Un `404` fuera de alcance lo lleva el interceptor a `/not-found`.
+- **Matriz de roles**: se construye con `detail.modules`; las opciones superiores al rol propio
+  de `me/modules` se deshabilitan y un módulo ausente se trata como `NO_ACCESS` (solo se
+  habilita `NO_ACCESS`). En el módulo `users` y sobre el propio usuario se deshabilitan las
+  opciones distintas de `ADMIN`. Cada cambio envía `PUT .../modules/{code}/role` con `{ role }`,
+  actualiza detalle y versión, y los errores `ROLE_EXCEEDS_OWN`, `SELF_ROLE_REDUCTION_FORBIDDEN`
+  y `LAST_ADMIN_PROTECTED` se muestran traducidos por el interceptor central aunque se
+  deshabiliten localmente.
+- **Aprobar, rechazar, reabrir, deshabilitar y rehabilitar**: «Aprobar» (`PENDING`, `ADMIN`)
+  abre `ApproveUserDialogComponent`, exige grupo (sin grupo el botón está deshabilitado y un
+  `400` se muestra en el campo) y permite asignar roles opcionales; el payload omite los módulos
+  en `NO_ACCESS`. Rechazar (`PENDING`), Reabrir (`REJECTED`, el aviso explica que vuelve a
+  pendiente sin grupo ni roles), Deshabilitar (`APPROVED` y nunca sobre uno mismo) y Rehabilitar
+  (`DISABLED`) piden confirmación con `ConfirmDialogService` (tono `warn`). Cada mutación exitosa
+  actualiza el detalle con la respuesta, la versión en `EditVersionService` y refresca el
+  contador; si el usuario objetivo es el actor (email normalizado frente a `SessionService`), se
+  ejecuta `AccessService.reload()` y se refresca el menú/contador sin recargar la página.
+- **Indicador de pendientes**: `core/users-pending/pending-users.service.ts` (root, signals)
+  consulta `GET /api/v1/users/pending-count` solo con sesión autenticada y `canRead('users')`,
+  mantiene *single-flight*, conserva el último valor ante error y la petición omite el aviso de
+  errores central para no interrumpir la navegación. Se refresca al arrancar el layout, en cada
+  `NavigationEnd`, con un temporizador de 60 s que no consulta con la pestaña oculta y al volver
+  a ser visible, y tras cada mutación. `MainLayoutComponent` lo arranca tras
+  `AccessService.ensureLoaded()` y lo detiene al destruirse. `MenuComponent` muestra el número
+  junto a `users` solo si es mayor que 0, con etiqueta accesible `menu.pendingUsers` y número
+  con `aria-hidden`.
+- **i18n y pruebas**: la feature añade `public/i18n/{es,en}/users.json` (títulos, filtros,
+  estados, roles, tabla/tarjetas, detalle, acciones, confirmaciones, diálogo de aprobación,
+  matriz y avisos) y la clave `menu.pendingUsers` en `menu.json`; `FeatureTranslocoLoader` y
+  `translation-catalog.spec.ts` incluyen `users.json`. Las unitarias cubren API (CSRF y
+  contexto), reglas de acceso, selector de grupos, servicio de pendientes, listado, detalle,
+  diálogo de aprobación, menú y layout. `e2e/users.spec.ts` simula la API de usuarios, grupos y
+  sesión y recorre guarda/menú, badge y su actualización, listado paginado con filtros, último
+  acceso, tarjetas, detalle, edición con `version`, cambio de grupo, matriz y tope de roles,
+  aprobación con/sin grupo, rechazo/reapertura/deshabilitación/rehabilitación, transiciones
+  inválidas, protecciones propias y del último administrador, conflicto con recarga, `READER`,
+  `404`, refresco sin recargar, 360 px y axe/teclado en ambos proyectos.
+
 ## Scripts
 
 | Comando | Uso |
@@ -229,10 +299,10 @@ relativas al mismo origen.
 ## Arquitectura
 
 - `src/app/core/`: servicios e infraestructura transversal (`api/generated`, `csrf`,
-  `errors`, `i18n`, `layout`, `menu`, `version`, `auth-session`).
+  `errors`, `i18n`, `layout`, `menu`, `version`, `auth-session`, `users-pending`).
 - `src/app/shared/`: componentes reutilizables (`ui/` y `forms/`) sin lógica de negocio.
 - `src/app/features/`: páginas y envoltorios por funcionalidad; rutas con `loadComponent`
-  (`features/login`, `features/home`, `features/modules`, `features/groups`,
+  (`features/login`, `features/home`, `features/modules`, `features/groups`, `features/users`,
   `features/placeholders`, `features/errors`).
 - Componentes standalone con `ChangeDetectionStrategy.OnPush`, estado con signals y
   `computed()`, y `provideZonelessChangeDetection()` (sin `zone.js`).
@@ -241,9 +311,13 @@ relativas al mismo origen.
 - `features/groups` agrupa `groups-api.service.ts`, `group-tree.ts`, `groups-page.component.ts`,
   `group-tree.component.ts`, `group-detail.component.ts`, `group-users.component.ts` y los
   diálogos de formulario y movimiento.
+- `features/users` agrupa `users-api.service.ts`, `user-access.ts`,
+  `user-group-select.component.ts`, `users-page.component.ts`, `user-detail-page.component.ts`
+  y `approve-user-dialog.component.ts`; `core/users-pending` mantiene el indicador de
+  pendientes y el refresco moderado.
 - Las rutas `/mailbox` y `/mail-filters` son rutas padre preparadas para colgar pantallas
-  hijas de historias posteriores; `/mantenimiento/modulos`, su detalle y
-  `/mantenimiento/grupos` ya están implementados.
+  hijas de historias posteriores; `/mantenimiento/modulos`, su detalle,
+  `/mantenimiento/grupos` y `/mantenimiento/usuarios` (con su detalle) ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -274,10 +348,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con siete ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups}.json`. El
-`FeatureTranslocoLoader` combina los siete ficheros del idioma activo en un único namespace
-(`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`).
+Transloco usa `es` por defecto y `en` preparado, con ocho ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users}.json`. El
+`FeatureTranslocoLoader` combina los ocho ficheros del idioma activo en un único namespace
+(`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`,
+`users.*`).
 `LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
@@ -288,8 +363,8 @@ activo.
 Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
-   `shared.json`, `auth.json`, `modules.json` y `groups.json` con la misma estructura de
-   claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
+   `shared.json`, `auth.json`, `modules.json`, `groups.json` y `users.json` con la misma
+   estructura de claves que `es`/`en` y todos los códigos de `docs/api/error-codes.md` en
    `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
@@ -337,8 +412,13 @@ desactivación, conflicto optimista y `AccessService.reload()`), además de la g
 componentes compartidos, las rutas y el menú. Las de `features/groups` cubren
 `GroupsApiService` (CSRF y `HttpContext`), `group-tree`, árbol accesible, detalle, usuarios
 paginados de servidor, página (roles, raíz, refresco, borrado, conflicto y vista móvil) y
-diálogos de alta/edición/movimiento; `translation-catalog.spec.ts` incluye el séptimo
-fichero `groups.json`.
+diálogos de alta/edición/movimiento. Las de `features/users` cubren `UsersApiService`
+(operaciones, CSRF y `HttpContext`), `user-access`, el selector de grupos, `UsersPageComponent`,
+`UserDetailPageComponent` (edición, grupo, matriz, errores, conflicto, autoprotección y
+recarga de acceso) y `ApproveUserDialogComponent`; `PendingUsersService` cubre refresco,
+temporizador, visibilidad, *single-flight* y errores; `MenuComponent` y `MainLayoutComponent`
+cubren el badge y el arranque/parada. `translation-catalog.spec.ts` incluye los ocho ficheros
+(`groups.json` y `users.json`).
 
 ```bash
 cd frontend
@@ -362,10 +442,11 @@ escribible con `PLAYWRIGHT_BROWSERS_PATH` al instalar y al ejecutar las pruebas.
 `mobile-chromium` (360×800, móvil y táctil), con `webServer` que arranca `npm start` en
 `http://localhost:4200` (reutiliza uno existente fuera de CI). `e2e/fixtures.ts` comparte el
 usuario y los módulos simulados y las comprobaciones de almacenamiento web y desbordamiento.
-`e2e/smoke.spec.ts` intercepta `GET /api/v1/auth/me` y `GET /api/v1/me/modules` con
-`page.route` simulando sesión y los seis módulos activos con rol; comprueba el arranque, el
-menú permanente en escritorio, el panel deslizante en móvil (cierre al elegir una entrada), la
-ausencia de scroll horizontal a 360 px y que axe no reporta violaciones graves ni críticas.
+`e2e/smoke.spec.ts` intercepta `GET /api/v1/auth/me`, `GET /api/v1/me/modules` y las lecturas
+de usuarios/grupos con `page.route` simulando sesión y los seis módulos activos con rol;
+comprueba el arranque, el menú permanente en escritorio, el panel deslizante en móvil (cierre
+al elegir una entrada y navegación a `/mantenimiento/usuarios`), la ausencia de scroll
+horizontal a 360 px y que axe no reporta violaciones graves ni críticas.
 `e2e/auth.spec.ts` simula Google y el backend en ambos proyectos: aprobado (`302` a `/` con
 `/api/v1/auth/me` `200` y saludo con el nombre), denegaciones (`PENDING`, `REJECTED`,
 `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`) con `302` a `/login?error=<CÓDIGO>`,
@@ -394,6 +475,18 @@ y `GROUP_HAS_USERS`), raíz sin mover/eliminar, `READER` sin escritura, usuario 
 redirigido a `/forbidden`, `404` fuera de alcance a `/not-found`, refresco del árbol sin
 recargar conservando selección y expansión, vista móvil árbol→detalle con «Volver al árbol»,
 teclado, sin desbordamiento horizontal a 360 px y axe sin violaciones graves ni críticas en
+`desktop-chromium` y `mobile-chromium`.
+`e2e/users.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`, `GET
+/api/v1/ping`, `GET /api/v1/groups/tree`, las operaciones de `/api/v1/users` (listado paginado
+y pendientes primero, `pending-count`, detalle, `PATCH`/`PUT` con `version`, roles y
+transiciones) con estado y cookie `XSRF-TOKEN`: guarda y entrada de menú, badge accesible y su
+actualización al aprobar/rechazar/reabrir, listado con filtros y paginación de servidor, último
+acceso y «Nunca», tarjetas en móvil, `READER` en solo lectura, detalle con edición de nombre y
+grupo, matriz con tope de `me/modules` y módulo ausente, `ROLE_EXCEEDS_OWN`,
+`SELF_ROLE_REDUCTION_FORBIDDEN`, `LAST_ADMIN_PROTECTED`, aprobación con botón deshabilitado sin
+grupo y roles opcionales, rechazo, reapertura con aviso, deshabilitación y rehabilitación,
+transiciones inválidas, conflicto con recarga y reintento, actualización sin recargar página,
+`404` a `/not-found`, sin desbordamiento horizontal a 360 px y axe/teclado en
 `desktop-chromium` y `mobile-chromium`.
 El contenedor actual dispone de los navegadores Playwright en `/opt/pw-browsers` (Chromium
 revisión 1260), compatibles con la versión fijada `@playwright/test` 1.66.1: `npm run e2e`

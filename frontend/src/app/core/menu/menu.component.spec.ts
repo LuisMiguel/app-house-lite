@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, type WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
 import { provideTranslocoTesting } from '../../../testing/transloco-testing';
+import { PendingUsersService } from '../users-pending/pending-users.service';
 import type { MenuGroup } from './menu.service';
 import { MenuComponent } from './menu.component';
 import { MenuService } from './menu.service';
@@ -15,8 +16,11 @@ import { MenuService } from './menu.service';
 class EmptyRouteComponent {}
 
 describe('MenuComponent', () => {
-  function setup(groups: readonly MenuGroup[]) {
+  let pendingCountState: WritableSignal<number | null>;
+
+  function setup(groups: readonly MenuGroup[], pendingCount: number | null = null) {
     const groupsState = signal<readonly MenuGroup[]>(groups).asReadonly();
+    pendingCountState = signal<number | null>(pendingCount);
     TestBed.configureTestingModule({
       imports: [MenuComponent],
       providers: [
@@ -24,6 +28,10 @@ describe('MenuComponent', () => {
         provideRouter([{ path: 'users', component: EmptyRouteComponent }]),
         ...provideTranslocoTesting(),
         { provide: MenuService, useValue: { groups: groupsState } },
+        {
+          provide: PendingUsersService,
+          useValue: { count: pendingCountState.asReadonly() },
+        },
       ],
     });
   }
@@ -104,5 +112,79 @@ describe('MenuComponent', () => {
     await fixture.whenStable();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('nav')).toBeNull();
+  });
+
+  it('shows an accessible pending badge only on the users item when the count is positive', async () => {
+    setup(
+      [
+        {
+          id: 'maintenance',
+          labelKey: 'menu.maintenance',
+          items: [
+            {
+              code: 'users',
+              route: '/users',
+              icon: 'group',
+              labelKey: 'menu.users',
+              group: 'maintenance',
+            },
+            {
+              code: 'mail-filters',
+              route: '/mail-filters',
+              icon: 'filter_alt',
+              labelKey: 'menu.mailFilters',
+              group: 'maintenance',
+            },
+          ],
+        },
+      ],
+      3,
+    );
+
+    const fixture = TestBed.createComponent(MenuComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const badge = element.querySelector('a[href="/users"] .app-menu__badge');
+    expect(badge?.getAttribute('aria-label')).toBe('3 users pending approval');
+    const number = badge?.querySelector('[aria-hidden="true"]');
+    expect(number?.textContent?.trim()).toBe('3');
+    expect(element.querySelector('a[href="/mail-filters"] .app-menu__badge')).toBeNull();
+
+    pendingCountState.set(7);
+    fixture.detectChanges();
+    expect(element.querySelector('a[href="/users"] .app-menu__badge')?.getAttribute('aria-label')).toBe(
+      '7 users pending approval',
+    );
+  });
+
+  it.each([null, 0])('hides the pending badge when the count is %s', async (count) => {
+    setup(
+      [
+        {
+          id: 'maintenance',
+          labelKey: 'menu.maintenance',
+          items: [
+            {
+              code: 'users',
+              route: '/users',
+              icon: 'group',
+              labelKey: 'menu.users',
+              group: 'maintenance',
+            },
+          ],
+        },
+      ],
+      count,
+    );
+
+    const fixture = TestBed.createComponent(MenuComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('.app-menu__badge')).toBeNull();
+    expect(element.querySelector('a[href="/users"]')?.textContent).toContain('Users');
   });
 });

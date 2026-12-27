@@ -274,7 +274,7 @@ export class UsersService extends BaseService {
   /**
    * Consultar un usuario.
    *
-   * Devuelve los datos del usuario, su versión y los módulos activos con su rol efectivo (NO_ACCESS si no hay fila o el usuario está PENDING/REJECTED). Requiere rol READER o ADMIN sobre el módulo 'users'.
+   * Devuelve los datos del usuario, su versión, lastAccessAt (null si nunca ha accedido) y los módulos activos con su rol efectivo (NO_ACCESS si no hay fila o el usuario está PENDING/REJECTED). Requiere rol READER o ADMIN sobre el módulo 'users'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `get4()` instead.
@@ -287,7 +287,7 @@ export class UsersService extends BaseService {
   /**
    * Consultar un usuario.
    *
-   * Devuelve los datos del usuario, su versión y los módulos activos con su rol efectivo (NO_ACCESS si no hay fila o el usuario está PENDING/REJECTED). Requiere rol READER o ADMIN sobre el módulo 'users'.
+   * Devuelve los datos del usuario, su versión, lastAccessAt (null si nunca ha accedido) y los módulos activos con su rol efectivo (NO_ACCESS si no hay fila o el usuario está PENDING/REJECTED). Requiere rol READER o ADMIN sobre el módulo 'users'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `get4$Response()` instead.
@@ -338,7 +338,7 @@ export class UsersService extends BaseService {
   /**
    * Listar usuarios visibles.
    *
-   * Devuelve una página de usuarios visibles por el subárbol del actor, ordenada por id ascendente, con filtros opcionales por estado y grupo. Requiere rol READER o ADMIN sobre el módulo 'users'.
+   * Devuelve una página de usuarios visibles por el subárbol del actor, ordenada con los usuarios PENDING primero y por id ascendente en el resto, con filtros opcionales por estado y grupo. Incluye lastAccessAt (null si nunca ha accedido). Requiere rol READER o ADMIN sobre el módulo 'users'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `list3()` instead.
@@ -351,7 +351,7 @@ export class UsersService extends BaseService {
   /**
    * Listar usuarios visibles.
    *
-   * Devuelve una página de usuarios visibles por el subárbol del actor, ordenada por id ascendente, con filtros opcionales por estado y grupo. Requiere rol READER o ADMIN sobre el módulo 'users'.
+   * Devuelve una página de usuarios visibles por el subárbol del actor, ordenada con los usuarios PENDING primero y por id ascendente en el resto, con filtros opcionales por estado y grupo. Incluye lastAccessAt (null si nunca ha accedido). Requiere rol READER o ADMIN sobre el módulo 'users'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `list3$Response()` instead.

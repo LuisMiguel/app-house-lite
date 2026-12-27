@@ -55,6 +55,8 @@ class GroupManagementServiceTest {
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final Module GROUPS_MODULE =
             new Module(10L, "groups", "Groups", "Groups module", true, 0);
+    private static final Module USERS_MODULE =
+            new Module(11L, "users", "Users", "Users module", true, 0);
     private static final Group ROOT = group(1L, "Root", null);
     private static final Group SCOPE = group(2L, "Scope", 1L);
     private static final Group CHILD = group(3L, "Child", 2L);
@@ -164,6 +166,41 @@ class GroupManagementServiceTest {
         assertThat(service.getVisibleSubtree(reader.email()))
                 .extracting(Group::id)
                 .containsExactly(2L, 3L, 4L, 5L);
+    }
+
+    @Test
+    void getVisibleSubtreeFallsBackToUsersModuleRole() {
+        givenUsersOnlyActor(reader, ModuleRole.READER, VISIBLE_SUBTREE);
+
+        assertThat(service.getVisibleSubtree(reader.email()))
+                .extracting(Group::id)
+                .containsExactly(2L, 3L, 4L, 5L);
+
+        User usersAdmin = user(107L, "users-admin@example.com", UserStatus.APPROVED, 2L);
+        givenUsersOnlyActor(usersAdmin, ModuleRole.ADMIN, VISIBLE_SUBTREE);
+
+        assertThat(service.getVisibleSubtree(usersAdmin.email()))
+                .extracting(Group::id)
+                .containsExactly(2L, 3L, 4L, 5L);
+    }
+
+    @Test
+    void getVisibleSubtreeRequiresGroupsOrUsersModuleAndOtherOperationsStayGroupsOnly() {
+        givenNoModuleRoles(admin, VISIBLE_SUBTREE);
+
+        assertThatThrownBy(() -> service.getVisibleSubtree(admin.email()))
+                .isInstanceOf(ModuleInaccessibleException.class);
+
+        User usersAdmin = user(108L, "users-only@example.com", UserStatus.APPROVED, 2L);
+        givenUsersOnlyActor(usersAdmin, ModuleRole.ADMIN, VISIBLE_SUBTREE);
+        givenGroup(SCOPE);
+
+        assertThatThrownBy(() -> service.listGroups(usersAdmin.email()))
+                .isInstanceOf(ModuleInaccessibleException.class);
+        assertThatThrownBy(() -> service.createGroup(
+                        usersAdmin.email(), new CreateGroupCommand("Denied", null, SCOPE.id())))
+                .isInstanceOf(ModuleInaccessibleException.class);
+        verify(groupRepository, never()).save(any());
     }
 
     @Test
@@ -680,6 +717,31 @@ class GroupManagementServiceTest {
                 ? List.of()
                 : List.of(new UserModuleRole(actor.id(), GROUPS_MODULE.id(), role));
         given(userModuleRoleRepository.findByUserId(actor.id())).willReturn(roles);
+        if (actor.groupId() != null) {
+            given(groupRepository.findSubtreeIncludingSelf(actor.groupId()))
+                    .willReturn(visibleGroups);
+        }
+    }
+
+    private void givenUsersOnlyActor(
+            User actor, ModuleRole role, List<Group> visibleGroups) {
+        given(userRepository.findByEmail(actor.email())).willReturn(Optional.of(actor));
+        given(moduleRepository.findByCode("groups")).willReturn(Optional.of(GROUPS_MODULE));
+        given(moduleRepository.findByCode("users")).willReturn(Optional.of(USERS_MODULE));
+        given(userModuleRoleRepository.findByUserId(actor.id()))
+                .willReturn(List.of(new UserModuleRole(
+                        actor.id(), USERS_MODULE.id(), role)));
+        if (actor.groupId() != null) {
+            given(groupRepository.findSubtreeIncludingSelf(actor.groupId()))
+                    .willReturn(visibleGroups);
+        }
+    }
+
+    private void givenNoModuleRoles(User actor, List<Group> visibleGroups) {
+        given(userRepository.findByEmail(actor.email())).willReturn(Optional.of(actor));
+        given(moduleRepository.findByCode("groups")).willReturn(Optional.of(GROUPS_MODULE));
+        given(moduleRepository.findByCode("users")).willReturn(Optional.of(USERS_MODULE));
+        given(userModuleRoleRepository.findByUserId(actor.id())).willReturn(List.of());
         if (actor.groupId() != null) {
             given(groupRepository.findSubtreeIncludingSelf(actor.groupId()))
                     .willReturn(visibleGroups);

@@ -91,6 +91,7 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
     private User rejectedToReopen;
     private User disabledInScope;
     private User outsideUser;
+    private User accessedUser;
 
     @BeforeEach
     void setUp() {
@@ -179,6 +180,9 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
         outsideUser = saveUser("users-it-outside@example.com",
                 UserStatus.APPROVED, outside.id());
         assignRole(outsideUser, "users", ModuleRole.READER);
+
+        accessedUser = saveUser("users-it-accessed@example.com",
+                UserStatus.APPROVED, child.id(), Instant.parse("2026-12-23T09:30:00Z"));
     }
 
     @AfterEach
@@ -267,6 +271,76 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
         mockMvc.perform(get("/api/v1/users").with(user(pendingActor.email())))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+    }
+
+    @Test
+    void listOrdersPendingFirstThenIdAscendingAcrossPagesAndFilters() throws Exception {
+        mockMvc.perform(get("/api/v1/users?page=0&size=2").with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email")
+                        .value("users-it-pending-actor@example.com"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.content[1].email")
+                        .value("users-it-scope-admin@example.com"))
+                .andExpect(jsonPath("$.content[1].status").value("APPROVED"));
+
+        mockMvc.perform(get("/api/v1/users?page=1&size=2").with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email")
+                        .value("users-it-limited-admin@example.com"))
+                .andExpect(jsonPath("$.content[1].email")
+                        .value("users-it-reader@example.com"));
+
+        mockMvc.perform(get("/api/v1/users?status=PENDING&page=0&size=2")
+                        .with(user(rootAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email")
+                        .value("users-it-pending-actor@example.com"))
+                .andExpect(jsonPath("$.content[1].email")
+                        .value("users-it-pending@example.com"));
+
+        mockMvc.perform(get("/api/v1/users?status=PENDING&page=1&size=2")
+                        .with(user(rootAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email")
+                        .value("users-it-approve@example.com"))
+                .andExpect(jsonPath("$.content[1].email")
+                        .value("users-it-reject@example.com"));
+
+        mockMvc.perform(get("/api/v1/users?groupId=" + scope.id() + "&page=0&size=2")
+                        .with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].email")
+                        .value("users-it-pending-actor@example.com"))
+                .andExpect(jsonPath("$.content[1].email")
+                        .value("users-it-scope-admin@example.com"));
+    }
+
+    @Test
+    void exposesLastAccessAtNullOrValueInListAndDetail() throws Exception {
+        MvcResult listResult = mockMvc.perform(get("/api/v1/users?groupId=" + child.id())
+                        .with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andReturn();
+        String body = listResult.getResponse().getContentAsString();
+        List<Map<String, Object>> accessed = JsonPath.read(
+                body, "$.content[?(@.email == 'users-it-accessed@example.com')]");
+        List<Map<String, Object>> never = JsonPath.read(
+                body, "$.content[?(@.email == 'users-it-changeable@example.com')]");
+        assertThat(accessed).hasSize(1);
+        assertThat(accessed.get(0).get("lastAccessAt")).isEqualTo("2026-12-23T09:30:00Z");
+        assertThat(never).hasSize(1);
+        assertThat(never.get(0)).containsKey("lastAccessAt");
+        assertThat(never.get(0).get("lastAccessAt")).isNull();
+
+        mockMvc.perform(get("/api/v1/users/" + accessedUser.id())
+                        .with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastAccessAt").value("2026-12-23T09:30:00Z"));
+        mockMvc.perform(get("/api/v1/users/" + changeable.id())
+                        .with(user(scopeAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lastAccessAt").doesNotExist());
     }
 
     @Test
@@ -942,7 +1016,12 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/users/{id}/enable'].post"
                         + ".security[0].sessionCookie").exists())
                 .andExpect(jsonPath("$.components.schemas.UserResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.UserResponse.properties.lastAccessAt")
+                        .exists())
                 .andExpect(jsonPath("$.components.schemas.UserDetailResponse").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.UserDetailResponse.properties.lastAccessAt")
+                        .exists())
                 .andExpect(jsonPath("$.components.schemas.UserPageResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.UserModuleResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.PendingCountResponse").exists())
@@ -997,6 +1076,10 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
     }
 
     private User saveUser(String email, UserStatus status, Long groupId) {
+        return saveUser(email, status, groupId, null);
+    }
+
+    private User saveUser(String email, UserStatus status, Long groupId, Instant lastAccessAt) {
         return userRepository.save(new User(
                 null,
                 email,
@@ -1006,7 +1089,7 @@ class UsersAdministrationApiIntegrationTest extends PostgresTestSupport {
                 groupId,
                 NOW,
                 status == UserStatus.APPROVED || status == UserStatus.DISABLED ? NOW : null,
-                null));
+                lastAccessAt));
     }
 
     private void cleanTestData() {
