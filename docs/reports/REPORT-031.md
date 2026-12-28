@@ -7,35 +7,35 @@
 
 | | |
 |---|---|
-| **Qué decides** | Si <ID> (<título>) puede cerrarse y mergearse |
+| **Qué decides** | Si HIST-031 (Pantalla de correos sincronizados y adjuntos) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Aprobado / Aprobado con observaciones / Rechazado → vuelve a: … · Motivo en una línea |
-| **Verificado (ver Gates)** | N de N gates cumplidos · hallazgos abiertos: C/A/M/B = 0/0/n/n |
-| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, lo no medible> |
+| **Recomendación del agente** | **Aprobado con observaciones** (sin retorno obligatorio) · Motivo: gates aplicables cumplidos y sin hallazgos Crítico/Alto; abierto preexistente `DEP-009` (Baja); preexistentes fuera del diff `SEC-014` (Media), `SEC-015` (Baja) y `VAL-025` (Media) con acción planificada; mitigaciones de `RSK-200`–`RSK-207` evidenciadas; pendientes revisión técnica de la PR #25 por persona distinta del autor y decisión G2 |
+| **Verificado (ver Gates)** | 9 de 9 gates de verify cumplidos (1–8 y 11; 9–10 n.a. por Feature; 12 vigente medido por devops en `df5e1a0`; 13 pendiente de review) · hallazgos abiertos C/A/M/B = 0/0/0/1 (`DEP-009` Baja preexistente; verify sin hallazgos nuevos) |
+| **Debes mirar tú** | 1) Revisor técnico de PR #25 (`OPEN`, autor `LuisMiguel`): asigna revisión por persona distinta del autor y completa la revisión (gate 13) antes del merge. 2) Riesgos RSK-200 a RSK-207 (Media/Baja): ratifica su aceptación en G2 con las mitigaciones verificadas en gates 5 y 8. 3) Desviaciones menores sin cambio de decisión (G1 vigente): `FileSaverService` revoca el object URL con un `setTimeout` de 1000 ms programado en `finally`; `playwright.config.ts` fija `outputDir` a un directorio temporal de `os.tmpdir()` (`PLAYWRIGHT_OUTPUT_DIR` lo sobrescribe) para descargas en WSL/9p. 4) Observaciones preexistentes con acción planificada (no bloquean): `SEC-014` (Media, 36 avisos npm, 0 críticas, toolchain dev), `SEC-015` (Baja, 29 paquetes con versión mayor), `VAL-025` (Media, 2 `S2871` en `logs/audit-diff.ts:31,78`), `DEP-009` (Baja). 5) Decisión G2 por persona distinta del autor; push y merge son acciones humanas. Sin excepciones `EXC-*`. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen · Loop · DESIGN · PR / rama · Commit verificado · Iteraciones (dev n, verify n, devops n)
+Origen `docs/backlog/HIST-031.md` · Loop: Feature · Modo: Completo · DESIGN: `docs/design/DESIGN-031.md` (G1 aprobado 2026-12-28) · PR / rama: #25 OPEN (`feature/HIST-031-pantalla-mensajes`) · Commit verificado: `1bd04a9234232752d44628059443a69e0dff384a` · Iteraciones: dev 2 tandas (commits `afba092`, `81c33f4`, `e35fd39`, `9083e1c`, `b4b18e4`, `b9a3610`, `df5e1a0`), devops 1 (`1bd04a9`), verify 1
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | ✅/❌/n.a. | comando | sha |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
+| 1 | Compila | ✅ | `npm run verify` en `frontend/` (lint + `ng test --configuration ci` + `ng build --configuration production`): exit 0; lint sin errores; `Application bundle generation complete. [16.100 seconds]`; aviso de presupuesto inicial (562.61 kB > 500 kB, preexistente, límite de error 1 MB no superado), sin errores | 1bd04a9 |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ 658/0 unitarias · 19/0 e2e (1 skipped) | `ng test --configuration ci`: 74 ficheros, 658 passed, 0 failed; `npm run e2e -- e2e/mail-messages.spec.ts`: 20 tests, 19 passed, 1 skipped, 0 failed (57.3 s; desktop 9 passed + 1 test solo móvil omitido, mobile 10 passed) | 1bd04a9 |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | Vitest v8 (`ng test --configuration ci`): global statements 97.91 % (5355/5469), branches 93.53 % (2574/2752), functions 97.54 % (913/936), lines 97.86 % (4394/4490). Por fichero nuevo/modificado (líneas/ramas): `error-body.ts` 90/85.18; `error.interceptor.ts` 98.48/98.14; `file-saver.service.ts` 100/100; `mail-message.ts` 100/100; `mail-messages-query.ts` 100/97.56; `mailbox-api.service.ts` 100/97.67; `mail-messages-page.component.ts` 96.73/86.26; `mail-message-detail-dialog.component.ts` 97.77/91.25; `app.routes.ts` excluido por `frontend/angular.json:110` (cubierto por `app.routes.spec.ts` y e2e). Todos ≥ 80 % | 1bd04a9 |
+| 4 | Duplicación | ✅ | SonarQube `app-house-lite-frontend` (sonar-scanner 6.2.1.4610, `-Dsonar.working.directory=/tmp/HIST-031/scannerwork`, SCM `1bd04a9`; leído con MCP `sonarqube`): `new_duplicated_lines_density` 0.74822 % (100 líneas), `duplicated_lines_density` 0.7 % (100 líneas, 9 bloques, 7 ficheros), ambos ≤ 5 %; 4 ficheros nuevos/modificados con duplicación (`mail-account.ts` 15, `mail-message.ts` 15, `mail-messages-page.component.ts` 13, `mailbox-api.service.ts` 15 líneas), bajo umbral. Quality Gate `ERROR` solo por `new_coverage` 0.0 (sin lcov subido; gate 3 medido con Vitest) y `new_violations` 2 = preexistentes `typescript:S2871` en `logs/audit-diff.ts:31,78` (fichero sin cambios vs base, `VAL-025`); no por duplicación | 1bd04a9 |
+| 5 | Criterios de aceptación | ✅ | CA1–CA11 con evidencia de tests, ejecución y código; detalle en **Detalle de verificación** | 1bd04a9 |
+| 6 | Secretos | ✅ | `python3 scripts/secret-scan.py --base origin/master` (merge-base `6bc562f`): 0 secretos confirmados, 0 ficheros `.env` versionados, 7 literales solo de prueba (`CSRF_TOKEN`/`XSRF-TOKEN` simulados: `e2e/mail-messages.spec.ts:20`, specs de mailbox), 0 lint en líneas añadidas; escaneo completo: 1 preexistente fuera del diff (`backend/src/test/java/com/apphouse/mailbox/infrastructure/config/MailboxSettingsTest.java:84`) y 69 literales a revisar preexistentes; Sonar `security_hotspots` 0 / `new_security_hotspots` 0; sin cambios en config/despliegue | 1bd04a9 |
+| 7 | Vulnerabilidades críticas | ✅ | `npm audit --json` en `frontend/`: `critical` 0, `high` 12, `moderate` 24 (36 total; prod 125 / dev 764), todas en dependencias de desarrollo/toolchain; `npm outdated --json`: 29 paquetes con `Latest` mayor (informativo/Baja, preexistente `SEC-015`); `git diff --stat 6bc562f..HEAD -- frontend/package.json frontend/package-lock.json backend/pom.xml` vacío → OSV no aplica sin cambios de dependencias/versiones (DESIGN-031); Sonar `new_vulnerabilities` 0 (1 global preexistente `typescript:S6268` en `app-icons.service.ts:40`, fuera del diff). Preexistentes `SEC-014` (Media) y `SEC-015` (Baja) | 1bd04a9 |
+| 8 | Seguridad de código | ✅ | Lectura con fichero:línea: validación estricta de query/URL (`mail-messages-query.ts:59-153`), formulario con máx. 500/1000 y rango (`mail-messages-page.component.ts:88-100,754-768`), saneado de nombre de fichero (`mail-message.ts:260-280`, `file-saver.service.ts:10-19`), `<a download>` con `rel="noopener"` (`file-saver.service.ts:33-39`), sin `innerHTML`/`bypassSecurityTrust`/`localStorage`/`sessionStorage`/`console.*` nuevos; CSRF en `POST sync` y descarga (`mailbox-api.service.ts:139-163`); errores centralizados con cuerpo `Blob` (`error-body.ts:16-65`, `error.interceptor.ts:71-143`) y `SILENCED_ERROR_CODES` acotado a la descarga (`mail-message-detail-dialog.component.ts:413-415`); guarda de ruta y visibilidad por rol (`app.routes.ts:129-134`, `mail-messages-page.component.ts:729,222`); sin cuerpo/`snippet`/`partId`/`sha256` en UI | 1bd04a9 |
 | 9 | Regresión (Bugfix) | n.a. | Feature (HIST-031) | — |
 | 10 | Tests intactos (Refactor) | n.a. | Feature (HIST-031) | — |
-| 11 | Documentación | | | |
-| 12 | Operación | ✅ | Ver sección **Operación**: artefactos de despliegue sin cambios; versiones fijadas por tag+digest (sin `latest`); imagen backend 290 141 041 bytes; `compose config` válido y arranque healthy en 11,527 s; `/actuator/health` y readiness 200; recuperación tras reinicio; fallback SPA de `/mantenimiento/correo/mensajes` → 200 en contenedor temporal; build frontend reproducible bit a bit (`hash_agregado` idéntico en dos builds); 0 secretos nuevos, 0 en imagen; deuda preexistente DEP-009 (bit-reproducibilidad del backend) | df5e1a0 |
-| 13 | Trazabilidad | | | |
+| 11 | Documentación | ✅ | `git diff --stat 6bc562f..HEAD -- frontend/README.md`: +123/−17; sección «Pantalla de correos sincronizados» (ruta/guarda, API y utilidades, selector/sincronización/roles, filtros/URL/listado, detalle/adjuntos, descarga/errores, i18n/pruebas) y actualización de arquitectura, errores, pruebas y e2e; `git diff --stat 6bc562f..HEAD -- backend/README.md docs/api` vacío (sin cambios de API) | 1bd04a9 |
+| 12 | Operación | ✅ | Ver sección **Operación**: artefactos de despliegue sin cambios; versiones fijadas por tag+digest (sin `latest`); imagen backend 290 141 041 bytes; `compose config` válido y arranque healthy en 11,527 s; `/actuator/health` y readiness 200; recuperación tras reinicio; fallback SPA de `/mantenimiento/correo/mensajes` → 200 en contenedor temporal; build frontend reproducible bit a bit (`hash_agregado` idéntico en dos builds); 0 secretos nuevos, 0 en imagen; deuda preexistente DEP-009 (bit-reproducibilidad del backend). Vigente: `git diff --stat df5e1a0..HEAD -- backend/Dockerfile backend/.dockerignore docker-compose.yml .env.example frontend/package.json frontend/package-lock.json backend/pom.xml` vacío (`df5e1a0..HEAD` solo cambia `docs/reports/REPORT-031.md`) | df5e1a0 |
+| 13 | Trazabilidad | pendiente (review) | Origen `HIST-031` → `DESIGN-031` (G1) → commits `afba092..1bd04a9` → 658 pruebas unitarias + `e2e/mail-messages.spec.ts` (20 casos) → `REPORT-031` → PR #25 OPEN; cadena completa, revisión técnica/PR corresponde a `review` | — |
 
 ## Hallazgos abiertos
 
@@ -43,18 +43,24 @@ Origen · Loop · DESIGN · PR / rama · Commit verificado · Iteraciones (dev n
 |---|---|---|---|
 | DEP-009 | Baja | Empaquetado Maven/Spring Boot no bit-reproducible (preexistente y ajeno a HIST-031): dos builds dan el mismo tamaño de imagen (`290141041` bytes) pero distinto ID y distinta capa de jar; la capa `apk upgrade` depende del repositorio Alpine. Sin hallazgos `DEP-` nuevos en esta etapa. | Deuda técnica preexistente (ADR-004/RSK-017), fuera del diff de HIST-031; no bloquea |
 
+> **Verify (`1bd04a9`) no añade hallazgos nuevos.** Preexistentes fuera del diff de HIST-031, ya registrados en sus informes y con acción planificada: `SEC-014` (Media, `npm audit` 36 = 24 moderate / 12 high, 0 critical, toolchain dev), `SEC-015` (Baja, 29 paquetes con `Latest` mayor), `VAL-025` (Media, 2 `typescript:S2871` en `logs/audit-diff.ts:31,78`). Ninguno bloquea.
+
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-200 a RSK-207 | Riesgos declarados en `DESIGN-031` (errores de descarga como `Blob`, guardado de fichero en pruebas, selector de cuentas paginado, filtros/página en URL, no mostrar cuerpo/`snippet`, nombres de adjunto, estado de sincronización obsoleto, móvil y accesibilidad) | Media/Baja | Mitigaciones implementadas y verificadas en gates 5 y 8 (tests unitarios y `e2e/mail-messages.spec.ts` en escritorio y móvil con axe, teclado y 360 px); sin riesgos nuevos detectados en verify | G1 (`DESIGN-031`), 2026-12-28 |
+
+Sin excepciones `EXC-*` a estándares.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+- `FileSaverService` (`frontend/src/app/core/navigation/file-saver.service.ts:5,40-45`): el object URL se revoca con un `setTimeout` de 1000 ms programado en el bloque `finally` (no de forma inmediata), para evitar revocar antes de que el navegador consuma el `Blob`; el DESIGN/README lo resumen como «revoca en `finally`». Desviación menor aceptada, sin cambio funcional ni de decisión (G1 vigente).
+- `frontend/playwright.config.ts:1-13`: añade `outputDir` en `os.tmpdir()/app-house-lite-playwright-results` (sobrescribible con `PLAYWRIGHT_OUTPUT_DIR`) no previsto en el DESIGN, para que Chromium no cancele descargas en montajes 9p/red (WSL); solo afecta a artefactos de pruebas. Desviación menor aceptada (G1 vigente).
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor técnico, ¿distinto del autor?
+Origen `docs/backlog/HIST-031.md` (CA1–CA11) → `docs/design/DESIGN-031.md` (G1 aprobado 2026-12-28) → commits `afba092`, `81c33f4`, `e35fd39`, `9083e1c`, `b4b18e4`, `b9a3610`, `df5e1a0`, `1bd04a9` → pruebas unitarias (658) y `frontend/e2e/mail-messages.spec.ts` (20 casos desktop/móvil) → `REPORT-031`. PR #25 **OPEN** en `https://github.com/LuisMiguel/app-house-lite/pull/25` (`python3 scripts/repo-state.py`); revisión técnica pendiente por persona distinta del autor (`review`). ADR: ninguno.
 
 ## Operación (solo si aplica)
 
@@ -73,8 +79,45 @@ Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor 
 
 ## Detalle de verificación (solo valores medidos)
 
-Cobertura, duplicación, dependencias (vulnerables / desactualizadas), comandos ejecutados.
+**Comandos ejecutados (commit `1bd04a9`).**
+
+- `npm run verify` en `frontend/`: exit 0 (`eslint .` sin errores; `ng test --configuration ci` 74 ficheros, 658/658; `ng build --configuration production` «Application bundle generation complete. [16.100 seconds]», `Initial total 562.61 kB`, warning de presupuesto 500 kB preexistente, límite de error 1 MB no superado).
+- `npm run e2e -- e2e/mail-messages.spec.ts` en `frontend/`: `1 skipped`, `19 passed (57.3s)` de 20 (desktop 9 pasados + 1 test solo móvil omitido; mobile 10 pasados), 0 fallidos.
+- `python3 scripts/secret-scan.py --base origin/master` y `python3 scripts/secret-scan.py`.
+- `npm audit --json` y `npm outdated --json` en `frontend/`.
+- `sonar-scanner 6.2.1.4610` en `frontend/` con `-Dsonar.projectKey=app-house-lite-frontend -Dsonar.sources=src/app -Dsonar.exclusions=**/*.spec.ts,src/app/core/api/generated/** -Dsonar.working.directory=/tmp/HIST-031/scannerwork -Dsonar.scm.revision=1bd04a9234232752d44628059443a69e0dff384a` → `ANALYSIS SUCCESSFUL` (83 ficheros indexados, 9 ficheros SCM, `CPD calibration finished`); leído con MCP `sonarqube` (proyecto `app-house-lite-frontend`); sin lcov subido (`new_coverage` 0.0).
+- `git diff --stat 6bc562f..HEAD`, `git diff --stat df5e1a0..HEAD`, `git diff --stat` de README/backend/OpenAPI/despliegue/dependencias y `python3 scripts/repo-state.py` (rama `feature/HIST-031-pantalla-mensajes`, HEAD `1bd04a9`, base `6bc562f`, PR #25 OPEN).
+
+**Cobertura (gate 3).** Global: statements 97.91 % (5355/5469), branches 93.53 % (2574/2752), functions 97.54 % (913/936), lines 97.86 % (4394/4490). Ficheros nuevos/modificados (líneas/ramas): `error-body.ts` 90/85.18; `error.interceptor.ts` 98.48/98.14; `file-saver.service.ts` 100/100; `mail-message.ts` 100/100; `mail-messages-query.ts` 100/97.56; `mailbox-api.service.ts` 100/97.67; `mail-messages-page.component.ts` 96.73/86.26; `mail-message-detail-dialog.component.ts` 97.77/91.25; `app.routes.ts` excluido por `frontend/angular.json:110` (cubierto por `app.routes.spec.ts:156-164,488-529` y e2e). Todos ≥ 80 %.
+
+**Duplicación (gate 4).** SonarQube en `1bd04a9`: `new_duplicated_lines_density` 0.74822 % (100 líneas), global 0.7 % (100 líneas, 9 bloques, 7 ficheros), ≤ 5 %. Ficheros nuevos/modificados con duplicación: `mail-account.ts` 15 líneas, `mail-message.ts` 15, `mail-messages-page.component.ts` 13, `mailbox-api.service.ts` 15 (bajo umbral). `ncloc` 12413, `complexity` 1712, `cognitive_complexity` 796 (informativos); `bugs`/`new_bugs` 2/2 = preexistentes `typescript:S2871` en `logs/audit-diff.ts:31,78` (archivo sin cambios vs base, `VAL-025`); `code_smells` 0; `vulnerabilities` 1 preexistente (`typescript:S6268` en `app-icons.service.ts:40`), `new_vulnerabilities` 0; `security_hotspots` 0 / nuevos 0. QG `ERROR` solo por `new_coverage` 0.0 (sin lcov) y `new_violations` 2 (preexistentes fuera del diff); la duplicación cumple.
+
+**Criterios de aceptación (gate 5).**
+
+- CA1 ✅ `npm run verify` exit 0 en `1bd04a9` (lint + 658 tests + build de producción).
+- CA2 ✅ ruta hija `correo/mensajes` con `pathMatch: 'full'`, `moduleAccessGuard('mailbox')` y lazy en `frontend/src/app/app.routes.ts:129-134`; enlace desde cuentas ya existente (`mail-accounts-page.component.ts:255,388`, `mail-account-detail-dialog.component.ts:143`); `app.routes.spec.ts:156-164,488-529`; e2e `opens messages from the accounts link…` (`e2e/mail-messages.spec.ts:686`).
+- CA3 ✅ selector de cuenta y filtros/URL/listado en `mail-messages-page.component.ts:151-163,239-332,345-489`; parseo/serialización canónicos en `mail-messages-query.ts:142-277` (filtros `sender`/`subject`/`from`/`to`, página, tamaño, descarte de inválidos y rango); unit `mail-messages-query.spec.ts` y `mail-messages-page.component.spec.ts`; e2e filtros/URL canónica (`:752`), paginación y cambio de cuenta (`:863`) y móvil con tarjetas/filtros plegables (`:1210`).
+- CA4 ✅ panel de sincronización en `mail-messages-page.component.ts:168-237` (última sincronización, resultado traducido `SUCCESS`/`PARTIAL`/`FAILED`/`UNKNOWN`, correos nuevos, `inProgress` `role="status"`, aviso sin sincronizaciones, error con reintento); normalización `mail-message.ts:200-218`; unit y e2e `:686`/`:1096`.
+- CA5 ✅ detalle con adjuntos (nombre, tipo MIME, tamaño B/KB/MB/GB, estado traducido y tono) en `mail-message-detail-dialog.component.ts:81-186` y `mail-message.ts:157-239`; unit `mail-message.spec.ts` y `mail-message-detail-dialog.component.spec.ts`; e2e `:919` (4 adjuntos y estados).
+- CA6 ✅ descarga `POST .../attachments/{id}/download` con CSRF (`mailbox-api.service.ts:145-151`), progreso por estado (`mail-message-detail-dialog.component.ts:406-432,203-230`), `FileSaverService.save`, recarga del detalle; `ATTACHMENT_DOWNLOAD_TIMEOUT` (504) y `MAIL_ACCOUNT_NOT_AVAILABLE` (409) con mensaje y reintento (`:501-513`); unit dialog spec; e2e descarga presente/purgada (`:982`) y timeout/409 con reintento correcto (`:1036`).
+- CA7 ✅ `canWrite` y botón «Sincronizar ahora» solo para `ADMIN` (`mail-messages-page.component.ts:729,222-236`), lanzamiento con aviso y refresco (`:829-852`), `SYNC_IN_PROGRESS` explicado por interceptor/i18n; `READER` sin botón; unit page spec; e2e `:1096` (ADMIN, 202, aviso, refresco, `SYNC_IN_PROGRESS`) y `:1160` (`READER`).
+- CA8 ✅ sin cuerpo ni `snippet`: normalización sin `snippet` (`mail-message.ts:118-155,178-198`), plantillas solo metadatos/adjuntos; unit `mail-message.spec.ts:77-91`, `mail-message-detail-dialog.component.spec.ts:163`; e2e `:739` (sin `SNIPPET-SECRETO`) y `:948-950` (sin `snippet`, `partId`, `sha256`).
+- CA9 ✅ estados con componentes compartidos (`mail-messages-page.component.ts:138-149,176-180,334-343`; diálogo `:77-81`); 404/401/403 en interceptor central (`error.interceptor.ts:76-83,96-115`); unit y e2e `:1195` (404 → `/not-found`).
+- CA10 ✅ 658 unitarias y `frontend/e2e/mail-messages.spec.ts` en escritorio/móvil con API simulada (filtros, paginación, detalle/estados, descarga, timeout/409, sincronización manual/roles, 404, accesibilidad); `AxeBuilder` sin violaciones serious/critical (`:597-603`), teclado/foco visible (`:554-555,608-612,651-652,773-776,931-937`) y 360 px (`:1210`); ejecución 19 passed / 1 skipped.
+- CA11 ✅ cobertura nuevo/modificado ≥ 85.18 % ramas y ≥ 90 % líneas; textos visibles/`aria-label` por `transloco` con `translation-catalog.spec.ts` (658 tests pasan); sin secretos nuevos (`secret-scan --base origin/master`: 0 confirmados, 0 `.env`, 7 literales solo de prueba, 0 lint en líneas añadidas).
+
+**Seguridad (gates 6–8).**
+
+- Secretos (gate 6): diff vs `origin/master` (merge-base `6bc562f`): 0 confirmados; 7 valores literales solo en tests (`e2e/mail-messages.spec.ts:20`, `mail-message-detail-dialog.component.spec.ts:135`, `mail-messages-page.component.spec.ts:749`, `mailbox-api.service.spec.ts:409,424,447,458`); escaneo completo: 1 coincidencia preexistente fuera del diff (`backend/src/test/java/com/apphouse/mailbox/infrastructure/config/MailboxSettingsTest.java:84`, `credenciales-en-url`) y 69 literales a revisar preexistentes; Sonar `security_hotspots`/nuevos 0; config/despliegue sin cambios.
+- Dependencias (gate 7): `npm audit --json` en `frontend/`: `critical 0`, `high 12`, `moderate 24`, `total 36` (prod 125 / dev 764), todas en dependencias de desarrollo/toolchain; `npm outdated --json`: 29 paquetes con `Latest` mayor (informativo/Baja; preexistente `SEC-015`); manifiestos sin cambios → OSV no aplica (DESIGN-031); Sonar `new_vulnerabilities` 0. Preexistentes `SEC-014` (Media) y `SEC-015` (Baja).
+- Lectura de seguridad (gate 8): validación estricta de URL/query (`mail-messages-query.ts:59-153`), formulario con máx. 500/1000 y rango (`mail-messages-page.component.ts:88-100,754-768`), saneado de nombre de fichero (`mail-message.ts:260-280`, `file-saver.service.ts:10-19`), `<a download>` con `rel="noopener"` (`file-saver.service.ts:33-39`), sin `innerHTML`/`bypassSecurityTrust`/`localStorage`/`sessionStorage`/`console.*` nuevos; CSRF en `POST sync` y descarga (`mailbox-api.service.ts:139-163`); errores centralizados con cuerpo `Blob` (`error-body.ts:16-65`, `error.interceptor.ts:71-143`) y `SILENCED_ERROR_CODES` acotado a la descarga (`mail-message-detail-dialog.component.ts:413-415`); guarda de ruta y visibilidad por rol (`app.routes.ts:129-134`, `mail-messages-page.component.ts:729,222`); sin cuerpo/`snippet`/`partId`/`sha256` en UI.
+
+**Documentación (gate 11).** `git diff --stat 6bc562f..HEAD -- frontend/README.md` → +123/−17; secciones nuevas/actualizadas: «Pantalla de correos sincronizados», arquitectura (`features/mailbox`, `FileSaverService`, `error-body`), errores (`Blob`/5xx silenciado), pruebas y e2e; `git diff --stat 6bc562f..HEAD -- backend/README.md docs/api` vacío (sin cambios de API).
+
+**Operación (gate 12).** Sección de `devops` medida en `df5e1a0`; `git diff --stat df5e1a0..HEAD -- backend/Dockerfile backend/.dockerignore docker-compose.yml .env.example frontend/package.json frontend/package-lock.json backend/pom.xml` vacío y `git diff --stat df5e1a0..HEAD` solo `docs/reports/REPORT-031.md` → vigente.
+
+**Dependencias desactualizadas (informativo/Baja).** 29 paquetes con `Latest` mayor en `npm outdated --json` (Angular 21→22, TypeScript 5.9→7.1, Vitest 4.1→5.1, jsdom 26→31, `postcss` 8.5.6→8.5.35, etc.), `Wanted = Current`, sin vulnerabilidad crítica (preexistente `SEC-015`).
 
 ## Historial
 
-- it.1 (fecha): resultado y motivo en una línea.
+- it.1 (2026-12-28): verify — gates 1–8 y 11 ✅ (9–10 n.a. Feature; 12 vigente desde `df5e1a0`; 13 pendiente review); 658/658 unitarias, 19 passed / 1 skipped e2e; cobertura nuevo/modificado ≥ 85.18 % ramas y ≥ 90 % líneas (global 97.86 % líneas); duplicación nueva 0.748 %; 0 secretos nuevos; 0 vulnerabilidades críticas; CA1–CA11 ✅; sin hallazgos nuevos; preexistentes DEP-009 (Baja), SEC-014 (Media), SEC-015 (Baja), VAL-025 (Media); RESULTADO: OK.
