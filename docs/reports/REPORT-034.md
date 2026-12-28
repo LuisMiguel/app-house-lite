@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-034 (despliegue conjunto de frontend, backend y PostgreSQL) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Pendiente de verify y review |
-| **Verificado (ver Gates)** | Pendiente de verify y review · hallazgos abiertos: B = 1 (DEP-014) |
-| **Debes mirar tú** | Pendiente de verify y review |
+| **Recomendación del agente** | **Aprobado con observaciones**: sin Crítico/Alto ni gates fallidos; quedan 2 hallazgos Baja (DEP-014 y REV-033) con acción planificada. Condición previa al merge (no al cambio): abrir la PR y obtener la revisión técnica de una persona distinta del autor (git.md). |
+| **Verificado (ver Gates)** | Gates 1–8, 11 y 13 en verde sobre `e1f7ed2` (verify); gate 12 cumplido en `9656433` (devops). Review reverificó que el diff `e1f7ed2..HEAD` de `backend/src`, `backend/pom.xml`, `frontend/src`, `frontend/package.json` está vacío (solo cambió el REPORT en `1116d60`): lo medido sigue vigente. Hallazgos abiertos: B = 2 (DEP-014, REV-033). Sin excepciones propuestas. |
+| **Debes mirar tú** | 1) Abrir la PR (no existe: `gh pr view` no encuentra ninguna para `feature/HIST-034-deployment`) vinculada a HIST-034/DESIGN-034 y conseguir la revisión técnica de una persona distinta del autor de los commits (`lld16f` en `git log`). 2) Decidir si aceptas DEP-014 (Baja: imagen frontend no reproducible bit a bit por `apk upgrade`, coherente con ADR-004/RSK-017; acción: fijar paquetes o `SOURCE_DATE_EPOCH`). 3) Aceptar REV-033 (Baja: commit `7fab1e1` sin `(HIST-034)` en el mensaje; no se reescribe historia). 4) La propia decisión G2 debe tomarla alguien distinto de quien generó el cambio. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(pendiente: la registra el agente tras tu respuesta)_ |
 
 ## Metadatos
 
-Origen: HIST-034 · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-034.md` · PR / rama: sin PR; rama `feature/HIST-034-deployment` · Commit verificado: `e1f7ed2` (código y artefactos de despliegue sin cambios desde `9656433`; el único cambio posterior es este REPORT) · Iteraciones: devops 2 (segunda invocación de cierre); verify 1; review pendiente.
+Origen: HIST-034 · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-034.md` · PR / rama: sin PR; rama `feature/HIST-034-deployment` · Commit verificado: `e1f7ed2` (código y artefactos de despliegue sin cambios desde `9656433`; el único cambio posterior es este REPORT) · Iteraciones: devops 2 (segunda invocación de cierre); verify 1; review 1 (2026-12-28).
 
 ## Gates
 
@@ -42,20 +42,37 @@ Origen: HIST-034 · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | DEP-014 | Baja | Imagen frontend no reproducible bit a bit: dos builds `--no-cache` dan tamaño idéntico pero distinto ID/capas por la capa `apk upgrade`. Coherente con ADR-004/RSK-017. | Deuda técnica: fijar estado de paquetes o `SOURCE_DATE_EPOCH`; no bloquea. |
+| REV-033 | Baja | Trazabilidad en git: 6 de los 7 commits citan `(HIST-034)` en el mensaje; `7fab1e1 docs: add DESIGN-034` no cita el origen (solo el artefacto). Formato `tipo: descripción` correcto y commit relacionado con la historia. | En próximos commits citar `(HIST-ID)`; no reescribir historia; no bloquea. |
 
-Verify no abre hallazgos nuevos de calidad ni seguridad (`VAL-`/`SEC-`). Los 8 issues abiertos de SonarQube (incluidas 2 vulnerabilidades `java:S4502` y `java:S3330` en `SecurityConfiguration.java:120-121`) son preexistentes, fechados 2026-12-20 a 2026-12-26 y fuera del diff de HIST-034; ninguno en los ficheros modificados.
+Verify no abre hallazgos nuevos de calidad ni seguridad (`VAL-`/`SEC-`). Los 8 issues abiertos de SonarQube (incluidas 2 vulnerabilidades `java:S4502` y `java:S3330` en `SecurityConfiguration.java:120-121`) son preexistentes, fechados 2026-12-20 a 2026-12-26 y fuera del diff de HIST-034; ninguno en los ficheros modificados. Review no abre hallazgos Crítico/Alto; solo REV-033 (Baja) por la cita del origen en el primer commit.
 
 ## Riesgos abiertos y excepciones
 
-Verify no propone excepciones. Riesgos del DESIGN-034 (RSK-226 a RSK-230) y ADR-004/RSK-017: mitigaciones verificadas en gates 4–8 y 12 (CSP sin `unsafe-eval`/scripts inline y smoke; cabeceras conservadas por Nginx; límites 26m/35s coherentes con 25 MiB/30 s; tag+digest y OSV sin hallazgos; solo Nginx publica puerto). Pendiente de review.
+Verify no propone excepciones y review tampoco: no hay excepciones que aprobar en G2. Riesgos del DESIGN-034 (RSK-226 a RSK-230) y ADR-004/RSK-017, con mitigación comprobada por lectura en review además de los gates 4–8 y 12:
+
+| Riesgo | Mitigación en código/docs | Estado |
+|---|---|---|
+| RSK-226 (CSP incompatible o laxa) | `frontend/nginx/security-headers.conf:4` (`script-src 'self'`, `style-src 'self' 'unsafe-inline'`, sin `unsafe-eval`/scripts inline); smoke valida la CSP y los assets (`scripts/smoke-compose.py:36-47`). | Mitigado |
+| RSK-227 (proxy TLS mal configurado) | Mapas para `X-Forwarded-Proto/Host/Port` y `Host` en `frontend/nginx/default.conf:8-46,65-70`; documentado en `docs/operations/despliegue.md` §3–§4; `APP_BIND_ADDR=127.0.0.1` por defecto (`.env.example:14`). | Mitigado |
+| RSK-228 (límites Nginx vs adjuntos) | `client_max_body_size 26m` y timeouts 5s/35s (`frontend/nginx/default.conf:57,72-74`) coherentes con 25 MiB/30 s y relación documentada (`.env.example:175-191`). | Mitigado |
+| RSK-229 (disponibilidad/vulnerabilidades de imágenes base) | Tags+digest (`frontend/Dockerfile:7,18`; `docker-compose.yml:131`); capa `apk upgrade` (`frontend/Dockerfile:22-24`); OSV final `No issues found` (Operación); DEP-014 documentado (reproducibilidad por ID, tamaño idéntico). | Mitigado; resto en DEP-014 |
+| RSK-230 (confianza en cabeceras reenviadas) | Solo `nginx` publica puerto (`docker-compose.yml:100-101`); `backend` con `expose` sin `ports` en `app-net` (`12-14,159-164`); advertencia en `docs/operations/despliegue.md:23-27`. | Mitigado |
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna. La capa `USER root` + `RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*` en `frontend/Dockerfile:22-23` responde a ADR-004/RSK-229 para corregir las vulnerabilidades de la base.
+Ninguna. La capa `USER root` + `RUN apk upgrade --no-cache && rm -rf /var/cache/apk/*` en `frontend/Dockerfile:22-23` responde a ADR-004/RSK-229 para corregir las vulnerabilidades de la base (el runtime final vuelve a `USER 101:101` en `frontend/Dockerfile:33`). Review confirma que está registrada con su justificación, que el resto de artefactos sigue el DESIGN (topología, Nginx, cabeceras, límites, `.env.example`, guía y smoke), que no cambia ninguna decisión de diseño y que no invalida G1.
 
 ## Trazabilidad y PR
 
-HIST-034 → DESIGN-034 (aprobado G1) → commits `7fab1e1` (diseño), `e4615fb` (backend + test), `b159060` (`.env.example`), `106866e` (docs/READMEs), `9656433` (artefactos de despliegue + smoke), `e1f7ed2` (REPORT) → tests `ForwardedHeadersOAuthRedirectIntegrationTest` y `scripts/smoke-compose.py` → REPORT-034. PR: pendiente (sin número, autor, revisor ni revisión; no se inventa).
+HIST-034 → DESIGN-034 (aprobado G1) → commits `7fab1e1` (diseño; sin `(HIST-034)` en el mensaje, REV-033), `e4615fb` (backend + test), `b159060` (`.env.example`), `106866e` (docs/READMEs), `9656433` (artefactos de despliegue + smoke), `e1f7ed2` (REPORT), `1116d60` (REPORT) → tests `ForwardedHeadersOAuthRedirectIntegrationTest` (`backend/src/test/java/com/apphouse/auth/infrastructure/security/ForwardedHeadersOAuthRedirectIntegrationTest.java`) y `scripts/smoke-compose.py` → REPORT-034.
+
+- Origen: `docs/backlog/HIST-034.md` (CA1–CA11).
+- Diseño: `docs/design/DESIGN-034.md` (G1 aprobado por Luis Miguel, Product Owner, 2026-12-28).
+- ADR aplicables (no se crea uno nuevo): ADR-019, ADR-004, ADR-023.
+- Código/artefactos: `docker-compose.yml`, `frontend/Dockerfile`, `frontend/.dockerignore`, `frontend/nginx/default.conf`, `frontend/nginx/security-headers.conf`, `backend/src/main/resources/application.yml` (`38-41`), `.env.example`, `scripts/smoke-compose.py`.
+- Documentación: `docs/operations/despliegue.md`, `backend/README.md`, `frontend/README.md`.
+- Report: `docs/reports/REPORT-034.md`.
+- **PR: ausente.** `gh pr view` (sobre `feature/HIST-034-deployment`) responde `no pull requests found for branch`; no hay número, autor de PR, revisores ni revisión técnica. El merge exige PR abierta y revisada por una persona distinta del autor (`docs/framework/standards/git.md`), y el autor de los commits en `git log` es `lld16f`. No se inventan datos de PR.
 
 ## Operación (solo si aplica)
 
@@ -158,7 +175,27 @@ Verify it.1 sobre HEAD `e1f7ed2` (código y artefactos de despliegue idénticos 
 - `git diff --stat 18fb914..HEAD -- backend/README.md frontend/README.md` → `backend/README.md` +35/−31 y `frontend/README.md` +40; `grep` de los nombres nuevos en ambos README confirma `docs/operations/despliegue.md`, `frontend/Dockerfile`, Nginx, `APP_FRONTEND_IMAGE_TAG`, `smoke-compose.py` y cabeceras. `docs/operations/despliegue.md` cubre topología, `.env`, origen público/proxy TLS, URIs de Google, Nginx, Compose, recuperación, copia/restauración y smoke. Sin cambios de API ni OpenAPI en el diff.
 - Trazabilidad: `HIST-034.md` → `DESIGN-034.md` (G1 aprobado) → commits de la rama → tests `ForwardedHeadersOAuthRedirectIntegrationTest` y `scripts/smoke-compose.py` → `REPORT-034.md`. PR pendiente (sin número ni revisor; no se inventa).
 
+## Revisión
+
+Fecha: 2026-12-28. Modo: revisión documental sobre `HEAD` `1116d60`; no se repiten mediciones de verify ni devops.
+
+- **Reverificación:** `git diff --stat e1f7ed2..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` → vacío; único cambio desde lo verificado: `docs/reports/REPORT-034.md` (+57/−15 en `1116d60`). Código y artefactos de despliegue siguen siendo los medidos (`e1f7ed2` / `9656433`).
+- **Coherencia diseño ↔ código ↔ documentación (lectura):**
+  - `docker-compose.yml`: servicios `postgres`/`backend`/`nginx`; `depends_on` con `condition: service_healthy` (`9-11,96-98`); solo `nginx` publica puerto (`100-101`); `backend` con `expose: 8080` sin `ports` (`12-14`); endurecimiento y límites de `nginx` (`109-118`); `postgres` fijado por digest (`131`) con `postgres-data` (`136-137`); `attachments-data` en backend (`65-66`); `restart: unless-stopped` (`73,108,144`); red `app-net` sin `internal: true` documentada (`159-164`). Coincide con DESIGN §§1 y 5.
+  - `frontend/Dockerfile`: build `node:22.24.0-alpine@sha256:…` (`7`), runtime `nginx/nginx-unprivileged:1.30.9-alpine@sha256:…` (`18`), capa de parcheo (`22-24`), copia de `default.conf` y `security-headers.conf` (`27-28`), build a `/usr/share/nginx/html` con `101:101` (`31`), `USER 101:101` (`33`), `EXPOSE 8080` (`35`). Coincide con DESIGN §2.
+  - `frontend/nginx/default.conf`: `server_tokens off` (`51`), `client_max_body_size 26m` (`57`), cabeceras de proxy y `Host`/`X-Forwarded-Proto/Host/Port` con mapas (`8-46,65-70`), `proxy_redirect off` y timeouts 5s/35s (`71-74`), `/healthz` (`77-82`), `index.html` `no-store` (`85-89`), assets con hash `immutable` (`93-97`), proxy de `/api/`, `/oauth2/`, `/login/oauth2/`, `/logout` (`100-118`), fallback SPA (`121-124`). `security-headers.conf:4-8` contiene CSP sin scripts inline ni `unsafe-eval`, `nosniff`, `Referrer-Policy`, `X-Frame-Options DENY`/`frame-ancestors 'none'` y HSTS condicional (`default.conf:14-17`). Coincide con DESIGN §2.
+  - `backend/src/main/resources/application.yml:38-41`: `server.request.header.forwarded.strategy: web-server`; test `ForwardedHeadersOAuthRedirectIntegrationTest.java:31-73` cubre propiedad de arranque, `X-Forwarded-Proto/Host/Port`, puerto no estándar `8443` y fallback sin cabeceras. Coincide con DESIGN §3.
+  - `.env.example`: `APP_FRONTEND_IMAGE_TAG=0.1.0` (`22`), comentarios de publicación solo Nginx (`7-18`), relación 25 MiB/30 s con Nginx (`175-191`), secretos vacíos (`37-41,53-54,68,88,95`). `frontend/.dockerignore` excluye `.env`, `*.env`, `.env.*` y artefactos (`1-10`).
+  - Documentación: `docs/operations/despliegue.md` cubre topología, `.env`, origen público/proxy TLS, URIs de Google, Nginx, Compose, recuperación, copias y regeneración desde Gmail, y prueba de humo (§1–§9); `backend/README.md` (+35/−31) y `frontend/README.md` (+40) actualizados. Sin cambios de API ni OpenAPI.
+  - `scripts/smoke-compose.py`: comprobaciones de CA9 sin imprimir cookies/tokens (`20-21`), `NoRedirect` (`50-57`), CSP (`36-47`), CSRF (`280-311`), salida 0 solo si todo pasa (`315-319`).
+- **Trazabilidad (gate 13):** cadena `HIST-034.md` → `DESIGN-034.md` (G1 aprobado) → commits `7fab1e1..1116d60` → código/artefactos y tests → `REPORT-034.md` completa y con referencias. Eslabón **PR ausente**: no hay PR abierta para la rama; es condición previa al merge (git.md), no un fallo de código. Desviaciones: solo la capa `apk upgrade` (documentada con ADR-004/RSK-229) y ningún cambio de decisión que invalide G1.
+- **Commits:** formato `tipo: descripción` correcto en los 7 commits y todos pertenecen a HIST-034; 6 citan `(HIST-034)` y `7fab1e1` no lo hace → REV-033 (Baja).
+- **PR:** sin PR (ver Trazabilidad y PR). No consta autor de PR, revisores ni revisión; el autor de los commits en `git log` es `lld16f`.
+- **Omissiones:** no aplica; Feature con Operación ejecutada.
+- **Resultado:** sin hallazgos Crítico/Alto abiertos ni gates fallidos; observaciones Baja DEP-014 y REV-033. Recomendación: **Aprobado con observaciones**, condicionado a abrir la PR y obtener revisión técnica de una persona distinta del autor antes del merge.
+
 ## Historial
 
 - it.1 (2026-12-28): devops completa medidas en `dind`, gate 12 cumplido, creación de REPORT-034; queda DEP-014 (Baja) y pendiente verify/review/G2.
 - it.2 (2026-12-28): verify completa gates 1–8, 11 y 13 sobre `e1f7ed2` (código y despliegue sin cambios desde `9656433`): `mvn verify` 1078/0, JaCoCo global 97.2 % y check OK, Sonar duplicación 1.1 % global / 0.46 % new con 0 hotspots, OSV deps 0 y OSV imágenes `No issues found`, `secret-scan` 0, CA1–CA11 verificados, documentación al día; sin hallazgos nuevos; gate 12 vigente en `9656433`. Queda review y G2.
+- it.3 (2026-12-28): review revisa DESIGN-034, REPORT-034 y coherencia del diff; reverificación `e1f7ed2..HEAD` de código/manifiestos vacía (solo REPORT); trazabilidad completa salvo PR ausente; abre REV-033 (Baja) y mantiene DEP-014 (Baja); sin Crítico/Alto ni excepciones; ficha G2 con recomendación **Aprobado con observaciones**.
