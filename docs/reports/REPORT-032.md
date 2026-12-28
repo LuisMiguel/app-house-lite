@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-032 (Pantalla de filtros de correo y procesadores) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Aprobado / Aprobado con observaciones / Rechazado → vuelve a: … · Motivo en una línea |
-| **Verificado (ver Gates)** | N de N gates cumplidos · hallazgos abiertos: C/A/M/B = 0/0/n/n |
-| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, lo no medible> |
+| **Recomendación del agente** | **Aprobado con observaciones** (sin retorno obligatorio) · Motivo: gates 1–8 y 11–13 cumplidos (9–10 n.a. Feature), sin hallazgos Crítico/Alto; código sin cambios tras verify (`git diff --stat e3b72f4..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío); riesgos RSK-208–RSK-217 mitigados; abiertos con acción planificada: `SEC-018` (Media) y `REV-031` (Baja), ambos no bloqueantes; sin excepciones `EXC-*`; pendientes revisión técnica de PR #26 por persona distinta del autor y decisión G2 |
+| **Verificado (ver Gates)** | 11/11 gates aplicables cumplidos (9–10 n.a. Feature): gates 1–8 y 11 medidos por verify en `e3b72f4`; gate 12 por devops en `9f06af4` (sin cambios de código/config después); gate 13 cumplido por review en `d49d6d1`. Hallazgos abiertos C/A/M/B = 0/0/1/1 (`SEC-018` Media, `REV-031` Baja) · sin excepciones `EXC-*` |
+| **Debes mirar tú** | 1) Revisor técnico de PR #26 (`OPEN`, autor `LuisMiguel`; 0 revisiones): asigna y completa la revisión técnica por persona distinta del autor antes del merge (FRAMEWORK §6, git.md). 2) Riesgos RSK-208 a RSK-217 del `DESIGN-032`: ratifica su aceptación en G2 con las mitigaciones verificadas en gates 5 y 8 (G1 aceptó expresamente RSK-208, 210, 211, 213, 214, 215 y 216; RSK-209, 212 y 217 quedan mitigados en el diseño aprobado). 3) `SEC-018` (Media, preexistente fuera del diff): 12 avisos altos y 24 moderados de `npm audit` en toolchain de desarrollo, 0 críticos; acción planificada de actualización de toolchain en deuda técnica; no bloquea el gate 7. 4) `REV-031` (Baja): metadatos de trazabilidad perfectibles (descripción de PR #26 desactualizada y sin enlace a `REPORT-032`, ADR-027 con PR «(pendiente)» y commit `e9e8c58` sin `(HIST-032)`); actualizar PR y ADR antes del merge, no bloquea G2. 5) Decisión G2 por persona distinta del autor; `git push`, actualización de la PR y merge son acciones humanas. Sin excepciones pendientes |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-032.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-032.md` + `docs/adr/ADR-027.md` · PR #26 / rama `feature/032-pantalla-filtros` · Commit verificado: `e3b72f4` · Iteraciones: dev 3 (tandas 1–3), devops 1, verify 1
+Origen: `docs/backlog/HIST-032.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-032.md` + `docs/adr/ADR-027.md` · PR #26 / rama `feature/032-pantalla-filtros` · Commit verificado: `e3b72f4` · HEAD de review: `d49d6d1` · Iteraciones: dev 3 (tandas 1–3), devops 1, verify 1, review 1
 
 ## Gates
 
@@ -35,28 +35,55 @@ Origen: `docs/backlog/HIST-032.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
 | 11 | Documentación | ✅ | `backend/README.md:896-897` documenta `GET /accounts` y `/settings`; `frontend/README.md:535-638` documenta ruta, roles, listado, formulario, vista previa, borrado, i18n de 11 ficheros y Playwright; cliente OpenAPI regenerado (8 ficheros con endpoints y modelos nuevos); `translation-catalog.spec.ts` cubre los 11 ficheros; `docs/api/error-codes.md` sin altas | e3b72f4 |
 | 12 | Operación (si aplica) | ✅ | `docker build` + `--no-cache`, `docker compose up -d --wait`/`ps` healthy, readiness 200, reinicio + healthy, `secret-scan.py --base origin/master` 0 secretos, digests fijados verificados (detalle en Operación) | 9f06af4 |
-| 13 | Trazabilidad | Pendiente (`review`) | HIST-032 → DESIGN-032/ADR-027 → código → tests → REPORT → PR #26 | — |
+| 13 | Trazabilidad | ✅ | Review en `d49d6d1`: `docs/backlog/HIST-032.md` (CA1–CA14) → `DESIGN-032` (G1 2026-12-28, commit `e9e8c58`) + `ADR-027` → 14 commits de la rama (todos `tipo: descripción`; 13 citan `(HIST-032)`, `e9e8c58` referencia `DESIGN-032`: `REV-031`) → pruebas backend/frontend y `e2e/mail-filters.spec.ts` (12 pruebas en escritorio y móvil) → `REPORT-032` → PR #26 (`OPEN`, `feature/032-pantalla-filtros`). Sin cambios de código/config tras verify: `git diff --stat e3b72f4..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (`e3b72f4..d49d6d1` solo `docs/reports/REPORT-032.md`). Cadena completa con referencias; metadatos de PR/ADR perfectibles (`REV-031`, Baja) | d49d6d1 |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | SEC-018 | Media | `npm audit` en `frontend/`: 0 vulnerabilidades críticas, pero 12 altas y 24 moderadas en dependencias transitivas de herramientas/desarrollo (`@angular/cli`, `@angular/build`, `vitest`, `jsdom`, `postcss`, `tar`, `undici`, etc.); preexistentes, `package.json`/`package-lock.json` sin cambios en el diff de HIST-032 | No bloquea el gate 7 (0 críticas); planificar actualización de toolchain en deuda técnica |
+| REV-031 | Baja | Metadatos de trazabilidad perfectibles (la cadena origen → DESIGN → ADR → código → tests → REPORT → PR existe): la descripción de PR #26 sigue indicando «Pendiente: tandas 2 y 3 (frontend), devops, verify y review» y no enlaza `REPORT-032`; `ADR-027` mantiene `Pull Request: (pendiente)`; el commit `e9e8c58` (`docs: add DESIGN-032`) no cita `(HIST-032)` en el mensaje. PR #26 sin revisiones (`reviews: []`) | Al actualizar la PR antes del merge: describir el estado final (tandas 1–3, devops, verify, review) y enlazar `docs/reports/REPORT-032.md`; enlazar PR #26 en `ADR-027`; no reescribir `e9e8c58`. No bloquea G2 |
 
-Sin hallazgos `DEP-` nuevos en la etapa de Operación.
+> **Verify (`e3b72f4`) no añade hallazgos nuevos; review (`d49d6d1`) añade solo `REV-031` (Baja, metadatos de PR/ADR).** `SEC-018` (Media) procede de verify, preexistente y fuera del diff; ambos con acción planificada. Sin hallazgos Crítico/Alto ni gates fallidos. Sin hallazgos `DEP-` nuevos en la etapa de Operación.
 
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-208 | Los endpoints de proyección crean dependencia de `mail-filters` con cuentas y grupos y podrían exponer datos no necesarios | Media | Mitigado: DTOs mínimos `{id, name, groupId, groupName}` sin email/token/estado, autorización por módulo y alcance, pruebas de 401/404 y forma de respuesta, `HexagonalArchitectureTest` y ADR-027; verificado en gate 8 (`MailFilterService.java:302-330`, `MailFilterAccountOptionResponse.java:7-11`) | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-209 | Un usuario con rol solo en `mail-filters` no podría obtener cuentas/límites si se reutilizaran endpoints de otros módulos | Media | Mitigado: endpoints propios `GET /api/v1/mail-filters/accounts` y `/settings`; pruebas de servicio/API y e2e con roles `ADMIN`/`READER`/sin rol | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-210 | Fallo o lentitud de `GET /settings` dejaría el formulario sin límites para validar en cliente | Media | Mitigado: fallback documentado 5 min/200 caracteres en `mail-filter.ts` (`normalizeLimits`), aviso no bloqueante y backend como autoridad (`INVALID_PERIODICITY`/`INVALID_REGEX`); pruebas de fallback y error de servidor | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-211 | La compilación de regex en JavaScript puede diferir de Java y un patrón problemático puede ser costoso | Media | Mitigado: longitud comprobada antes de `new RegExp` (`mail-filter.ts:274-287`), `errors.INVALID_REGEX` en asunto, `INVALID_REGEX` silenciado y mapeado al campo; pruebas unitarias y e2e | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-212 | La conversión de periodicidad (minutos/horas/días) podría redondear por debajo del mínimo o desbordar | Media | Mitigado: aritmética entera con entero seguro y validación `>= minPeriodicityMinutes` (`mail-filter.ts:398-400`); ayuda con mínimo y pruebas de límites en las tres unidades | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-213 | El texto de borrado depende de `GET /{id}/summary` y el resumen puede fallar o cambiar | Media | Mitigado: `hasHistory` solo elige el texto; si el resumen falla se usa mensaje genérico que cubre ambos casos; `DELETE` responde 204 y refresca el listado; pruebas con/sin histórico y resumen fallido, e2e de borrado | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-214 | Un 404 en cargas/acciones debe llevar a la pantalla uniforme sin dejar diálogos abiertos | Media | Mitigado: 401/403/404 navegan por `errorInterceptor`, diálogos se cierran con `shouldCloseDialogOnError`; pruebas unitarias de navegación y e2e de 404 a `/not-found` | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-215 | Formulario de criterios largo y tablas/tarjetas en móvil pueden romper accesibilidad o desbordar a 360 px | Media | Mitigado: etiquetas/`aria-label`, errores `role="alert"`, diálogo desplazable, tarjetas `<dl>` y tabla con contenedor; axe, foco/teclado y 360 px en Playwright escritorio y móvil | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-216 | El enlace a ejecuciones apunta a `/mantenimiento/filtros/:id/ejecuciones`, ruta que crea HIST-033 y aún no existe | Baja | Mitigado: enlace con la ruta acordada por HIST-033; e2e comprueba el `href` sin exigir la pantalla destino, que se creará en el siguiente Loop | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+| RSK-217 | Regenerar el cliente OpenAPI requiere el backend local levantado; sin ello quedaría desactualizado | Media | Mitigado: cliente regenerado con `GET /api/v1/mail-filters/accounts` y `/settings` (`core/api/generated/services/mail-filters.service.ts`); `MailFiltersApiService` los consume y README/OpenAPI los documentan | G1 (`DESIGN-032`, 2026-12-28); ratificación G2 pendiente |
+
+Sin excepciones `EXC-*` a estándares. No se detectan riesgos sin mitigar.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+Ninguna detectada. La implementación revisada (backend, frontend, i18n, README/OpenAPI y pruebas) es coherente con `DESIGN-032` y `ADR-027`; no hay cambios que invaliden G1.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor técnico, ¿distinto del autor?
+Cadena completa: `docs/backlog/HIST-032.md` (CA1–CA14) → `docs/design/DESIGN-032.md` (G1 aprobado 2026-12-28; commit `e9e8c58`) + `docs/adr/ADR-027.md` (Aprobado en G1) → 14 commits de la rama (`feat`/`fix`/`test`/`docs`) → pruebas unitarias backend/frontend y `frontend/e2e/mail-filters.spec.ts` (12 pruebas en `desktop-chromium` y `mobile-chromium`) → `docs/reports/REPORT-032.md` → PR #26.
+
+- **Commits**: los 14 cumplen `tipo: descripción` en inglés; 13 citan `(HIST-032)` y `e9e8c58` (`docs: add DESIGN-032`) referencia `DESIGN-032` enlazado al origen (observación Baja en `REV-031`).
+- **PR**: #26 `OPEN` en `https://github.com/LuisMiguel/app-house-lite/pull/26`, rama `feature/032-pantalla-filtros` → `master`; autor `LuisMiguel`; **0 revisiones y 0 revisores solicitados** (`gh pr view` → `reviews: []`): no consta revisor técnico distinto del autor, pendiente antes del merge. `gh pr checks` no reporta checks (el repositorio no tiene workflows CI versionados, según Operación). Descripción desactualizada y sin enlace a `REPORT-032` (`REV-031`).
+- **Reverificación**: `git diff --stat e3b72f4..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; `e3b72f4..d49d6d1` solo cambia `docs/reports/REPORT-032.md`. Lo medido por verify en `e3b72f4` sigue vigente; gate 12 vigente desde `9f06af4` (sin cambios de código/config/despliegue después).
+- **Coherencia revisada (lectura)**: rutas y menú (`app.routes.ts:135-140`, `menu-config.ts:54-59`), endpoints y proyección (`MailFilterController.java:506-549`, `MailFilterService.java:302-330`), API/cliente CSRF (`mail-filters-api.service.ts:29-117`), validaciones y periodicidad (`mail-filter.ts:262-291,398-400,443-447`), formulario (`OPTIMISTIC_LOCK_RELOAD`, aviso de procesador ausente, `version`), listado (resumen y borrado adaptado, activar/desactivar), i18n (11 ficheros, `feature-transloco-loader.ts:17`), README backend/frontend y `e2e/mail-filters.spec.ts` (12 pruebas). Sin cambios de `docs/api/error-codes.md`, `pom.xml`, `package*.json` ni ficheros de despliegue.
+
+## Revisión
+
+- **Alcance**: auditoría de `REPORT-032`, coherencia diseño ↔ código ↔ documentación y trazabilidad (gate 13), sin repetir mediciones de verify ni devops.
+- **Reverificación**: sin cambios de código/config posteriores a `e3b72f4` (solo docs); se reutilizan los resultados de verify y devops citando sus commits.
+- **Gates y hallazgos**: gates 1–8 y 11–13 cumplidos (9–10 n.a. Feature); 0 Críticos, 0 Altos; abiertos `SEC-018` (Media, acción planificada en deuda técnica) y `REV-031` (Baja, metadatos de PR/ADR); sin `EXC-*`.
+- **Riesgos**: RSK-208 a RSK-217 mitigados en diseño, código y pruebas; ratificación de aceptación pendiente en G2.
+- **Omisiones**: `devops` aplica por ser Feature y no se omitió (sección Operación y gate 12 presentes).
+- **Resultado de review**: conforme; ficha G2 preparada con recomendación **Aprobado con observaciones**; sin retorno a etapas anteriores.
 
 ## Operación (solo si aplica)
 
@@ -134,3 +161,4 @@ Aplica: Feature (`HIST-032`) con dos endpoints nuevos de solo lectura en backend
 ## Historial
 
 - it.1 (2026-12-28): verify OK; gates 1–8 y 11 cumplidos (9–10 n.a. Feature, 12 reutilizado de devops en 9f06af4, 13 pendiente de review); hallazgo abierto SEC-018 (Media) por dependencias npm preexistentes; sin Críticos/Altos.
+- it.2 (2026-12-28): review en `d49d6d1`; gate 13 cumplido, sin cambios de código tras verify; abiertos `SEC-018` (Media) y `REV-031` (Baja, metadatos de PR/ADR); riesgos RSK-208–RSK-217 mitigados; sin `EXC-*`; recomendación **Aprobado con observaciones**; pendientes revisión técnica de PR #26 y decisión G2.
