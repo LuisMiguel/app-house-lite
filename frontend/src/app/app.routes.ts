@@ -45,6 +45,12 @@ function loadLogsPage() {
   );
 }
 
+function loadMailAccountsPage() {
+  return import('./features/mailbox/mail-accounts-page.component').then(
+    (module) => module.MailAccountsPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -108,13 +114,13 @@ export const routes: Routes = [
             canActivate: [moduleAccessGuard('access-logs')],
             loadComponent: loadLogsPage,
           },
+          {
+            path: 'correo',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('mailbox')],
+            loadComponent: loadMailAccountsPage,
+          },
         ],
-      },
-      {
-        path: 'mailbox',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.mailbox' },
-        children: [],
       },
       {
         path: 'mail-filters',

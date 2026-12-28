@@ -6,6 +6,10 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ENTITY_TYPES,
 } from '../../features/logs/audit-catalog';
+import {
+  MAIL_ACCOUNT_ERROR_REASONS,
+  MAIL_ACCOUNT_STATUSES,
+} from '../../features/mailbox/mail-account';
 
 type JsonValue = string | JsonObject;
 interface JsonObject {
@@ -23,6 +27,7 @@ const FEATURES = [
   'groups',
   'users',
   'logs',
+  'mailbox',
 ] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
@@ -124,6 +129,18 @@ function getLogsTranslation(
   return getNestedTranslation(logs, section, code);
 }
 
+function getMailboxTranslation(
+  translation: JsonObject,
+  section: string,
+  code: string,
+): string | undefined {
+  const mailbox = translation['mailbox'];
+  if (mailbox === undefined || typeof mailbox === 'string') {
+    return undefined;
+  }
+  return getNestedTranslation(mailbox, section, code);
+}
+
 describe('translation catalog', () => {
   it('extracts all error codes from the documented tables', () => {
     const codes = extractDocumentedErrorCodes();
@@ -193,6 +210,24 @@ describe('translation catalog', () => {
       }
       for (const type of AUDIT_ENTITY_TYPES) {
         expect(getLogsTranslation(logs, 'entityTypes', type), `logs.entityTypes.${type} in ${lang}`).toBeTruthy();
+      }
+    }
+  });
+
+  it('translates every known mailbox status and error reason in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const mailbox = readTranslation(lang, 'mailbox');
+      for (const status of MAIL_ACCOUNT_STATUSES) {
+        expect(
+          getMailboxTranslation(mailbox, 'status', status),
+          `mailbox.status.${status} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const reason of MAIL_ACCOUNT_ERROR_REASONS) {
+        expect(
+          getMailboxTranslation(mailbox, 'lastError', reason),
+          `mailbox.lastError.${reason} in ${lang}`,
+        ).toBeTruthy();
       }
     }
   });
@@ -467,6 +502,80 @@ describe('translation catalog', () => {
         ...ACCESS_LOG_TYPES.map((type) => `logs.accessTypes.${type}`),
         ...AUDIT_ACTIONS.map((action) => `logs.actions.${action}`),
         ...AUDIT_ENTITY_TYPES.map((type) => `logs.entityTypes.${type}`),
+      ],
+      mailbox: [
+        'mailbox.title',
+        'mailbox.subtitle',
+        'mailbox.expiryNotice',
+        'mailbox.readOnly',
+        'mailbox.callback.connected',
+        'mailbox.callback.denied',
+        'mailbox.callback.error',
+        'mailbox.errors.invalidAuthorizationUrl',
+        'mailbox.values.empty',
+        'mailbox.group.none',
+        'mailbox.group.unavailable',
+        'mailbox.status.UNKNOWN',
+        ...MAIL_ACCOUNT_STATUSES.map((status) => `mailbox.status.${status}`),
+        'mailbox.lastError.UNKNOWN',
+        'mailbox.lastErrorHint.MAIL_ACCOUNT_EMAIL_DUPLICATED',
+        'mailbox.lastErrorHint.MAIL_ACCOUNT_EMAIL_MISMATCH',
+        ...MAIL_ACCOUNT_ERROR_REASONS.map((reason) => `mailbox.lastError.${reason}`),
+        'mailbox.table.label',
+        'mailbox.table.name',
+        'mailbox.table.email',
+        'mailbox.table.group',
+        'mailbox.table.status',
+        'mailbox.table.connectedAt',
+        'mailbox.table.lastError',
+        'mailbox.table.actions',
+        'mailbox.table.empty',
+        'mailbox.cards.label',
+        'mailbox.pagination.label',
+        'mailbox.states.loadError',
+        'mailbox.states.detailLoadError',
+        'mailbox.actions.label',
+        'mailbox.actions.create',
+        'mailbox.actions.detail',
+        'mailbox.actions.detailAria',
+        'mailbox.actions.connect',
+        'mailbox.actions.connectAria',
+        'mailbox.actions.reconnect',
+        'mailbox.actions.reconnectAria',
+        'mailbox.actions.edit',
+        'mailbox.actions.editAria',
+        'mailbox.actions.delete',
+        'mailbox.actions.deleteAria',
+        'mailbox.actions.messages',
+        'mailbox.actions.messagesAria',
+        'mailbox.form.createTitle',
+        'mailbox.form.editTitle',
+        'mailbox.form.name',
+        'mailbox.form.group',
+        'mailbox.form.groupAria',
+        'mailbox.form.status',
+        'mailbox.form.statusAria',
+        'mailbox.form.create',
+        'mailbox.form.save',
+        'mailbox.form.saving',
+        'mailbox.delete.confirmTitle',
+        'mailbox.delete.confirmMessage',
+        'mailbox.delete.confirm',
+        'mailbox.delete.hasDataTitle',
+        'mailbox.delete.hasDataMessage',
+        'mailbox.delete.disable',
+        'mailbox.delete.hasDataAlreadyDisabled',
+        'mailbox.detail.title',
+        'mailbox.detail.close',
+        'mailbox.detail.name',
+        'mailbox.detail.email',
+        'mailbox.detail.group',
+        'mailbox.detail.status',
+        'mailbox.detail.createdAt',
+        'mailbox.detail.connectedAt',
+        'mailbox.detail.lastError',
+        'mailbox.detail.lastErrorAt',
+        'mailbox.detail.messages',
       ],
     };
 

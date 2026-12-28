@@ -31,7 +31,6 @@ const MODULES: readonly MeModuleResponse[] = [
 ];
 
 const MODULE_ROUTES: readonly (readonly [string, string])[] = [
-  ['/mailbox', 'Mailboxes'],
   ['/mail-filters', 'Mail filters'],
 ];
 
@@ -130,12 +129,12 @@ describe('app routes', () => {
     }
   });
 
-  it('declares mailbox and mail-filters as parent routes for future child screens', () => {
+  it('removes the legacy /mailbox placeholder and keeps mail-filters as a parent route', () => {
     const layoutRoute = routes.find((route) => route.path === '');
     const mailbox = layoutRoute?.children?.find((route) => route.path === 'mailbox');
     const mailFilters = layoutRoute?.children?.find((route) => route.path === 'mail-filters');
 
-    expect(mailbox?.children).toEqual([]);
+    expect(mailbox).toBeUndefined();
     expect(mailFilters?.children).toEqual([]);
   });
 
@@ -153,6 +152,7 @@ describe('app routes', () => {
       'usuarios',
       'usuarios/:id',
       'registros',
+      'correo',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
@@ -467,6 +467,95 @@ describe('app routes', () => {
     expect(TestBed.inject(Router).url).toBe('/not-found');
     expect(element.querySelector('app-module-placeholder')).toBeNull();
     expect(element.matches('app-not-found')).toBe(true);
+  });
+
+  it('no longer serves the legacy /mailbox placeholder route', async () => {
+    authenticate();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mailbox');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.querySelector('app-module-placeholder')).toBeNull();
+    expect(element.matches('app-not-found')).toBe(true);
+  });
+
+  it('does not capture /mantenimiento/correo/mensajes with the accounts route', async () => {
+    authenticate();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo/mensajes');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.matches('app-not-found')).toBe(true);
+  });
+
+  it('renders the mail accounts page for an authorized user on /mantenimiento/correo', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/groups/tree').flush([
+      {
+        id: 1,
+        name: 'Root',
+        description: 'Root group',
+        createdAt: '2026-01-01T00:00:00Z',
+        version: 1,
+        children: [],
+      },
+    ]);
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush({
+      content: [
+        {
+          id: 5,
+          name: 'Support',
+          email: 'support@example.com',
+          groupId: 1,
+          status: 'CONNECTED',
+          version: 2,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(element.querySelector('app-mail-accounts-page')).not.toBeNull();
+    expect(element.textContent).toContain('Mail accounts');
+    expect(element.textContent).toContain('support@example.com');
+  });
+
+  it('redirects to /forbidden when the user cannot read mailbox', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'mailbox', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/mailbox/accounts?page=0&size=20');
   });
 
   it('redirects anonymous users from protected routes to login and keeps the return URL', async () => {
