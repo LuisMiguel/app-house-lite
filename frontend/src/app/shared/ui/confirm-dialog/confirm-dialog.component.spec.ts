@@ -66,4 +66,18 @@ describe('ConfirmDialogComponent', () => {
     expect(buttons[1]?.textContent).toContain('Confirm');
     expect(fixture.componentInstance).toBeTruthy();
   });
+
+  it('interpolates message parameters when provided', async () => {
+    create({
+      messageKey: 'mailFilters.executions.confirm.reprocessMessageMessage',
+      messageParams: { subject: 'Factura 102' },
+    });
+    const fixture = TestBed.createComponent(ConfirmDialogComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('mat-dialog-content')?.textContent).toContain(
+      'Only the email "Factura 102" will be reprocessed in this filter.',
+    );
+  });
 });
