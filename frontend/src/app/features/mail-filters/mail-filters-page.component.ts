@@ -219,7 +219,7 @@ function isValidVersion(value: unknown): value is number {
                       <mat-slide-toggle
                         [checked]="filter.active"
                         [disabled]="togglingId() === filter.id"
-                        [attr.aria-label]="
+                        [aria-label]="
                           'mailFilters.actions.toggleAria'
                             | transloco: { name: filterLabel(filter) }
                         "
@@ -324,7 +324,7 @@ function isValidVersion(value: unknown): value is number {
                           <mat-slide-toggle
                             [checked]="filter.active"
                             [disabled]="togglingId() === filter.id"
-                            [attr.aria-label]="
+                            [aria-label]="
                               'mailFilters.actions.toggleAria'
                                 | transloco: { name: filterLabel(filter) }
                             "
