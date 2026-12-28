@@ -19,6 +19,12 @@ const TEST_TRANSLATIONS: Translation = {
     GROUP_HAS_CHILDREN: 'A group with subgroups cannot be deleted',
     GROUP_HAS_USERS: 'A group with assigned users cannot be deleted',
     GROUP_ROOT_PROTECTED: 'The root group cannot be moved or deleted',
+    INVALID_REGEX: 'The regular expression pattern is invalid or too long.',
+    MAIL_FILTER_NAME_DUPLICATED: 'A filter with that name already exists in this account.',
+    PROCESSOR_NOT_FOUND: 'The selected processor does not exist.',
+    INVALID_PERIODICITY: 'The periodicity is below the allowed minimum.',
+    MAIL_FILTER_ACCOUNT_DISABLED:
+      'A filter whose mail account is disabled cannot be enabled.',
   },
   menu: {
     title: 'Main menu',
