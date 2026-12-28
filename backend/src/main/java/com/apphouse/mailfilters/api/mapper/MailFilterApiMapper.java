@@ -2,9 +2,11 @@ package com.apphouse.mailfilters.api.mapper;
 
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailfilters.api.dto.AttachmentCriteriaDto;
+import com.apphouse.mailfilters.api.dto.MailFilterAccountOptionResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterCriteriaDto;
 import com.apphouse.mailfilters.api.dto.MailFilterExecutionPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterExecutionResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterLimitsResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterMatchMessageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterMatchPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterPageResponse;
@@ -17,9 +19,11 @@ import com.apphouse.mailfilters.api.dto.TextCriterionDto;
 import com.apphouse.mailfilters.domain.model.AttachmentCriteria;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
 import com.apphouse.mailfilters.domain.model.MailFilter;
+import com.apphouse.mailfilters.domain.model.MailFilterAccountOption;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
 import com.apphouse.mailfilters.domain.model.MailFilterExecutionPage;
 import com.apphouse.mailfilters.domain.model.MailFilterExecutionView;
+import com.apphouse.mailfilters.domain.model.MailFilterLimits;
 import com.apphouse.mailfilters.domain.model.MailFilterRun;
 import com.apphouse.mailfilters.domain.model.MailFilterRunPage;
 import com.apphouse.mailfilters.domain.model.MailFilterSummary;
@@ -83,6 +87,22 @@ public class MailFilterApiMapper {
 
     public List<ProcessorResponse> toProcessorResponses(List<String> codes) {
         return codes.stream().map(ProcessorResponse::new).toList();
+    }
+
+    public List<MailFilterAccountOptionResponse> toAccountOptionResponses(
+            List<MailFilterAccountOption> options) {
+        return options.stream()
+                .map(option -> new MailFilterAccountOptionResponse(
+                        option.id(),
+                        option.name(),
+                        option.groupId(),
+                        option.groupName()))
+                .toList();
+    }
+
+    public MailFilterLimitsResponse toLimitsResponse(MailFilterLimits limits) {
+        return new MailFilterLimitsResponse(
+                limits.minPeriodicityMinutes(), limits.regexMaxLength());
     }
 
     public MailFilterRunResponse toRunResponse(MailFilterRun run) {
