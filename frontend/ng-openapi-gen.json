@@ -1,5 +1,5 @@
 {
-  "input": "http://localhost:8080/v3/api-docs",
+  "input": "../docs/api/openapi.json",
   "output": "src/app/core/api/generated",
   "module": false,
   "templates": "ng-openapi-gen-templates"
