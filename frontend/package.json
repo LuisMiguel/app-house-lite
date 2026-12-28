@@ -16,8 +16,9 @@
     "lint": "eslint .",
     "test": "ng test",
     "test:ci": "ng test --configuration ci",
-    "verify": "npm run lint && npm run test:ci && npm run build:prod",
+    "verify": "npm run lint && npm run api:check && npm run test:ci && npm run build:prod",
     "api:generate": "ng-openapi-gen --config ng-openapi-gen.json",
+    "api:check": "node scripts/check-openapi-client.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
