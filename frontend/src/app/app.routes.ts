@@ -51,6 +51,12 @@ function loadMailAccountsPage() {
   );
 }
 
+function loadMailMessagesPage() {
+  return import('./features/mailbox/mail-messages-page.component').then(
+    (module) => module.MailMessagesPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -119,6 +125,12 @@ export const routes: Routes = [
             pathMatch: 'full',
             canActivate: [moduleAccessGuard('mailbox')],
             loadComponent: loadMailAccountsPage,
+          },
+          {
+            path: 'correo/mensajes',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('mailbox')],
+            loadComponent: loadMailMessagesPage,
           },
         ],
       },

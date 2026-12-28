@@ -153,12 +153,15 @@ describe('app routes', () => {
       'usuarios/:id',
       'registros',
       'correo',
+      'correo/mensajes',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
       expect(child.canActivate).toHaveLength(1);
       expect(child.canActivate?.[0]).toBeTypeOf('function');
     }
+    expect(children.find((route) => route.path === 'correo')?.pathMatch).toBe('full');
+    expect(children.find((route) => route.path === 'correo/mensajes')?.pathMatch).toBe('full');
     expect(layoutRoute?.children?.some((route) => route.path === 'modules')).toBe(false);
   });
 
@@ -482,16 +485,40 @@ describe('app routes', () => {
     expect(element.matches('app-not-found')).toBe(true);
   });
 
-  it('does not capture /mantenimiento/correo/mensajes with the accounts route', async () => {
+  it('renders the mail messages page for an authorized user on /mantenimiento/correo/mensajes', async () => {
     authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/mantenimiento/correo/mensajes');
     harness.detectChanges();
     await harness.fixture.whenStable();
     const element = harness.routeNativeElement as HTMLElement;
 
-    expect(TestBed.inject(Router).url).toBe('/not-found');
-    expect(element.matches('app-not-found')).toBe(true);
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/correo/mensajes');
+    expect(element.querySelector('app-mail-messages-page')).not.toBeNull();
+  });
+
+  it('redirects to /forbidden when the user cannot read mailbox messages', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'mailbox', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/correo/mensajes');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/mailbox/accounts?page=0&size=100');
   });
 
   it('renders the mail accounts page for an authorized user on /mantenimiento/correo', async () => {
