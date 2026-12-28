@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 12 de 12 gates aplicables cumplidos (1–8, 11, 12 y 13; 9–10 n.a.) · hallazgos abiertos: C/A/M/B = 0/0/1/1 |
 | **Debes mirar tú** | 1) Revisor técnico de la PR #24: no hay revisiones ni revisor asignado; el autor es `LuisMiguel`, así que la revisión técnica y la decisión G2 deben ser de una persona distinta. 2) VAL-026 (Media): 4 `S2699` en `mail-accounts-page.component.spec.ts` (Sonar QG `ERROR` por `new_violations`=8); acepta la acción planificada (aserción explícita o falso positivo justificado). 3) REV-029 (Baja): actualizar la descripción de la PR con el estado de las etapas y el enlace a `REPORT-030.md` antes del merge. 4) Riesgos RSK-193 a RSK-199 (Media/Baja) con mitigación implementada y verificada en gates 5 y 8; se aceptan junto con G2. 5) Desviación menor de nomenclatura i18n registrada (`mailbox.*` frente a `mail.*` del DESIGN); sin impacto funcional. Sin excepciones a estándares que aprobar. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | La persona responsable (sesión G2) · 2026-12-28 · distinto de quien generó el cambio: Sí · **Aprobado con observaciones** (respuesta explícita: «Aprobado con observaciones»); acepta VAL-026 (Media) y REV-029 (Baja) con su acción planificada, los riesgos RSK-193 a RSK-199 y la desviación de prefijo i18n; revisión técnica de la PR #24 pendiente por persona distinta del autor |
 
 ## Metadatos
 
@@ -137,3 +137,4 @@ Aplica (Feature). Solo frontend: `docker-compose.yml`, `backend/Dockerfile`, `ba
 
 - it.1 (2026-12-27): verify OK — Feature, gates 1–8 y 11 ✅ (9 y 10 n.a.); `npm run verify` verde (569/569 unitarias) y `npm run e2e` (111 passed, 1 skipped; 22 de mailbox); cobertura nueva 96.0 % Sonar; duplicación nueva 0.14133 %; 0 secretos; `npm audit` 0 críticas; 1 hallazgo Media VAL-026 (4 `S2699` nuevos en spec, QG Sonar ERROR por `new_violations`); sin Crítico/Alto; PR #24 OPEN.
 - it.2 (2026-12-27): review — recomendación Aprobado con observaciones; reverificación OK (`8bb1a3e` = HEAD, sin cambios de código); trazabilidad y coherencia revisadas; abiertos VAL-026 (Media) y REV-029 (Baja, descripción de PR); sin excepciones; revisión técnica de la PR pendiente por persona distinta del autor; G2 pendiente.
+- it.3 (2026-12-28): G2 — la persona responsable decide **Aprobado con observaciones**; acepta VAL-026, REV-029, riesgos RSK-193 a RSK-199 y la desviación de prefijo i18n; queda pendiente la revisión técnica de la PR #24 por persona distinta del autor y el merge por la persona.
