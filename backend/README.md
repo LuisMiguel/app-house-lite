@@ -1582,46 +1582,49 @@ pruebas de manejo de errores.
 
 ## Despliegue
 
-El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile` y
-`docker-compose.yml`:
+El artefacto es un jar ejecutable y el repositorio incluye `backend/Dockerfile`, el del frontend
+con Nginx (`frontend/Dockerfile`, `frontend/nginx/`) y `docker-compose.yml`. La guía de operación
+completa (origen público, proxy TLS externo, URIs de Google, copias y recuperación) está en
+[`docs/operations/despliegue.md`](../docs/operations/despliegue.md).
 
 - `Dockerfile` multi-stage: compila con Maven + JDK 21 y ejecuta en una imagen JRE Alpine con
   usuario no root `10001:10001`; solo copia el jar a `/app/app.jar`.
-- `docker-compose.yml` levanta `backend` y `postgres`:
+- `docker-compose.yml` levanta `postgres`, `backend` y `nginx` sobre la red `app-net` (HIST-034):
   - `postgres` usa la imagen `postgres:17.6-alpine` fijada por digest, con healthcheck
-    (`pg_isready`) y volumen `postgres-data`.
-  - `backend` depende de `postgres` en estado `healthy`, publica
-    `${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080`, se ejecuta con `read_only: true`,
-    `tmpfs` en `/tmp`, `cap_drop: ALL`, `no-new-privileges` y healthcheck sobre
-    `/actuator/health/readiness`.
-  - Requiere `APP_DB_USERNAME` y `APP_DB_PASSWORD` por entorno (falla si faltan) y toma el email del
-    administrador inicial de `APP_INITIAL_ADMIN_EMAIL`. `APP_DB_NAME` (por defecto `appdb`) se usa
-    para construir `APP_DB_URL` hacia el servicio `postgres`. Desde HIST-010 debe recibir también
-    `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (obligatorias por entorno), `APP_FRONTEND_URL`
-    (obligatoria fuera de `local`; en `local` por defecto `http://localhost:4200`), además de
-    opcionalmente `APP_AUTH_ALLOWED_EMAIL_DOMAINS`, `APP_SESSION_COOKIE_SECURE` (por defecto `true`)
-    y `APP_SESSION_TIMEOUT` (por defecto `30m`).
-    Desde HIST-014 pasa también `APP_MAIL_HOST`, `APP_MAIL_PORT`, `APP_MAIL_USERNAME`,
-    `APP_MAIL_PASSWORD`, `APP_MAIL_SMTP_AUTH`, `APP_MAIL_STARTTLS` y `APP_MAIL_FROM` (con valores
-    por defecto no secretos; las credenciales reales solo por entorno).
-    Desde HIST-019 exige también `APP_MAILBOX_OAUTH_REDIRECT_URI` (obligatoria fuera de `local`;
-    debe coincidir con la registrada en Google Cloud) y `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`
-    (secreta, Base64 de 32 bytes, solo por entorno), y pasa opcionalmente
-    `APP_MAILBOX_OAUTH_STATE_TTL` (por defecto `10m`). La clave no se hornea en la imagen ni se
-    versiona; `.env.example` la deja vacía. Desde HIST-022 el servicio necesita un volumen
-    persistente montado en `/data/attachments` y escribible por el uid `10001`, configurable con
-    `APP_MAILBOX_ATTACHMENTS_BASE_DIR`, y las variables no secretas
-    `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES`, `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT`,
-    `APP_MAILBOX_ATTACHMENTS_RETENTION_DAYS`, `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_CRON`,
-    `APP_MAILBOX_ATTACHMENTS_RETENTION_CRON` y los bloqueos
-    `APP_SCHEDULING_MAIL_ATTACHMENT_DOWNLOAD_LOCK_*` / `APP_SCHEDULING_MAIL_ATTACHMENT_RETENTION_LOCK_*`
-    documentados en `.env.example`; el volumen y estas variables en `docker-compose.yml` se
-    incorporan en la tarea de `devops` (tarea 12 del plan).
+    (`pg_isready`), volumen `postgres-data` y sin puertos publicados.
+  - `backend` depende de `postgres` en estado `healthy`, **no publica puertos** (`expose: 8080`
+    solo documental) y solo es alcanzable desde Nginx por nombre en la red interna. Se ejecuta con
+    `read_only: true`, `tmpfs` en `/tmp`, `cap_drop: ALL`, `no-new-privileges`, healthcheck sobre
+    `/actuator/health/readiness`, `restart: unless-stopped` y el volumen persistente
+    `attachments-data` montado en `/data/attachments` (escribible por el uid `10001`).
+  - `nginx` usa `app-house-frontend:${APP_FRONTEND_IMAGE_TAG:-0.1.0}`, depende de `backend` en
+    estado `healthy` y es el **único servicio con puerto publicado**
+    (`${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080`). Sirve el build de Angular y
+    reenvía `/api/`, `/oauth2/`, `/login/oauth2/` y `/logout` al backend conservando `Host` y
+    `X-Forwarded-*` (ver `frontend/README.md`).
+  - **Cabeceras reenviadas**: `application.yml` fija
+    `server.request.header.forwarded.strategy: web-server` para confiar en `X-Forwarded-*` de
+    Nginx, de modo que la `redirect_uri` de Google y las URLs generadas usan el origen público
+    (`https://<host>/login/oauth2/code/google`) y no el host interno `backend:8080`.
+  - **Variables**: además de las documentadas en la sección anterior, `APP_IMAGE_TAG` y
+    `APP_FRONTEND_IMAGE_TAG` fijan las etiquetas de imagen (por defecto `0.1.0`, nunca `latest`) y
+    `APP_BIND_ADDR`/`APP_HOST_PORT` publican solo Nginx. `.env.example` documenta todas las
+    variables sin secretos; los valores reales solo van en `.env` (no versionado). El arranque del
+    backend falla con mensaje claro si falta una obligatoria (`APP_DB_USERNAME`, `APP_DB_PASSWORD`,
+    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `APP_FRONTEND_URL`,
+    `APP_MAILBOX_OAUTH_REDIRECT_URI`, `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` y
+    `APP_INITIAL_ADMIN_EMAIL` si no existe administrador).
+  - **Adjuntos y Nginx**: `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES` (25 MiB) y
+    `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT` (30 s) son coherentes con los límites de Nginx
+    (`client_max_body_size 26m`, tiempos de proxy 35 s); si se elevan, hay que ajustar Nginx.
+    `APP_SESSION_COOKIE_SECURE=true` tras TLS; `false` solo en pruebas HTTP locales.
 - `backend/.dockerignore` excluye `.env`, `*.env`, `target/` y ficheros de IDE, de modo que ningún
   secreto entra en el contexto de build.
 
 Copia `.env.example` a `.env` (no versionado) y rellena las credenciales en tu entorno antes de
 levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp://dind:2375`).
+Arranque y comprobación: `docker compose build`, `docker compose up -d --wait`,
+`docker compose ps` y `python3 scripts/smoke-compose.py --base-url http://127.0.0.1:8082`.
 
 ## Observabilidad
 
@@ -1641,6 +1644,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-28 | Development Backend (HIST-034, tandas 1 y 2): confianza en cabeceras reenviadas con `server.request.header.forwarded.strategy: web-server` en `application.yml` y prueba `ForwardedHeadersOAuthRedirectIntegrationTest` (redirección OAuth2 con `X-Forwarded-Proto/Host/Port` y configuración de arranque); `.env.example` con `APP_FRONTEND_IMAGE_TAG=0.1.0`, comentarios de que `APP_BIND_ADDR`/`APP_HOST_PORT` publican solo Nginx, relación de tamaño/timeout de adjuntos con Nginx (26m/35s) y todas las variables sin secretos; guía `docs/operations/despliegue.md` (topología, origen público, proxy TLS/HSTS, URIs de Google, cabeceras/caché/límites, compose, recuperación, copias PostgreSQL/volumen y prueba de humo) y README actualizado; los artefactos de despliegue (`docker-compose.yml`, Dockerfile, Nginx y `scripts/smoke-compose.py`) son de `devops` |
 | 2026-12-28 | Development Backend (HIST-032, tanda 1, ADR-027): endpoints de solo lectura `GET /api/v1/mail-filters/accounts` (`MailFilterAccountOptionResponse {id, name, groupId, groupName?}`) y `GET /api/v1/mail-filters/settings` (`MailFilterLimitsResponse {minPeriodicityMinutes, regexMaxLength}`) bajo autorización `READER`/`ADMIN` de `mail-filters` y alcance visible; dominio `MailFilterAccountOption`/`MailFilterLimits`, puerto `GroupNameLookup` con adaptador sobre `GroupRepository`, `MailAccountRepository.findVisibleByGroupIds` con adaptador JPA ordenado por `id`, ampliación de `MailFilterUseCase`/`MailFilterService` (`listAccountOptions`/`getLimits` sin auditar), DTOs/mapper/OpenAPI, wiring en `MailFiltersConfiguration` y `groups.domain` permitido en `mailfilters.infrastructure` (ArchUnit); pruebas unitarias de dominio, servicio, adaptadores, configuración e integración API (roles, alcance, proyección sin datos sensibles, límites y OpenAPI); README actualizado sin migraciones ni dependencias |
 | 2026-12-27 | Development Backend (HIST-028, tanda 1): `lastAccessAt` en `UserResponse`, `UserDetailResponse`, mapper y anotaciones OpenAPI; orden `PENDING` primero e `id` ascendente en la consulta paginada de `UserPersistenceAdapter.findVisible` (conteo con el mismo predicado sin orden); lectura de `GET /api/v1/groups/tree` con `READER`/`ADMIN` de `users` además de `groups` mediante fallback en `GroupManagementService.getVisibleSubtree` (misma política `GROUP_SUBTREE`, solo lectura, mutaciones y listado plano sin cambios); pruebas de mapper, persistencia, API, servicio y grupos; README actualizado |
 | 2026-12-26 | Development Backend (HIST-023, tandas 1, 2 y 3): migración `V12__create_mail_filter_execution.sql` (`mail_filter_run` y `mail_filter_execution` con PK compuesta, FKs `RESTRICT`, checks, índices y único parcial de run en curso); dominio `mailfilters` (estados/trigger/resultado, `MailFilterExecution`, `MailFilterRun`, vistas/páginas/resumen, `MailFilterExecutionSettings` y excepciones), puertos de ejecución/reproceso/planificador, repositorios de runs/ejecuciones, lock y ejecutor; persistencia JPA con páginas que cruzan `mail_message` y `MailFilterHistoryAdapter` real (RSK-143 resuelto); aplicación `MailFilterRunProcessor` (selección con `MailMatcher`, descarga previa de adjuntos, procesador idempotente, reintentos exponenciales, `FAILED`, aislamiento y logs sin contenido), `MailFilterRunLauncher`, `MailFilterExecutionService` (autorización/alcance/roles, run manual, reproceso global/por correo, listados, resumen y auditoría) y `MailFilterScheduledExecutionService`; `MailFilterRunLockAdapter` ShedLock por filtro, ejecutor acotado `mailFilterExecutionThreadPoolTaskExecutor` y `MailFilterExecutionScheduler`; API con seis operaciones nuevas, DTOs/mapper, OpenAPI, `FILTER_RUN_IN_PROGRESS`, `MAIL_FILTER_RUN_MANUAL`/`MAIL_FILTER_REPROCESSED` y catálogos `docs/api/*`; propiedades `app.mail-filters.execution.*` y `app.scheduling.mail-filter-run.*`, `.env.example`, README y ArchUnit con ShedLock permitido en infraestructura; pruebas unitarias de dominio, persistencia, configuración, lock, ejecutor, scheduler, servicios, procesador, launcher y controlador; en la tanda 3, procesador de ejemplo idempotente `IdempotentExampleProcessor` y pruebas de integración con PostgreSQL efímero (`MailFilterExecutionApiIntegrationTest`, `MailFilterExecutionRejectionIntegrationTest`, `MailFilterSchedulerIntegrationTest`, `MailFilterRunLockAdapterIntegrationTest`), `poll-cron=-` en pruebas existentes, `mvn verify` con 1055 pruebas en verde, cobertura JaCoCo del código nuevo/modificado 98,4 % (1159/1178 líneas) y revisión final de README y catálogos de error/auditoría |
