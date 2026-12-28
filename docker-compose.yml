@@ -9,8 +9,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080"
+    # Solo Nginx publica puerto; el backend solo es alcanzable por la red app-net.
+    expose:
+      - "8080"
     environment:
       SERVER_PORT: "8080"
       JAVA_TOOL_OPTIONS: "${JAVA_TOOL_OPTIONS:-}"
@@ -84,11 +85,49 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - app-net
+
+  nginx:
+    image: app-house-frontend:${APP_FRONTEND_IMAGE_TAG:-0.1.0}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      backend:
+        condition: service_healthy
+    # Único servicio con puerto publicado al host.
+    ports:
+      - "${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    mem_limit: 128m
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /var/cache/nginx:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - app-net
 
   postgres:
     # Imagen fijada por etiqueta exacta + digest (nunca `latest`; ADR-004).
     # Misma referencia que la suite de pruebas (PostgresTestSupport.DEFAULT_POSTGRES_IMAGE).
-    # El criterio duro OSV (cero críticas/altas) se verifica en E0 con osv-scanner (persona).
+    # El criterio duro OSV (cero críticas/altas) se verifica con osv-scanner (REPORT-034).
     image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
     environment:
       POSTGRES_DB: "${APP_DB_NAME:-appdb}"
@@ -110,7 +149,16 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    networks:
+      - app-net
 
 volumes:
   postgres-data:
   attachments-data:
+
+networks:
+  app-net:
+    driver: bridge
+    # No se marca `internal: true` porque el backend necesita salida a
+    # Google/Gmail/SMTP. "Red interna" significa que ningún puerto de backend ni
+    # postgres se publica al host: solo se resuelven por nombre dentro de app-net.
