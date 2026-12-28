@@ -9,6 +9,8 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { accounts } from '../fn/mail-filters/accounts';
+import { Accounts$Params } from '../fn/mail-filters/accounts';
 import { activate } from '../fn/mail-filters/activate';
 import { Activate$Params } from '../fn/mail-filters/activate';
 import { create1 } from '../fn/mail-filters/create-1';
@@ -25,7 +27,9 @@ import { listExecutions } from '../fn/mail-filters/list-executions';
 import { ListExecutions$Params } from '../fn/mail-filters/list-executions';
 import { listRuns } from '../fn/mail-filters/list-runs';
 import { ListRuns$Params } from '../fn/mail-filters/list-runs';
+import { MailFilterAccountOptionResponse } from '../models/mail-filter-account-option-response';
 import { MailFilterExecutionPageResponse } from '../models/mail-filter-execution-page-response';
+import { MailFilterLimitsResponse } from '../models/mail-filter-limits-response';
 import { MailFilterMatchPageResponse } from '../models/mail-filter-match-page-response';
 import { MailFilterPageResponse } from '../models/mail-filter-page-response';
 import { MailFilterResponse } from '../models/mail-filter-response';
@@ -43,6 +47,8 @@ import { reprocessMessage } from '../fn/mail-filters/reprocess-message';
 import { ReprocessMessage$Params } from '../fn/mail-filters/reprocess-message';
 import { run } from '../fn/mail-filters/run';
 import { Run$Params } from '../fn/mail-filters/run';
+import { settings } from '../fn/mail-filters/settings';
+import { Settings$Params } from '../fn/mail-filters/settings';
 import { summary } from '../fn/mail-filters/summary';
 import { Summary$Params } from '../fn/mail-filters/summary';
 import { update2 } from '../fn/mail-filters/update-2';
@@ -502,6 +508,38 @@ export class MailFiltersService extends BaseService {
     );
   }
 
+  /** Path part for operation `settings()` */
+  static readonly SettingsPath = '/api/v1/mail-filters/settings';
+
+  /**
+   * Consultar límites de configuración de filtros.
+   *
+   * Devuelve la periodicidad mínima en minutos y la longitud máxima de regex efectivas del módulo para validar en cliente. No expone timeout ni secretos. Requiere rol READER o ADMIN sobre el módulo 'mail-filters'.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `settings()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  settings$Response(params?: Settings$Params, context?: HttpContext): Observable<StrictHttpResponse<MailFilterLimitsResponse>> {
+    return settings(this.http, this.rootUrl, params, context);
+  }
+  /**
+   * Consultar límites de configuración de filtros.
+   *
+   * Devuelve la periodicidad mínima en minutos y la longitud máxima de regex efectivas del módulo para validar en cliente. No expone timeout ni secretos. Requiere rol READER o ADMIN sobre el módulo 'mail-filters'.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `settings$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  settings(params?: Settings$Params, context?: HttpContext): Observable<MailFilterLimitsResponse> {
+    return this.settings$Response(params, context).pipe(
+      map((r: StrictHttpResponse<MailFilterLimitsResponse>): MailFilterLimitsResponse => r.body)
+    );
+  }
+
   /** Path part for operation `processors()` */
   static readonly ProcessorsPath = '/api/v1/mail-filters/processors';
 
@@ -531,6 +569,38 @@ export class MailFiltersService extends BaseService {
   processors(params?: Processors$Params, context?: HttpContext): Observable<Array<ProcessorResponse>> {
     return this.processors$Response(params, context).pipe(
       map((r: StrictHttpResponse<Array<ProcessorResponse>>): Array<ProcessorResponse> => r.body)
+    );
+  }
+
+  /** Path part for operation `accounts()` */
+  static readonly AccountsPath = '/api/v1/mail-filters/accounts';
+
+  /**
+   * Listar cuentas visibles para filtros de correo.
+   *
+   * Devuelve la proyección de solo lectura de las cuentas cuyo grupo pertenece al subárbol visible del actor, ordenadas por id ascendente: id, name, groupId y groupName si el grupo se resuelve. Nunca expone email, token ni estado. Requiere rol READER o ADMIN sobre el módulo 'mail-filters'.
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `accounts()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  accounts$Response(params?: Accounts$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<MailFilterAccountOptionResponse>>> {
+    return accounts(this.http, this.rootUrl, params, context);
+  }
+  /**
+   * Listar cuentas visibles para filtros de correo.
+   *
+   * Devuelve la proyección de solo lectura de las cuentas cuyo grupo pertenece al subárbol visible del actor, ordenadas por id ascendente: id, name, groupId y groupName si el grupo se resuelve. Nunca expone email, token ni estado. Requiere rol READER o ADMIN sobre el módulo 'mail-filters'.
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `accounts$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  accounts(params?: Accounts$Params, context?: HttpContext): Observable<Array<MailFilterAccountOptionResponse>> {
+    return this.accounts$Response(params, context).pipe(
+      map((r: StrictHttpResponse<Array<MailFilterAccountOptionResponse>>): Array<MailFilterAccountOptionResponse> => r.body)
     );
   }
 
