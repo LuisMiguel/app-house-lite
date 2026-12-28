@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | Gates 1–8, 11 y 13 en verde sobre `e1f7ed2` (verify); gate 12 cumplido en `9656433` (devops). Review reverificó que el diff `e1f7ed2..HEAD` de `backend/src`, `backend/pom.xml`, `frontend/src`, `frontend/package.json` está vacío (solo cambió el REPORT en `1116d60`): lo medido sigue vigente. Hallazgos abiertos: B = 2 (DEP-014, REV-033). Sin excepciones propuestas. |
 | **Debes mirar tú** | 1) Abrir la PR (no existe: `gh pr view` no encuentra ninguna para `feature/HIST-034-deployment`) vinculada a HIST-034/DESIGN-034 y conseguir la revisión técnica de una persona distinta del autor de los commits (`lld16f` en `git log`). 2) Decidir si aceptas DEP-014 (Baja: imagen frontend no reproducible bit a bit por `apk upgrade`, coherente con ADR-004/RSK-017; acción: fijar paquetes o `SOURCE_DATE_EPOCH`). 3) Aceptar REV-033 (Baja: commit `7fab1e1` sin `(HIST-034)` en el mensaje; no se reescribe historia). 4) La propia decisión G2 debe tomarla alguien distinto de quien generó el cambio. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(pendiente: la registra el agente tras tu respuesta)_ |
+| **Decisión final** | Luis Miguel — Product Owner · 2026-12-28 · **Aprobado con observaciones** (responsable distinto de quien generó el cambio: agentes); se aceptan `DEP-014` y `REV-033` (Baja) con sus acciones planificadas; quedan pendientes abrir la PR y la revisión técnica de una persona distinta del autor antes del merge |
 
 ## Metadatos
 
