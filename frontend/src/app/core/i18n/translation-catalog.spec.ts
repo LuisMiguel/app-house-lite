@@ -14,6 +14,16 @@ import {
   MAIL_ATTACHMENT_STATUSES,
   MAIL_SYNC_RESULTS,
 } from '../../features/mailbox/mail-message';
+import {
+  MAIL_FILTER_ATTACHMENT_STATES,
+  MAIL_FILTER_CRITERION_MODES,
+  MAIL_FILTER_PERIODICITY_UNITS,
+  mailFilterAttachmentStateKey,
+  mailFilterCriterionModeKey,
+  mailFilterStatusKey,
+  periodicityLabel,
+  periodicityUnitKey,
+} from '../../features/mail-filters/mail-filter';
 
 type JsonValue = string | JsonObject;
 interface JsonObject {
@@ -32,8 +42,13 @@ const FEATURES = [
   'users',
   'logs',
   'mailbox',
+  'mail-filters',
 ] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
+
+function featureNamespace(feature: (typeof FEATURES)[number]): string {
+  return feature === 'mail-filters' ? 'mailFilters' : feature;
+}
 
 function readTranslation(lang: (typeof LANGUAGES)[number], feature: string): JsonObject {
   const file = resolve(process.cwd(), 'public', 'i18n', lang, `${feature}.json`);
@@ -275,12 +290,53 @@ describe('translation catalog', () => {
     }
   });
 
+  it('translates every mail filter status, criterion mode, attachment state and periodicity label in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const translation = readTranslation(lang, 'mail-filters');
+
+      for (const active of [true, false]) {
+        expect(
+          getNestedValue(translation, mailFilterStatusKey(active).split('.')),
+          `${mailFilterStatusKey(active)} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const mode of MAIL_FILTER_CRITERION_MODES) {
+        expect(
+          getNestedValue(translation, mailFilterCriterionModeKey(mode).split('.')),
+          `${mailFilterCriterionModeKey(mode)} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const state of MAIL_FILTER_ATTACHMENT_STATES) {
+        expect(
+          getNestedValue(translation, mailFilterAttachmentStateKey(state).split('.')),
+          `${mailFilterAttachmentStateKey(state)} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const unit of MAIL_FILTER_PERIODICITY_UNITS) {
+        expect(
+          getNestedValue(translation, periodicityUnitKey(unit).split('.')),
+          `${periodicityUnitKey(unit)} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const minutes of [null, 1, 5, 60, 120, 1440, 2880, 90]) {
+        const label = periodicityLabel(minutes);
+        const value = getNestedValue(translation, label.key.split('.'));
+        expect(value, `${label.key} in ${lang}`).toBeTruthy();
+        for (const param of Object.keys(label.params)) {
+          expect(value, `${label.key} placeholder ${param} in ${lang}`).toContain(
+            `{{ ${param} }}`,
+          );
+        }
+      }
+    }
+  });
+
   it('keeps the same key structure in Spanish and English for every feature file', () => {
     for (const feature of FEATURES) {
       const es = readTranslation('es', feature);
       const en = readTranslation('en', feature);
 
-      expect(Object.keys(es)).toContain(feature);
+      expect(Object.keys(es)).toContain(featureNamespace(feature));
       expect(flattenKeys(es)).toEqual(flattenKeys(en));
     }
   });
@@ -705,6 +761,157 @@ describe('translation catalog', () => {
         'mailMessages.units.KB',
         'mailMessages.units.MB',
         'mailMessages.units.GB',
+      ],
+      'mail-filters': [
+        'mailFilters.title',
+        'mailFilters.subtitle',
+        'mailFilters.readOnly',
+        'mailFilters.values.empty',
+        'mailFilters.values.accountFallback',
+        'mailFilters.values.groupFallback',
+        'mailFilters.status.active',
+        'mailFilters.status.inactive',
+        'mailFilters.periodicity.everyMinute',
+        'mailFilters.periodicity.everyMinutes',
+        'mailFilters.periodicity.everyHour',
+        'mailFilters.periodicity.everyHours',
+        'mailFilters.periodicity.everyDay',
+        'mailFilters.periodicity.everyDays',
+        'mailFilters.periodicity.units.MINUTES',
+        'mailFilters.periodicity.units.HOURS',
+        'mailFilters.periodicity.units.DAYS',
+        'mailFilters.errors.load',
+        'mailFilters.errors.accountsLoad',
+        'mailFilters.errors.processorsLoad',
+        'mailFilters.errors.formLoad',
+        'mailFilters.errors.summaryLoad',
+        'mailFilters.errors.matchesLoad',
+        'mailFilters.errors.unknown',
+        'mailFilters.notifications.activated',
+        'mailFilters.notifications.deactivated',
+        'mailFilters.notifications.created',
+        'mailFilters.notifications.updated',
+        'mailFilters.notifications.deleted',
+        'mailFilters.table.label',
+        'mailFilters.table.name',
+        'mailFilters.table.account',
+        'mailFilters.table.group',
+        'mailFilters.table.processor',
+        'mailFilters.table.periodicity',
+        'mailFilters.table.status',
+        'mailFilters.table.actions',
+        'mailFilters.table.empty',
+        'mailFilters.table.emptyFiltered',
+        'mailFilters.cards.label',
+        'mailFilters.pagination.label',
+        'mailFilters.pagination.pageSize',
+        'mailFilters.pagination.page',
+        'mailFilters.filters.label',
+        'mailFilters.filters.account',
+        'mailFilters.filters.accountAria',
+        'mailFilters.filters.allAccounts',
+        'mailFilters.filters.status',
+        'mailFilters.filters.statusAria',
+        'mailFilters.filters.allStatuses',
+        'mailFilters.filters.active',
+        'mailFilters.filters.inactive',
+        'mailFilters.actions.label',
+        'mailFilters.actions.create',
+        'mailFilters.actions.preview',
+        'mailFilters.actions.previewAria',
+        'mailFilters.actions.executions',
+        'mailFilters.actions.executionsAria',
+        'mailFilters.actions.edit',
+        'mailFilters.actions.editAria',
+        'mailFilters.actions.delete',
+        'mailFilters.actions.deleteAria',
+        'mailFilters.actions.activate',
+        'mailFilters.actions.activateAria',
+        'mailFilters.actions.deactivate',
+        'mailFilters.actions.deactivateAria',
+        'mailFilters.actions.toggleAria',
+        'mailFilters.criteria.section',
+        'mailFilters.criteria.help',
+        'mailFilters.criteria.mode.label',
+        'mailFilters.criteria.mode.EQUALS',
+        'mailFilters.criteria.mode.CONTAINS',
+        'mailFilters.criteria.mode.REGEX',
+        'mailFilters.criteria.sender',
+        'mailFilters.criteria.senderModeAria',
+        'mailFilters.criteria.subject',
+        'mailFilters.criteria.subjectModeAria',
+        'mailFilters.criteria.attachment',
+        'mailFilters.criteria.attachmentState.ANY',
+        'mailFilters.criteria.attachmentState.YES',
+        'mailFilters.criteria.attachmentState.NO',
+        'mailFilters.criteria.attachmentFilename',
+        'mailFilters.criteria.attachmentFilenameModeAria',
+        'mailFilters.criteria.attachmentMimeType',
+        'mailFilters.criteria.attachmentMimeTypeModeAria',
+        'mailFilters.criteria.receivedFrom',
+        'mailFilters.validation.noCriteria',
+        'mailFilters.validation.senderTooLong',
+        'mailFilters.validation.subjectTooLong',
+        'mailFilters.validation.attachmentFilenameTooLong',
+        'mailFilters.validation.attachmentMimeTypeTooLong',
+        'mailFilters.validation.attachmentConflict',
+        'mailFilters.validation.periodicityRequired',
+        'mailFilters.validation.periodicityInvalid',
+        'mailFilters.validation.periodicityTooSmall',
+        'mailFilters.validation.nameRequired',
+        'mailFilters.validation.accountRequired',
+        'mailFilters.validation.processorRequired',
+        'mailFilters.form.createTitle',
+        'mailFilters.form.editTitle',
+        'mailFilters.form.name',
+        'mailFilters.form.description',
+        'mailFilters.form.account',
+        'mailFilters.form.accountAria',
+        'mailFilters.form.group',
+        'mailFilters.form.processor',
+        'mailFilters.form.processorAria',
+        'mailFilters.form.processorMissing',
+        'mailFilters.form.periodicity',
+        'mailFilters.form.periodicityValue',
+        'mailFilters.form.periodicityValueAria',
+        'mailFilters.form.periodicityUnit',
+        'mailFilters.form.periodicityUnitAria',
+        'mailFilters.form.periodicityHelp',
+        'mailFilters.form.createNotice',
+        'mailFilters.form.preview',
+        'mailFilters.form.previewAria',
+        'mailFilters.form.previewGuide',
+        'mailFilters.form.create',
+        'mailFilters.form.save',
+        'mailFilters.form.saving',
+        'mailFilters.form.close',
+        'mailFilters.form.reload',
+        'mailFilters.form.loadError',
+        'mailFilters.form.catalogsError',
+        'mailFilters.form.saveError',
+        'mailFilters.preview.title',
+        'mailFilters.preview.tableLabel',
+        'mailFilters.preview.cardsLabel',
+        'mailFilters.preview.sender',
+        'mailFilters.preview.subject',
+        'mailFilters.preview.receivedAt',
+        'mailFilters.preview.attachments',
+        'mailFilters.preview.withAttachments',
+        'mailFilters.preview.withoutAttachments',
+        'mailFilters.preview.noSubject',
+        'mailFilters.preview.empty',
+        'mailFilters.preview.loadError',
+        'mailFilters.preview.pagination.label',
+        'mailFilters.preview.pagination.pageSize',
+        'mailFilters.preview.pagination.page',
+        'mailFilters.preview.close',
+        'mailFilters.delete.confirmTitle',
+        'mailFilters.delete.confirmNoHistory',
+        'mailFilters.delete.confirmWithHistory',
+        'mailFilters.delete.confirmUnknown',
+        'mailFilters.delete.confirm',
+        'mailFilters.delete.cancel',
+        'mailFilters.delete.error',
       ],
     };
 

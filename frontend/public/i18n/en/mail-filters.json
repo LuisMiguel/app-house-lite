@@ -1,0 +1,191 @@
+{
+  "mailFilters": {
+    "title": "Mail filters",
+    "subtitle": "Review and manage the filters that process emails in your accounts.",
+    "readOnly": "You have read-only access to mail filters.",
+    "values": {
+      "empty": "—",
+      "accountFallback": "Account #{{ id }}",
+      "groupFallback": "Group #{{ id }}"
+    },
+    "status": {
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "periodicity": {
+      "everyMinute": "Every minute",
+      "everyMinutes": "Every {{ count }} minutes",
+      "everyHour": "Every hour",
+      "everyHours": "Every {{ count }} hours",
+      "everyDay": "Every day",
+      "everyDays": "Every {{ count }} days",
+      "units": {
+        "MINUTES": "Minutes",
+        "HOURS": "Hours",
+        "DAYS": "Days"
+      }
+    },
+    "errors": {
+      "load": "The mail filters could not be loaded.",
+      "accountsLoad": "The mail accounts could not be loaded.",
+      "processorsLoad": "The available processors could not be loaded.",
+      "formLoad": "The mail filter could not be loaded.",
+      "summaryLoad": "The filter summary could not be loaded.",
+      "matchesLoad": "The matching emails could not be loaded.",
+      "unknown": "The operation could not be completed."
+    },
+    "notifications": {
+      "activated": "Filter activated.",
+      "deactivated": "Filter deactivated.",
+      "created": "Filter created inactive.",
+      "updated": "Filter updated.",
+      "deleted": "Filter deleted."
+    },
+    "table": {
+      "label": "Mail filters list",
+      "name": "Name",
+      "account": "Account",
+      "group": "Group",
+      "processor": "Processor",
+      "periodicity": "Periodicity",
+      "status": "Status",
+      "actions": "Actions",
+      "empty": "There are no mail filters to display.",
+      "emptyFiltered": "There are no filters matching the selected filters."
+    },
+    "cards": {
+      "label": "Mail filters"
+    },
+    "pagination": {
+      "label": "Mail filters pagination",
+      "pageSize": "Rows per page",
+      "page": "Page"
+    },
+    "filters": {
+      "label": "List filters",
+      "account": "Account",
+      "accountAria": "Filter by account",
+      "allAccounts": "All accounts",
+      "status": "Status",
+      "statusAria": "Filter by status",
+      "allStatuses": "All",
+      "active": "Active",
+      "inactive": "Inactive"
+    },
+    "actions": {
+      "label": "Filter actions",
+      "create": "New filter",
+      "preview": "Preview",
+      "previewAria": "Preview filter {{ name }}",
+      "executions": "Executions",
+      "executionsAria": "View executions of filter {{ name }}",
+      "edit": "Edit",
+      "editAria": "Edit filter {{ name }}",
+      "delete": "Delete",
+      "deleteAria": "Delete filter {{ name }}",
+      "activate": "Activate",
+      "activateAria": "Activate filter {{ name }}",
+      "deactivate": "Deactivate",
+      "deactivateAria": "Deactivate filter {{ name }}",
+      "toggleAria": "Activate or deactivate filter {{ name }}"
+    },
+    "criteria": {
+      "section": "Criteria",
+      "help": "Provide at least one criterion. Empty fields are not saved.",
+      "mode": {
+        "label": "Match",
+        "EQUALS": "Equals",
+        "CONTAINS": "Contains",
+        "REGEX": "Regular expression"
+      },
+      "sender": "Sender",
+      "senderModeAria": "Sender matching mode",
+      "subject": "Subject",
+      "subjectModeAria": "Subject matching mode",
+      "attachment": "Attachments",
+      "attachmentState": {
+        "ANY": "Any",
+        "YES": "With attachment",
+        "NO": "Without attachment"
+      },
+      "attachmentFilename": "Attachment filename",
+      "attachmentFilenameModeAria": "Attachment filename matching mode",
+      "attachmentMimeType": "Attachment MIME type",
+      "attachmentMimeTypeModeAria": "Attachment MIME type matching mode",
+      "receivedFrom": "Received from"
+    },
+    "validation": {
+      "noCriteria": "Provide at least one criterion.",
+      "senderTooLong": "Sender cannot exceed {{ max }} characters.",
+      "subjectTooLong": "Subject cannot exceed {{ max }} characters.",
+      "attachmentFilenameTooLong": "Attachment filename cannot exceed {{ max }} characters.",
+      "attachmentMimeTypeTooLong": "MIME type cannot exceed {{ max }} characters.",
+      "attachmentConflict": "Attachment criteria cannot be set when the filter is \"Without attachment\".",
+      "periodicityRequired": "Provide the periodicity.",
+      "periodicityInvalid": "Periodicity must be a positive whole number.",
+      "periodicityTooSmall": "The minimum periodicity is {{ min }} minutes.",
+      "nameRequired": "Provide a filter name.",
+      "accountRequired": "Select a mail account.",
+      "processorRequired": "Select a processor."
+    },
+    "form": {
+      "createTitle": "New mail filter",
+      "editTitle": "Edit mail filter",
+      "name": "Name",
+      "description": "Description",
+      "account": "Mail account",
+      "accountAria": "Select mail account",
+      "group": "Group",
+      "processor": "Processor",
+      "processorAria": "Select processor",
+      "processorMissing": "The current processor is no longer available. Choose a valid one to save.",
+      "periodicity": "Periodicity",
+      "periodicityValue": "Amount",
+      "periodicityValueAria": "Periodicity amount",
+      "periodicityUnit": "Unit",
+      "periodicityUnitAria": "Periodicity unit",
+      "periodicityHelp": "Minimum {{ min }} minutes.",
+      "createNotice": "The filter will be created inactive. You can activate it from the list.",
+      "preview": "Preview",
+      "previewAria": "Preview filter",
+      "previewGuide": "Save the filter to preview matches; it is created inactive.",
+      "create": "Create filter",
+      "save": "Save changes",
+      "saving": "Saving…",
+      "close": "Close",
+      "reload": "Reload",
+      "loadError": "The mail filter could not be loaded.",
+      "catalogsError": "The accounts or processors could not be loaded. Try again.",
+      "saveError": "The mail filter could not be saved."
+    },
+    "preview": {
+      "title": "Match preview",
+      "tableLabel": "Matching emails",
+      "cardsLabel": "Matching emails",
+      "sender": "Sender",
+      "subject": "Subject",
+      "receivedAt": "Received on",
+      "attachments": "Attachments",
+      "withAttachments": "With attachment",
+      "withoutAttachments": "Without attachment",
+      "noSubject": "No subject",
+      "empty": "No email matches the current criteria.",
+      "loadError": "The matching emails could not be loaded.",
+      "pagination": {
+        "label": "Matching emails pagination",
+        "pageSize": "Rows per page",
+        "page": "Page"
+      },
+      "close": "Close"
+    },
+    "delete": {
+      "confirmTitle": "Delete mail filter",
+      "confirmNoHistory": "Are you sure you want to delete the filter? This action cannot be undone.",
+      "confirmWithHistory": "The filter has processing history: it will be deactivated, its history will be kept, and the name will be released. Do you want to continue?",
+      "confirmUnknown": "Are you sure you want to delete the filter? If it has processing history, it will be deactivated and its history kept while the name is released; otherwise, it will be permanently deleted.",
+      "confirm": "Delete",
+      "cancel": "Cancel",
+      "error": "The mail filter could not be deleted."
+    }
+  }
+}
