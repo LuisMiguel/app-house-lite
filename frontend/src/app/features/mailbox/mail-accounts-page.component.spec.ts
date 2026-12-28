@@ -751,6 +751,7 @@ describe('MailAccountsPageComponent', () => {
 
     buttonWithText(element, 'New account').click();
     fixture.detectChanges();
+    expect(dialog.open).toHaveBeenCalledTimes(1);
     httpMock.expectNone('/api/v1/groups/tree');
     httpMock.expectNone('/api/v1/mailbox/accounts?page=0&size=20');
   });
@@ -789,6 +790,7 @@ describe('MailAccountsPageComponent', () => {
     const rows = element.querySelectorAll('table tr[mat-row]');
     buttonWithText(rows[0] as Element, 'Delete').click();
     fixture.detectChanges();
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(1);
     httpMock.expectNone('/api/v1/mailbox/accounts/5');
   });
 
@@ -818,6 +820,9 @@ describe('MailAccountsPageComponent', () => {
 
     httpMock.expectOne('/api/v1/groups/tree').flush(TREE);
     httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=20').flush(pageResponse());
+    fixture.detectChanges();
+    expect(paginator.pageIndex).toBe(0);
+    expect(element.textContent).toContain('Support');
   });
 
   it('offers disabling when delete returns 409 MAIL_ACCOUNT_HAS_DATA and sends PUT DISABLED', () => {
@@ -871,6 +876,7 @@ describe('MailAccountsPageComponent', () => {
       .expectOne('/api/v1/mailbox/accounts/5')
       .flush({ code: 'MAIL_ACCOUNT_HAS_DATA' }, { status: 409, statusText: 'Conflict' });
     fixture.detectChanges();
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(2);
     httpMock.expectNone('/api/v1/mailbox/accounts/5');
   });
 
