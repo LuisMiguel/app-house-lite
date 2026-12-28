@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-033 (Pantalla de ejecuciones de filtros, estados y reprocesos) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | _(pendiente de review)_ |
-| **Verificado (ver Gates)** | _(pendiente de verify y review)_ |
-| **Debes mirar tú** | _(pendiente de review)_ |
+| **Recomendación del agente** | **Aprobado con observaciones** (sin retorno obligatorio) · Motivo: gates 1–8 y 11–13 cumplidos (9–10 n.a. Feature), sin hallazgos Crítico/Alto; código sin cambios tras verify (`git diff --stat 68cfa26..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; único cambio posterior `4d8c856` en `docs/reports/REPORT-033.md`); riesgos RSK-218–RSK-225 mitigados; abierto con acción planificada `REV-032` (Baja), no bloqueante; sin excepciones `EXC-*`; pendientes revisión técnica de PR #27 por persona distinta del autor y decisión G2 |
+| **Verificado (ver Gates)** | 13/13 gates aplicables cumplidos (9–10 n.a. Feature): gates 1–8 y 11 medidos por verify en `68cfa26`; gate 12 por devops en `11dd5c2` (sin cambios en ficheros de despliegue/dependencias después); gate 13 cumplido por review sobre `4d8c856`. Hallazgos abiertos C/A/M/B = 0/0/0/1 (`REV-032` Baja) · sin excepciones `EXC-*`. Observación de dependencias npm preexistentes fuera del diff cubierta por `SEC-018` (REPORT-032) |
+| **Debes mirar tú** | 1) Revisor técnico de PR #27 (`OPEN`, autor `LuisMiguel`; 0 revisiones y 0 revisores solicitados): asigna y completa la revisión técnica por persona distinta del autor antes del merge (FRAMEWORK §6, git.md); `gh pr checks` no reporta checks. 2) Riesgos RSK-218 a RSK-225 del `DESIGN-033`: ratifica su aceptación en G2 con las mitigaciones verificadas en gates 5 y 8 (G1 los aceptó en `DESIGN-033`, 2026-12-28). 3) `REV-032` (Baja): metadatos de trazabilidad perfectibles (descripción de PR #27 vacía y sin enlace a `DESIGN-033`/`REPORT-033`; commit `1eeac4b` sin `HIST-033` en el mensaje); completar la descripción de la PR antes del merge; no bloquea G2. 4) Observación de dependencias preexistentes (`npm audit`: 12 altas, 24 moderadas, 0 críticas en toolchain de desarrollo) ya registrada como `SEC-018` (Media) en `REPORT-032`, fuera del diff; no bloquea gate 7. 5) Decisión G2 por persona distinta del autor; `git push`, actualización de la PR y merge son acciones humanas. Sin excepciones pendientes |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-033.md` · Loop: Feature (modo Completo) · DESIGN: `docs/design/DESIGN-033.md` · Rama: `feature/hist-033-filter-executions` · PR: #27 · Commit medido: `68cfa26` · Iteraciones: dev 2, devops 1, verify 1, review 0
+Origen: `docs/backlog/HIST-033.md` · Loop: Feature (modo Completo) · DESIGN: `docs/design/DESIGN-033.md` · Rama: `feature/hist-033-filter-executions` · PR: #27 · Commit verificado: `68cfa26` · HEAD de review: `4d8c856` · Iteraciones: dev 2, devops 1, verify 1, review 1
 
 ## Gates
 
@@ -35,17 +35,30 @@ Origen: `docs/backlog/HIST-033.md` · Loop: Feature (modo Completo) · DESIGN: `
 | 10 | Tests intactos (Refactor) | n.a. | Feature | — |
 | 11 | Documentación | ✅ | `frontend/README.md` actualizado (+90/-8) con ruta/roles, pantalla, i18n y pruebas; grep confirma `filtros/:id/ejecuciones`, `filter-executions-page.component.ts` y `mail-filters-executions.spec.ts`; `backend/README.md` sin cambios (`git diff --stat` vacío), coherente con DESIGN; `errors.json` sin cambios | `68cfa26` |
 | 12 | Operación | ✅ | `docker build`, `docker compose`, `curl /actuator/health` y comprobaciones estáticas en `dind` (detalle en Operación) | `11dd5c2` |
-| 13 | Trazabilidad | _(pendiente de review)_ | | |
+| 13 | Trazabilidad | ✅ | Review sobre `4d8c856`: `docs/backlog/HIST-033.md` (CA1–CA11) → `DESIGN-033` (G1 aprobado 2026-12-28, commit `1eeac4b`; sin ADR) → 8 commits de la rama (`tipo: descripción` en inglés; 7 citan `HIST-033`, `1eeac4b` cita `DESIGN-033`: `REV-032`) → código y pruebas unitarias + `e2e/mail-filters-executions.spec.ts` (18/18) → `REPORT-033` → PR #27 (`OPEN`, `feature/hist-033-filter-executions`). Sin cambios de código/config tras verify: `git diff --stat 68cfa26..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío (`4d8c856` solo `docs/reports/REPORT-033.md`) | `4d8c856` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| REV-032 | Baja | Metadatos de trazabilidad perfectibles (la cadena origen → DESIGN → código → tests → REPORT → PR existe): la descripción de PR #27 está vacía y no enlaza `DESIGN-033` ni `REPORT-033`; el commit `1eeac4b` (`docs: add DESIGN-033`) no cita `HIST-033` en el mensaje. PR #27 sin revisiones ni revisores solicitados (`reviews: []`, `reviewRequests: []`) | Al actualizar la PR antes del merge: describir el estado final (dev, devops, verify, review) y enlazar `docs/design/DESIGN-033.md` y `docs/reports/REPORT-033.md`; no reescribir `1eeac4b`. No bloquea G2 |
+
+> **Verify (`68cfa26`) no añade hallazgos nuevos; review sobre `4d8c856` añade solo `REV-032` (Baja, metadatos de PR/commit).** Sin hallazgos Crítico/Alto ni gates fallidos. Sin hallazgos `DEP-` nuevos en Operación. La observación de dependencias npm preexistentes (`npm audit`: 12 altas, 24 moderadas, 0 críticas) sigue fuera del diff y ya está registrada globalmente como `SEC-018` (Media) en `REPORT-032`; no se duplica aquí.
 
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-218 | El auto-refresco puede dejar temporizadores vivos, lanzar peticiones tras salir de la pantalla o solapar peticiones | Media | Mitigado: temporizador solo con `summary.running` y toggle activo, limpieza en `DestroyRef` y al cambiar a `running=false`/toggle off, guardia de refresco en curso (`filter-executions-page.component.ts:883-901,1024-1036,1327-1459`); pruebas unitarias con temporizadores falsos y de destrucción (`filter-executions-page.component.spec.ts:867,943,976,987,1016`) | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-219 | Cargar filtro y resumen en paralelo puede fallar parcialmente y dejar la cabecera incompleta | Media | Mitigado: carga conjunta con `forkJoin` y error con reintento (`filter-executions-page.component.ts:1148-1239`); 401/403/404 delegados al interceptor; pruebas de fallo y reintento | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-220 | `409 FILTER_RUN_IN_PROGRESS` por una ejecución iniciada por otro usuario o carrera de botones | Media | Mitigado: botones deshabilitados mientras hay acción en vuelo o `running` (`:178-206,889-891`); interceptor muestra `errors.FILTER_RUN_IN_PROGRESS`; ante 409 se recarga el resumen sin aviso de éxito (`:108-114,1427-1431`); pruebas unitarias y e2e | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-221 | Errores largos o columnas de tabla pueden desbordar en móvil (360 px) o romper accesibilidad | Media | Mitigado: `overflow-wrap: anywhere`, tarjetas `<dl>` en móvil, estado con texto y color, cabeceras `scope="col"` y `aria-label`; e2e con axe, teclado y 360 px | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-222 | Un 404/403/401 en cargas o acciones debe llevar a la pantalla uniforme sin dejar estados ni diálogos inconsistentes | Media | Mitigado: navegación delegada al interceptor central; confirmaciones cerradas antes del POST; pruebas unitarias y e2e de 404 y sin rol | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-223 | Un id de ruta no numérico o inexistente puede provocar peticiones inválidas o pantalla en blanco | Baja | Mitigado: `parseFilterRouteId` valida entero positivo (`mail-filter-executions.ts:276-282`) y navega a `/not-found` (`filter-executions-page.component.ts:903-907`); 404 de API por interceptor; pruebas unitarias y e2e | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-224 | El resumen y la pestaña activa pueden quedar desincronizados tras una acción o un refresco | Media | Mitigado: tras éxito o 409 se recargan resumen y pestaña activa conservando filtro y página; refresco manual idéntico (`:1033-1036,1327-1372`); pruebas unitarias y e2e | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+| RSK-225 | El auto-refresco activado por defecto puede introducir esperas o peticiones inesperadas en pruebas | Baja | Mitigado: solo se programa con `running=true`, mocks e2e con `running=false` salvo el caso en curso, intervalos centralizados en `MAIL_FILTER_EXECUTIONS_AUTO_REFRESH_MS` (5000 ms), temporizadores falsos en unitarias | G1 (`DESIGN-033`, 2026-12-28); ratificación G2 pendiente |
+
+Sin excepciones `EXC-*`.
 
 ## Desviaciones respecto al DESIGN
 
@@ -53,7 +66,21 @@ Ninguna.
 
 ## Trazabilidad y PR
 
-Origen `HIST-033` → `DESIGN-033` → código/tests en `11dd5c2` → `REPORT-033` → PR #27. PR: #27, revisor técnico pendiente de review.
+Cadena completa: `docs/backlog/HIST-033.md` (CA1–CA11) → `docs/design/DESIGN-033.md` (G1 aprobado 2026-12-28, commit `1eeac4b`; sin ADR: no hay decisión arquitectónica nueva, se reutilizan ADR-027, DESIGN-023 y DESIGN-032) → 8 commits de la rama (`1eeac4b`, `1e3521b`, `6c0f37b`, `b2d60d3`, `e401e77`, `11dd5c2`, `68cfa26`, `4d8c856`) → código y pruebas unitarias (`818/818`) + `frontend/e2e/mail-filters-executions.spec.ts` (`18/18`, 9 casos × escritorio/móvil) → `docs/reports/REPORT-033.md` → PR #27.
+
+- **Commits**: los 8 cumplen `tipo: descripción` en inglés; 7 citan `(HIST-033)` y `1eeac4b` (`docs: add DESIGN-033`) referencia `DESIGN-033` enlazado al origen (observación Baja en `REV-032`).
+- **PR**: #27 `OPEN` en `https://github.com/LuisMiguel/app-house-lite/pull/27`, rama `feature/hist-033-filter-executions` → `master`, `mergeStateStatus: CLEAN`; autor `LuisMiguel`; **0 revisiones y 0 revisores solicitados** (`gh pr view` → `reviews: []`, `reviewRequests: []`): no consta revisor técnico distinto del autor, pendiente antes del merge. `gh pr checks` no reporta checks. Descripción vacía y sin enlace a `DESIGN-033`/`REPORT-033` (`REV-032`).
+- **Reverificación**: `git diff --stat 68cfa26..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; `68cfa26..4d8c856` solo añade la sección de verificación en `docs/reports/REPORT-033.md`. Lo medido por verify en `68cfa26` sigue vigente; gate 12 vigente desde `11dd5c2` (`git diff --stat 11dd5c2..HEAD -- docker-compose.yml backend/Dockerfile backend/.dockerignore backend/pom.xml .env.example frontend/package.json frontend/package-lock.json frontend/angular.json frontend/playwright.config.ts` vacío).
+- **Coherencia revisada (lectura)**: ruta hija lazy guarded `app.routes.ts:147-151`; enlace «Ejecuciones» del listado `mail-filters-page.component.ts:248-257,781-783` con `mail-filter.ts:661-663`; API con CSRF y `HttpContext` `mail-filters-api.service.ts:120-184`; utilidades puras y normalización `mail-filter-executions.ts`; pantalla `filter-executions-page.component.ts` (OnPush, signals, `DestroyRef`, pestañas, confirmaciones, auto-refresco, 409/404); i18n es/en `mail-filters.json`; `frontend/README.md` (ruta/roles, pantalla, i18n y pruebas); `e2e/mail-filters-executions.spec.ts` (9 casos). Sin cambios de `backend/`, `package*.json`, `pom.xml`, `errors.json` ni ficheros de despliegue.
+
+## Revisión
+
+- **Alcance**: auditoría de `REPORT-033`, coherencia diseño ↔ código ↔ documentación y trazabilidad (gate 13), sin repetir mediciones de verify ni devops.
+- **Reverificación**: sin cambios de código/config posteriores a `68cfa26` (solo docs); se reutilizan los resultados de verify (`68cfa26`) y devops (`11dd5c2`) citando sus commits.
+- **Gates y hallazgos**: gates 1–8 y 11–13 cumplidos (9–10 n.a. Feature); 0 Críticos, 0 Altos, 0 Medios, 1 Bajo (`REV-032`, metadatos de PR/commit); sin `EXC-*`. `SEC-018` (Media, preexistente fuera del diff) permanece abierto globalmente desde `REPORT-032` y no se duplica.
+- **Riesgos**: RSK-218 a RSK-225 mitigados en diseño, código y pruebas; ratificación de aceptación pendiente en G2.
+- **Omisiones**: `devops` aplica por ser Feature y no se omitió (sección Operación y gate 12 presentes); `verify` cubrió gates 1–8 y 11.
+- **Resultado de review**: conforme; gate 13 cumplido; ficha G2 preparada con recomendación **Aprobado con observaciones**; sin retorno a etapas anteriores.
 
 ## Operación (solo si aplica)
 
@@ -138,3 +165,4 @@ Feature ⇒ `devops` aplica siempre. El cambio es solo frontend (pantalla de eje
 
 - it.1 (2026-12-28): devops OK; build reproducible en tamaño (290 150 285 B), frontend prod OK con aviso de presupuesto, compose healthy, health 200, recuperación verificada y 0 secretos; REPORT creado con sección Operación.
 - it.2 (2026-12-28): verify 1 OK; gates 1-8 y 11 cumplidos en `68cfa26` (`npm run verify` 818/818, e2e nuevo 18/18, cobertura nuevo ≥96 % líneas, duplicación 0.8 % global / 0.3831 % nuevo, 0 secretos añadidos, 0 vulnerabilidades críticas, 0 issues Sonar en el diff); sin hallazgos nuevos; Operación de `devops` vigente (`git diff --stat 11dd5c2..HEAD` de despliegue vacío).
+- it.3 (2026-12-28): review sobre `4d8c856` (REPORT modificado en árbol de trabajo, sin commit); gate 13 cumplido, sin cambios de código tras verify; abierto `REV-032` (Baja, metadatos de PR/commit); riesgos RSK-218–RSK-225 mitigados; sin `EXC-*`; recomendación **Aprobado con observaciones**; pendientes revisión técnica de PR #27 y decisión G2.
