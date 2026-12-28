@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { inject, Injectable } from '@angular/core';
 
 const MAX_FILENAME_LENGTH = 120;
+const URL_REVOKE_DELAY_MS = 1000;
 const CONTROL_CHARACTERS_PATTERN = /[\u0000-\u001F\u007F]/g;
 const UNSAFE_FILENAME_CHARACTERS_PATTERN = /[\\/"']/g;
 const WHITESPACE_PATTERN = /\s+/g;
@@ -27,17 +28,20 @@ export class FileSaverService {
       return;
     }
     const url = view.URL.createObjectURL(blob);
+    let link: HTMLAnchorElement | null = null;
     try {
-      const link = this.document.createElement('a');
+      link = this.document.createElement('a');
       link.href = url;
       link.download = sanitizeFilename(filename);
       link.rel = 'noopener';
       link.style.display = 'none';
       this.document.body.appendChild(link);
       link.click();
-      link.remove();
     } finally {
-      view.URL.revokeObjectURL(url);
+      link?.remove();
+      setTimeout(() => {
+        view.URL.revokeObjectURL(url);
+      }, URL_REVOKE_DELAY_MS);
     }
   }
 }

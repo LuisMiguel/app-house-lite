@@ -66,23 +66,30 @@ function configure(setup: FakeDocumentSetup): FileSaverService {
 }
 
 describe('FileSaverService', () => {
-  it('creates a blob URL, clicks a download anchor and revokes the URL', () => {
-    const setup = setupDocument();
-    const service = configure(setup);
-    const blob = new Blob(['content'], { type: 'text/plain' });
+  it('creates a blob URL, clicks a download anchor and revokes the URL later', async () => {
+    vi.useFakeTimers();
+    try {
+      const setup = setupDocument();
+      const service = configure(setup);
+      const blob = new Blob(['content'], { type: 'text/plain' });
 
-    service.save(blob, '  report.pdf  ');
+      service.save(blob, '  report.pdf  ');
 
-    expect(setup.createObjectURL).toHaveBeenCalledWith(blob);
-    expect(setup.createElement).toHaveBeenCalledWith('a');
-    expect(setup.anchor.href).toBe('blob:mock-url');
-    expect(setup.anchor.download).toBe('report.pdf');
-    expect(setup.anchor.rel).toBe('noopener');
-    expect(setup.anchor.style['display']).toBe('none');
-    expect(setup.appendChild).toHaveBeenCalledWith(setup.anchor);
-    expect(setup.anchor.click).toHaveBeenCalledTimes(1);
-    expect(setup.anchor.remove).toHaveBeenCalledTimes(1);
-    expect(setup.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+      expect(setup.createObjectURL).toHaveBeenCalledWith(blob);
+      expect(setup.createElement).toHaveBeenCalledWith('a');
+      expect(setup.anchor.href).toBe('blob:mock-url');
+      expect(setup.anchor.download).toBe('report.pdf');
+      expect(setup.anchor.rel).toBe('noopener');
+      expect(setup.anchor.style['display']).toBe('none');
+      expect(setup.appendChild).toHaveBeenCalledWith(setup.anchor);
+      expect(setup.anchor.click).toHaveBeenCalledTimes(1);
+      expect(setup.anchor.remove).toHaveBeenCalledTimes(1);
+      expect(setup.revokeObjectURL).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(setup.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sanitizes the download filename and falls back when empty', () => {
@@ -97,15 +104,21 @@ describe('FileSaverService', () => {
     expect(setup.anchor.download).toBe('download');
   });
 
-  it('revokes the object URL even when clicking the anchor fails', () => {
-    const setup = setupDocument();
-    setup.anchor.click.mockImplementation(() => {
-      throw new Error('click failed');
-    });
-    const service = configure(setup);
+  it('revokes the object URL even when clicking the anchor fails', async () => {
+    vi.useFakeTimers();
+    try {
+      const setup = setupDocument();
+      setup.anchor.click.mockImplementation(() => {
+        throw new Error('click failed');
+      });
+      const service = configure(setup);
 
-    expect(() => service.save(new Blob(['content']), 'report.pdf')).toThrow('click failed');
-    expect(setup.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+      expect(() => service.save(new Blob(['content']), 'report.pdf')).toThrow('click failed');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(setup.revokeObjectURL).toHaveBeenCalledWith('blob:mock-url');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does nothing when there is no default view', () => {

@@ -495,6 +495,14 @@ describe('app routes', () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/mantenimiento/correo/mensajes');
     harness.detectChanges();
+    httpMock.expectOne('/api/v1/mailbox/accounts?page=0&size=100').flush({
+      content: [],
+      page: 0,
+      size: 100,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    harness.detectChanges();
     await harness.fixture.whenStable();
     const element = harness.routeNativeElement as HTMLElement;
 
