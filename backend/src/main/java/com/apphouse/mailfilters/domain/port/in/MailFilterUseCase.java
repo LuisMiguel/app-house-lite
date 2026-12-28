@@ -1,6 +1,8 @@
 package com.apphouse.mailfilters.domain.port.in;
 
 import com.apphouse.mailfilters.domain.model.CreateMailFilterCommand;
+import com.apphouse.mailfilters.domain.model.MailFilterAccountOption;
+import com.apphouse.mailfilters.domain.model.MailFilterLimits;
 import com.apphouse.mailfilters.domain.model.MailFilterQuery;
 import com.apphouse.mailfilters.domain.model.MailFilterView;
 import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
@@ -32,4 +34,8 @@ public interface MailFilterUseCase {
     MailMatchPage findMatches(String actorEmail, Long id, int page, int size);
 
     List<String> listProcessors(String actorEmail);
+
+    List<MailFilterAccountOption> listAccountOptions(String actorEmail);
+
+    MailFilterLimits getLimits(String actorEmail);
 }

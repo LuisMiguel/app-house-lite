@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
+import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailfilters.domain.model.MailFilterSettings;
@@ -12,11 +13,13 @@ import com.apphouse.mailfilters.domain.processor.MailProcessingContext;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
 import com.apphouse.mailfilters.domain.processor.ProcessingResult;
+import com.apphouse.mailfilters.domain.port.out.GroupNameLookup;
 import com.apphouse.mailfilters.domain.port.out.MailFilterExecutionRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRunRepository;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
+import com.apphouse.mailfilters.infrastructure.persistence.GroupNameLookupAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterCriteriaJsonMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionPersistenceAdapter;
@@ -94,10 +97,15 @@ class MailFiltersConfigurationTest {
         assertThat(usagePort.hasFilters(42L)).isTrue();
         assertThat(usagePort.hasFilters(43L)).isFalse();
 
+        GroupNameLookup groupNameLookup =
+                configuration.groupNameLookup(mock(GroupRepository.class));
+        assertThat(groupNameLookup).isInstanceOf(GroupNameLookupAdapter.class);
+
         assertThat(configuration.mailFilterUseCase(
                 repository,
                 historyPort,
                 mock(com.apphouse.mailbox.domain.port.out.MailAccountRepository.class),
+                groupNameLookup,
                 matcher,
                 catalog,
                 settings,

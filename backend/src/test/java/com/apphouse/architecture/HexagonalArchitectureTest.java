@@ -102,6 +102,7 @@ class HexagonalArchitectureTest {
                             "..mailfilters.infrastructure..",
                             "..mailbox.domain..",
                             "..mailbox.infrastructure.persistence..",
+                            "..groups.domain..",
                             "..authorization.domain..",
                             "..authorization.infrastructure.persistence..",
                             "..audit.domain..",

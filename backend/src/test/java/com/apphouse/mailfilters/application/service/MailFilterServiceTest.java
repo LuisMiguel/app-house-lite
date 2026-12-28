@@ -34,7 +34,9 @@ import com.apphouse.mailfilters.domain.model.InvalidPeriodicityException;
 import com.apphouse.mailfilters.domain.model.InvalidRegexException;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterAccountDisabledException;
+import com.apphouse.mailfilters.domain.model.MailFilterAccountOption;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
+import com.apphouse.mailfilters.domain.model.MailFilterLimits;
 import com.apphouse.mailfilters.domain.model.MailFilterNameDuplicatedException;
 import com.apphouse.mailfilters.domain.model.MailFilterNotFoundException;
 import com.apphouse.mailfilters.domain.model.MailFilterPage;
@@ -47,6 +49,7 @@ import com.apphouse.mailfilters.domain.model.MatchMode;
 import com.apphouse.mailfilters.domain.model.ProcessorNotFoundException;
 import com.apphouse.mailfilters.domain.model.TextCriterion;
 import com.apphouse.mailfilters.domain.model.UpdateMailFilterCommand;
+import com.apphouse.mailfilters.domain.port.out.GroupNameLookup;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
@@ -92,6 +95,7 @@ class MailFilterServiceTest {
     private final MailFilterRepository repository = mock(MailFilterRepository.class);
     private final MailFilterHistoryPort historyPort = mock(MailFilterHistoryPort.class);
     private final MailAccountRepository accountRepository = mock(MailAccountRepository.class);
+    private final GroupNameLookup groupNameLookup = mock(GroupNameLookup.class);
     private final MailMatcher mailMatcher = mock(MailMatcher.class);
     private final MailProcessorCatalog catalog = mock(MailProcessorCatalog.class);
     private final MailFilterSettings settings =
@@ -103,6 +107,7 @@ class MailFilterServiceTest {
             repository,
             historyPort,
             accountRepository,
+            groupNameLookup,
             mailMatcher,
             catalog,
             settings,
@@ -167,6 +172,8 @@ class MailFilterServiceTest {
         given(accountRepository.findById(any()))
                 .willAnswer(invocation -> Optional.ofNullable(accounts.get(invocation.getArgument(0))));
 
+        given(accountRepository.findVisibleByGroupIds(any())).willReturn(List.of());
+        given(groupNameLookup.findNamesByIds(any())).willReturn(Map.of());
         given(catalog.contains(any())).willAnswer(invocation ->
                 Set.of("EXAMPLE_A", "EXAMPLE_B").contains(invocation.getArgument(0)));
         given(catalog.codes()).willReturn(List.of("EXAMPLE_A", "EXAMPLE_B"));
@@ -641,6 +648,70 @@ class MailFilterServiceTest {
                 .isInstanceOf(AuthenticationRequiredException.class);
         assertThatThrownBy(() -> service.listProcessors(noRole.email()))
                 .isInstanceOf(ModuleInaccessibleException.class);
+    }
+
+    @Test
+    void listAccountOptionsProjectsVisibleAccountsOrderedByIdWithResolvedNames() {
+        MailAccount childAccount = account(10L, CHILD.id(), MailAccountStatus.CONNECTED);
+        MailAccount teamAccount = account(40L, TEAM.id(), MailAccountStatus.CONNECTED);
+        given(accountRepository.findVisibleByGroupIds(Set.of(TEAM.id(), CHILD.id())))
+                .willReturn(List.of(teamAccount, childAccount));
+        given(groupNameLookup.findNamesByIds(Set.of(TEAM.id(), CHILD.id())))
+                .willReturn(Map.of(TEAM.id(), "team", CHILD.id(), "child"));
+
+        List<MailFilterAccountOption> options = service.listAccountOptions(reader.email());
+
+        assertThat(options).containsExactly(
+                new MailFilterAccountOption(10L, "Cuenta 10", CHILD.id(), "child"),
+                new MailFilterAccountOption(40L, "Cuenta 40", TEAM.id(), "team"));
+        verify(accountRepository).findVisibleByGroupIds(Set.of(TEAM.id(), CHILD.id()));
+        verify(groupNameLookup).findNamesByIds(Set.of(TEAM.id(), CHILD.id()));
+        assertThat(service.listAccountOptions(admin.email()))
+                .containsExactlyElementsOf(options);
+        verifyNoInteractions(auditLogRecorder);
+    }
+
+    @Test
+    void listAccountOptionsAllowsUnresolvedGroupNameAndEmptyAccountList() {
+        given(accountRepository.findVisibleByGroupIds(Set.of(TEAM.id(), CHILD.id())))
+                .willReturn(List.of(account(10L, CHILD.id(), MailAccountStatus.CONNECTED)));
+        given(groupNameLookup.findNamesByIds(Set.of(CHILD.id()))).willReturn(Map.of());
+
+        assertThat(service.listAccountOptions(reader.email()))
+                .containsExactly(new MailFilterAccountOption(10L, "Cuenta 10", CHILD.id(), null));
+
+        given(accountRepository.findVisibleByGroupIds(Set.of(TEAM.id(), CHILD.id())))
+                .willReturn(List.of());
+        assertThat(service.listAccountOptions(reader.email())).isEmpty();
+        verifyNoInteractions(auditLogRecorder);
+    }
+
+    @Test
+    void referenceEndpointsRejectUnauthenticatedWithoutModuleOrWithoutScope() {
+        assertThatThrownBy(() -> service.listAccountOptions(pending.email()))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.listAccountOptions(noRole.email()))
+                .isInstanceOf(ModuleInaccessibleException.class);
+        assertThatThrownBy(() -> service.listAccountOptions(noGroupAdmin.email()))
+                .isInstanceOf(ScopeViolationException.class);
+        assertThatThrownBy(() -> service.getLimits(pending.email()))
+                .isInstanceOf(AuthenticationRequiredException.class);
+        assertThatThrownBy(() -> service.getLimits(noRole.email()))
+                .isInstanceOf(ModuleInaccessibleException.class);
+        assertThatThrownBy(() -> service.getLimits(noGroupAdmin.email()))
+                .isInstanceOf(ScopeViolationException.class);
+        verify(accountRepository, never()).findVisibleByGroupIds(any());
+        verifyNoInteractions(groupNameLookup);
+        verifyNoInteractions(auditLogRecorder);
+    }
+
+    @Test
+    void getLimitsReturnsConfiguredValuesForReaderAndAdmin() {
+        assertThat(service.getLimits(reader.email()))
+                .isEqualTo(new MailFilterLimits(5, 200));
+        assertThat(service.getLimits(admin.email()))
+                .isEqualTo(new MailFilterLimits(5, 200));
+        verifyNoInteractions(accountRepository, groupNameLookup, auditLogRecorder);
     }
 
     @Test

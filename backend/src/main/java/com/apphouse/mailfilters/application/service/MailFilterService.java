@@ -17,7 +17,9 @@ import com.apphouse.mailfilters.domain.model.InvalidPeriodicityException;
 import com.apphouse.mailfilters.domain.model.InvalidRegexException;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterAccountDisabledException;
+import com.apphouse.mailfilters.domain.model.MailFilterAccountOption;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
+import com.apphouse.mailfilters.domain.model.MailFilterLimits;
 import com.apphouse.mailfilters.domain.model.MailFilterNameDuplicatedException;
 import com.apphouse.mailfilters.domain.model.MailFilterNotFoundException;
 import com.apphouse.mailfilters.domain.model.MailFilterPage;
@@ -31,6 +33,7 @@ import com.apphouse.mailfilters.domain.model.ProcessorNotFoundException;
 import com.apphouse.mailfilters.domain.model.TextCriterion;
 import com.apphouse.mailfilters.domain.model.UpdateMailFilterCommand;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
+import com.apphouse.mailfilters.domain.port.out.GroupNameLookup;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
@@ -38,13 +41,17 @@ import com.apphouse.mailfilters.domain.service.MailMatcher;
 import com.apphouse.modules.domain.model.DeclaredModule;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
+import java.util.stream.Collectors;
 
 /**
  * Caso de uso de filtros de correo. Java puro: delega autorización/alcance en el motor
@@ -57,6 +64,7 @@ public class MailFilterService implements MailFilterUseCase {
     private final MailFilterRepository mailFilterRepository;
     private final MailFilterHistoryPort mailFilterHistoryPort;
     private final MailAccountRepository mailAccountRepository;
+    private final GroupNameLookup groupNameLookup;
     private final MailMatcher mailMatcher;
     private final MailProcessorCatalog processorCatalog;
     private final MailFilterSettings settings;
@@ -68,6 +76,7 @@ public class MailFilterService implements MailFilterUseCase {
             MailFilterRepository mailFilterRepository,
             MailFilterHistoryPort mailFilterHistoryPort,
             MailAccountRepository mailAccountRepository,
+            GroupNameLookup groupNameLookup,
             MailMatcher mailMatcher,
             MailProcessorCatalog processorCatalog,
             MailFilterSettings settings,
@@ -77,6 +86,7 @@ public class MailFilterService implements MailFilterUseCase {
         this.mailFilterRepository = mailFilterRepository;
         this.mailFilterHistoryPort = mailFilterHistoryPort;
         this.mailAccountRepository = mailAccountRepository;
+        this.groupNameLookup = groupNameLookup;
         this.mailMatcher = mailMatcher;
         this.processorCatalog = processorCatalog;
         this.settings = settings;
@@ -286,6 +296,37 @@ public class MailFilterService implements MailFilterUseCase {
     public List<String> listProcessors(String actorEmail) {
         authorizeModule(actorEmail);
         return processorCatalog.codes();
+    }
+
+    @Override
+    public List<MailFilterAccountOption> listAccountOptions(String actorEmail) {
+        AuthorizationContext context = authorizeModule(actorEmail);
+        authorization.requireScopeAvailable(context);
+        List<MailAccount> accounts = mailAccountRepository.findVisibleByGroupIds(
+                context.scope().visibleGroupIds());
+        if (accounts.isEmpty()) {
+            return List.of();
+        }
+        Set<Long> groupIds = accounts.stream()
+                .map(MailAccount::groupId)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<Long, String> groupNames = groupNameLookup.findNamesByIds(groupIds);
+        return accounts.stream()
+                .sorted(Comparator.comparing(MailAccount::id))
+                .map(account -> new MailFilterAccountOption(
+                        account.id(),
+                        account.name(),
+                        account.groupId(),
+                        groupNames.get(account.groupId())))
+                .toList();
+    }
+
+    @Override
+    public MailFilterLimits getLimits(String actorEmail) {
+        AuthorizationContext context = authorizeModule(actorEmail);
+        authorization.requireScopeAvailable(context);
+        return new MailFilterLimits(
+                settings.minPeriodicityMinutes(), settings.regexMaxLength());
     }
 
     private AuthorizationContext authorizeModule(String actorEmail) {
