@@ -76,6 +76,15 @@ public class MailAccountPersistenceAdapter implements MailAccountRepository {
     }
 
     @Override
+    public List<MailAccount> findVisibleByGroupIds(Set<Long> groupIds) {
+        Specification<MailAccountJpaEntity> specification =
+                GroupScopeSpecification.withinScope("groupId", groupIds, false);
+        return repository.findAll(specification, Sort.by(Sort.Order.asc("id"))).stream()
+                .map(mapper::toDomain)
+                .toList();
+    }
+
+    @Override
     public void deleteById(Long id) {
         repository.deleteById(id);
         repository.flush();

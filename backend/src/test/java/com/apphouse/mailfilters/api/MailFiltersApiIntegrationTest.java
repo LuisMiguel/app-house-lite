@@ -867,6 +867,72 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void accountOptionsAreProjectedForScopeAndSettingsReturnConfiguredLimits() throws Exception {
+        mockMvc.perform(get("/api/v1/mail-filters/accounts")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(scopeAccount.id()))
+                .andExpect(jsonPath("$[0].name").value("mf-it-account-scope"))
+                .andExpect(jsonPath("$[0].groupId").value(scope.id()))
+                .andExpect(jsonPath("$[0].groupName").value("mf-it-scope"))
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].refreshTokenEncrypted").doesNotExist())
+                .andExpect(jsonPath("$[0].status").doesNotExist())
+                .andExpect(jsonPath("$[1].id").value(childAccount.id()))
+                .andExpect(jsonPath("$[1].name").value("mf-it-account-child"))
+                .andExpect(jsonPath("$[1].groupId").value(child.id()))
+                .andExpect(jsonPath("$[1].groupName").value("mf-it-child"))
+                .andExpect(jsonPath("$[2].id").value(disabledAccount.id()))
+                .andExpect(jsonPath("$[2].name").value("mf-it-account-disabled"))
+                .andExpect(jsonPath("$[2].groupId").value(scope.id()))
+                .andExpect(jsonPath("$[2].groupName").value("mf-it-scope"));
+        mockMvc.perform(get("/api/v1/mail-filters/accounts")
+                        .with(user(admin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3));
+        mockMvc.perform(get("/api/v1/mail-filters/accounts")
+                        .with(user(outsideAdmin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(outsideAccount.id()))
+                .andExpect(jsonPath("$[0].name").value("mf-it-account-outside"))
+                .andExpect(jsonPath("$[0].groupId").value(outside.id()))
+                .andExpect(jsonPath("$[0].groupName").value("mf-it-outside"));
+
+        mockMvc.perform(get("/api/v1/mail-filters/settings")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minPeriodicityMinutes").value(5))
+                .andExpect(jsonPath("$.regexMaxLength").value(200))
+                .andExpect(jsonPath("$.regexTimeout").doesNotExist());
+        mockMvc.perform(get("/api/v1/mail-filters/settings")
+                        .with(user(admin.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.minPeriodicityMinutes").value(5))
+                .andExpect(jsonPath("$.regexMaxLength").value(200));
+    }
+
+    @Test
+    void referenceEndpointsEnforceSessionModuleAndRoles() throws Exception {
+        for (String path : List.of(
+                "/api/v1/mail-filters/accounts", "/api/v1/mail-filters/settings")) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+            mockMvc.perform(get(path).with(user(pending.email())))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+            mockMvc.perform(get(path).with(user(noRole.email())))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+            mockMvc.perform(get(path).with(user(noAccess.email())))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+        }
+    }
+
+    @Test
     void openApiContractDocumentsMailFiltersEndpointsAndSchemas() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -893,6 +959,16 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
                         "$.paths['/api/v1/mail-filters/{id}/matches'].get").exists())
                 .andExpect(jsonPath(
                         "$.paths['/api/v1/mail-filters/processors'].get").exists())
+                .andExpect(jsonPath(
+                        "$.paths['/api/v1/mail-filters/accounts'].get").exists())
+                .andExpect(jsonPath(
+                        "$.paths['/api/v1/mail-filters/accounts'].get.responses['200']")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.paths['/api/v1/mail-filters/settings'].get").exists())
+                .andExpect(jsonPath(
+                        "$.paths['/api/v1/mail-filters/settings'].get.responses['200']")
+                        .exists())
                 .andExpect(jsonPath("$.components.schemas.MailFilterResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.MailFilterPageResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.MailFilterMatchPageResponse")
@@ -900,6 +976,12 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.components.schemas.CreateMailFilterRequest").exists())
                 .andExpect(jsonPath("$.components.schemas.UpdateMailFilterRequest").exists())
                 .andExpect(jsonPath("$.components.schemas.ProcessorResponse").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.MailFilterAccountOptionResponse").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.MailFilterAccountOptionResponse"
+                                + ".properties.groupName").exists())
+                .andExpect(jsonPath("$.components.schemas.MailFilterLimitsResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.MailFilterCriteriaDto").exists())
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse").exists())
                 .andExpect(jsonPath(

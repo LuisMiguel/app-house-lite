@@ -24,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 class MailAccountPersistenceAdapterTest {
@@ -126,6 +127,27 @@ class MailAccountPersistenceAdapterTest {
         assertThat(page.totalPages()).isEqualTo(3);
         assertThat(page.page()).isZero();
         assertThat(page.size()).isEqualTo(2);
+    }
+
+    @Test
+    void findVisibleByGroupIdsFiltersByGroupAndSortsByIdAscending() {
+        given(repository.findAll(any(Specification.class), any(Sort.class)))
+                .willReturn(List.of(entity(1L), entity(2L)));
+
+        List<MailAccount> accounts = adapter.findVisibleByGroupIds(Set.of(3L, 4L));
+
+        ArgumentCaptor<Sort> sort = ArgumentCaptor.forClass(Sort.class);
+        verify(repository).findAll(any(Specification.class), sort.capture());
+        assertThat(sort.getValue().getOrderFor("id").getDirection().isAscending()).isTrue();
+        assertThat(accounts).extracting(MailAccount::id).containsExactly(1L, 2L);
+    }
+
+    @Test
+    void findVisibleByGroupIdsReturnsEmptyListWhenRepositoryFindsNothing() {
+        given(repository.findAll(any(Specification.class), any(Sort.class)))
+                .willReturn(List.of());
+
+        assertThat(adapter.findVisibleByGroupIds(null)).isEmpty();
     }
 
     @Test

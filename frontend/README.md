@@ -532,6 +532,111 @@ relativas al mismo origen.
   plegables a 360 px, axe sin violaciones graves/críticas, foco visible y sin datos de sesión en
   web storage.
 
+## Pantalla de filtros de correo
+
+- **Ruta, menú y roles**: dentro de `mantenimiento`, la hija lazy `filtros`
+  (`MailFiltersPageComponent`, `pathMatch: 'full'`,
+  `canActivate: [moduleAccessGuard('mail-filters')]`) se sirve en `/mantenimiento/filtros`; se
+  retiró el placeholder `/mail-filters` y `MENU_CONFIG['mail-filters']` apunta a
+  `/mantenimiento/filtros` (el menú la muestra solo si `canRead('mail-filters')`). Sin rol en
+  `mail-filters` la guarda redirige a `/forbidden`; un `404` de la API o un filtro fuera de
+  alcance lo lleva a `/not-found` por el interceptor central y los diálogos se cierran con
+  `shouldCloseDialogOnError`. `READER` entra en modo consulta (`role="status"`), ve el estado sin
+  interruptor y conserva «Vista previa» y «Ejecuciones»; `ADMIN` (`canWrite('mail-filters')`) ve
+  «Nuevo filtro», «Editar», «Eliminar» y el interruptor de activar/desactivar. El backend sigue
+  siendo la validación definitiva.
+- **API y utilidades (`features/mail-filters`)**: `MailFiltersApiService` encapsula
+  `MailFiltersService` generado (sin `HttpClient` en componentes), resuelve el token CSRF con
+  `CsrfTokenService` (cookie `XSRF-TOKEN` o refresco único `GET /api/v1/ping`), envía
+  `X-XSRF-TOKEN` en `POST`/`PUT`/`DELETE` y propaga `HttpContext`. `mail-filter.ts` concentra
+  funciones puras tipadas: normalización de filtros, cuentas visibles, coincidencias y resumen,
+  conversión bidireccional de criterios (`hasAttachment` tri-estado; `hasAttachment=false` no
+  envía criterios de adjunto; fechas locales a ISO), validación de criterios (al menos uno,
+  longitudes 1000/500/255, regex compilable y ≤ máximo recibido comprobando antes la longitud),
+  periodicidad `{valor, MINUTES|HOURS|DAYS}` ↔ minutos con aritmética entera segura y mínimo,
+  formato legible («cada N minutos/horas/días»), límites con fallback documentado (5 minutos y
+  200 caracteres), clave de versión `mail-filter:<id>`, código de error HTTP, predicado de
+  histórico y URL de ejecuciones. El cliente OpenAPI regenerado incluye
+  `GET /api/v1/mail-filters/accounts` y `GET /api/v1/mail-filters/settings`, y el `errorInterceptor`
+  central mantiene `SILENCED_ERROR_CODES` y `OPTIMISTIC_LOCK_RELOAD` por petición.
+- **Listado y filtros**: carga en paralelo `GET /api/v1/mail-filters` (página, tamaño,
+  `accountId` y `active`) y `GET /api/v1/mail-filters/accounts`; si falla el catálogo de cuentas
+  el listado sigue con los fallbacks traducidos `Cuenta #<id>`/`Grupo #<id>`. Paginador de
+  servidor (20 por defecto; 10/20/50), estados de carga, vacío (distinto con filtros), error con
+  reintento, tabla Material en escritorio y tarjetas `<dl>` en móvil con nombre, cuenta, grupo,
+  procesador, periodicidad legible y estado con texto y tono accesible. Los selectores locales de
+  cuenta («Todas las cuentas») y estado («Todos», «Activos», «Inactivos») resetean la página a 0 y
+  vuelven a consultar. El interruptor accesible de activar/desactivar (solo `ADMIN`) no es
+  optimista: se deshabilita mientras la petición está en vuelo, envía `POST /{id}/activate` o
+  `/deactivate` con CSRF, refresca el listado y un error (p. ej.
+  `409 MAIL_FILTER_ACCOUNT_DISABLED`) lo explica el interceptor sin cambiar el estado visible.
+  «Ejecuciones» enlaza a `/mantenimiento/filtros/<id>/ejecuciones` (ruta de HIST-033).
+- **Formulario y criterios**: `MailFilterFormDialogComponent` (`MatDialog`, ancho
+  `min(56rem, 95vw)`, contenido desplazable, `autoFocus: 'dialog'`, `restoreFocus: true`) sirve
+  para alta y edición y carga en paralelo cuentas, procesadores y límites; si fallan las cuentas
+  o los procesadores muestra error con reintento y bloquea el guardado, y si fallan los límites
+  usa el fallback documentado. Campos: `name` obligatorio no blanco (máx. 120), `description`
+  opcional (máx. 500), `accountId` obligatorio con el grupo de la cuenta en solo lectura
+  (`groupName` o `Grupo #<id>`, nunca se envía), `processorCode` obligatorio del catálogo (en
+  edición, si el procesador actual ya no existe se advierte con
+  `mailFilters.form.processorMissing` y `PROCESSOR_NOT_FOUND` y hay que elegir uno vigente),
+  periodicidad numérica + unidad y criterios de remitente (`EQUALS`/`CONTAINS`), asunto
+  (`EQUALS`/`CONTAINS`/`REGEX`), adjuntos (tri-estado indiferente/con/sin adjunto), nombre y tipo
+  MIME del adjunto y fecha desde (`datetime-local` a ISO). Se valida al menos un criterio,
+  coherencia `hasAttachment=false` sin criterios de adjunto, longitudes máximas, regex válida y
+  ≤ máximo (errores `role="alert"` y `errors.INVALID_REGEX` en el campo de asunto). En alta se
+  muestra el aviso traducido de que el filtro se crea inactivo y se envía `POST` sin `active`; en
+  edición se envía `PUT` con la versión de `EditVersionService` (clave `mail-filter:<id>`). Un
+  `400 VALIDATION_ERROR` se mapea por campo con `FIELD_ERRORS_CONTROL`; `INVALID_REGEX`,
+  `INVALID_PERIODICITY`, `PROCESSOR_NOT_FOUND` y `MAIL_FILTER_NAME_DUPLICATED` se silencian en el
+  interceptor y se muestran como `errors.<CODE>` en asunto, periodicidad, procesador y nombre.
+  No hay unicidad de criterios: dos filtros con criterios idénticos y distinto nombre son válidos.
+- **Periodicidad y versión**: el control numérico y el selector de unidad (minutos, horas, días)
+  muestran el mínimo efectivo (`periodicityHelp`) y convierten a minutos con aritmética segura;
+  una periodicidad por debajo del mínimo se bloquea con
+  `mailFilters.validation.periodicityTooSmall`. En edición la unidad inicial es la mayor que
+  divide exactamente (`DAYS` si múltiplo de 1440, `HOURS` si múltiplo de 60, si no `MINUTES`). Ante
+  `409 OPTIMISTIC_LOCK_CONFLICT` el interceptor ofrece «Recargar»; `OPTIMISTIC_LOCK_RELOAD`
+  consulta `GET /api/v1/mail-filters/{id}`, actualiza la versión y repuebla el formulario con los
+  datos vigentes del servidor mientras el diálogo permanece abierto para revisar y guardar de
+  nuevo con la versión nueva.
+- **Vista previa y borrado adaptado**: `MailFilterPreviewDialogComponent` (`MatDialog`, ancho
+  `min(56rem, 95vw)`) recibe `{filterId, filterName}`, carga
+  `GET /api/v1/mail-filters/{id}/matches` con paginación de servidor (20 por defecto; 10/20/50),
+  estados de carga, vacío y error con reintento, cierre al navegar por 401/403/404 y muestra
+  remitente, asunto, fecha localizada e indicador textual de adjuntos en tabla (escritorio) o
+  tarjetas `<dl>` (móvil), nunca `snippet` ni cuerpo. Se abre desde el listado y desde la edición
+  (activo o no); en alta el botón está deshabilitado con la guía «Guarda el filtro para ver la
+  vista previa; se crea inactivo». «Eliminar» consulta primero
+  `GET /api/v1/mail-filters/{id}/summary` para elegir el mensaje de confirmación
+  (`ConfirmDialogService`, tono `warn`): `hasHistory` (última ejecución, en curso o algún
+  contador > 0) muestra `mailFilters.delete.confirmWithHistory` (se desactiva y conserva el
+  histórico y el nombre queda libre); sin histórico usa `mailFilters.delete.confirmNoHistory`; si
+  el resumen falla se usa el mensaje genérico que cubre ambos casos sin bloquear. Tras confirmar
+  se envía `DELETE /{id}` con CSRF (ambos casos responden `204`), se avisa y se refresca el
+  listado retrocediendo una página si queda vacía.
+- **i18n, cliente OpenAPI y pruebas**: añade el undécimo fichero
+  `public/i18n/{es,en}/mail-filters.json` (namespace `mailFilters`: títulos, avisos, estados,
+  errores, acciones, tabla/tarjetas, criterios, validaciones, formulario, periodo, vista previa,
+  borrado y notificaciones), registrado en `FeatureTranslocoLoader` y cubierto por
+  `translation-catalog.spec.ts`; los códigos HTTP siguen en `errors.json`. El cliente OpenAPI
+  generado incluye los endpoints de cuentas visibles y límites. Las unitarias cubren
+  `MailFiltersApiService`, `mail-filter.ts`, `MailFiltersPageComponent`,
+  `MailFilterFormDialogComponent`, `MailFilterPreviewDialogComponent`, `app.routes.spec.ts`,
+  `menu.service.spec.ts`, `feature-transloco-loader.spec.ts` y `translation-catalog.spec.ts`.
+  `e2e/mail-filters.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules` (`ADMIN`,
+  `READER` y `NO_ACCESS`), `/api/v1/mail-filters*` (listado, detalle, alta, edición con versión,
+  activar, desactivar, borrado, resumen, coincidencias, procesadores, cuentas y límites) con
+  estado y cookie `XSRF-TOKEN` en `desktop-chromium` y `mobile-chromium`: navegación desde el
+  menú, listado en tabla/tarjetas, filtros por cuenta y estado, alta inactiva con aviso y guía,
+  validaciones (sin criterios, longitudes, regex inválida/larga, periodicidad mínima), procesador
+  ausente en edición, vista previa paginada desde listado y edición sin `snippet`,
+  activar/desactivar con CSRF, nombre duplicado y criterios idénticos con otro nombre, conflicto
+  optimista con recarga y segundo guardado, borrado con y sin histórico, `READER` sin acciones,
+  sin rol en `mail-filters` → `/forbidden` y menú oculto, `404` → `/not-found`, enlace a
+  ejecuciones, sin desbordamiento horizontal a 360 px, axe sin violaciones graves/críticas y
+  foco visible con teclado.
+
 ## Scripts
 
 | Comando | Uso |
@@ -544,7 +649,7 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo y filtros de correo en escritorio/móvil y axe). |
 
 ## Arquitectura
 
@@ -575,10 +680,13 @@ relativas al mismo origen.
   `core/navigation` aporta `ExternalNavigator` (navegación externa inyectable con validación de
   URL `https`) y `FileSaverService` (descarga de `Blob` inyectable); `core/errors` añade
   `error-body.ts` para leer cuerpos de error `Blob`/JSON/texto.
-- La ruta `/mail-filters` es una ruta padre preparada para colgar pantallas hijas de historias
-  posteriores; `/mantenimiento/modulos`, su detalle, `/mantenimiento/grupos`,
-  `/mantenimiento/usuarios` (con su detalle), `/mantenimiento/registros`,
-  `/mantenimiento/correo` y `/mantenimiento/correo/mensajes` ya están implementados.
+- `features/mail-filters` agrupa `mail-filters-api.service.ts`, `mail-filter.ts`,
+  `mail-filters-page.component.ts`, `mail-filter-form-dialog.component.ts`,
+  `mail-filter-preview-dialog.component.ts` y sus pruebas; el detalle de la pantalla está en su
+  sección correspondiente.
+- `/mantenimiento/modulos`, su detalle, `/mantenimiento/grupos`, `/mantenimiento/usuarios` (con
+  su detalle), `/mantenimiento/registros`, `/mantenimiento/correo`,
+  `/mantenimiento/correo/mensajes` y `/mantenimiento/filtros` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -609,11 +717,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con diez ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs,mailbox}.json`. El
-`FeatureTranslocoLoader` combina los diez ficheros del idioma activo en un único namespace
+Transloco usa `es` por defecto y `en` preparado, con once ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs,mailbox,mail-filters}.json`.
+El `FeatureTranslocoLoader` combina los once ficheros del idioma activo en un único namespace
 (`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`,
-`users.*`, `logs.*`, `mailbox.*`).
+`users.*`, `logs.*`, `mailbox.*`, `mailFilters.*`).
 `LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
@@ -624,9 +732,9 @@ activo.
 Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
-   `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json`, `logs.json` y
-   `mailbox.json` con la misma estructura de claves que `es`/`en` y todos los códigos de
-   `docs/api/error-codes.md` en `errors.<CODE>`.
+   `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json`, `logs.json`,
+   `mailbox.json` y `mail-filters.json` con la misma estructura de claves que `es`/`en` y todos
+   los códigos de `docs/api/error-codes.md` en `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
 3. Añade `layout.languages.<codigo>` en los ficheros `layout.json` de los idiomas existentes.
@@ -695,10 +803,14 @@ tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail
 `error-body.ts`, `MailAccountsPageComponent`, `MailAccountFormDialogComponent`,
 `MailAccountDetailDialogComponent`, `MailMessagesPageComponent` y
 `MailMessageDetailDialogComponent`, además del token `SILENCED_ERROR_CODES` y los cuerpos `Blob`
-en `error.interceptor.spec.ts`. `translation-catalog.spec.ts` incluye los diez ficheros
-(`groups.json`, `users.json`, `logs.json` y `mailbox.json`), comprueba las nuevas claves de
-mensajes y los estados de adjunto en `es`/`en` y verifica que todos los códigos de
-`docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
+en `error.interceptor.spec.ts`. Las de `features/mail-filters` cubren `MailFiltersApiService`,
+`mail-filter.ts` (normalización, criterios y validaciones, regex inválida/larga, periodicidad y
+límites con fallback, histórico y URL de ejecuciones), `MailFiltersPageComponent`,
+`MailFilterFormDialogComponent` y `MailFilterPreviewDialogComponent`, además de las rutas, el
+menú y los catálogos de i18n. `translation-catalog.spec.ts` incluye los once ficheros
+(`groups.json`, `users.json`, `logs.json`, `mailbox.json` y `mail-filters.json`), comprueba las
+nuevas claves de mensajes y los estados de adjunto en `es`/`en` y verifica que todos los códigos
+de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
 
 ```bash
 cd frontend

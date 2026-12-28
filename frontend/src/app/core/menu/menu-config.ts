@@ -52,7 +52,7 @@ export const MENU_CONFIG: MenuConfig = {
     group: 'maintenance',
   },
   'mail-filters': {
-    route: '/mail-filters',
+    route: '/mantenimiento/filtros',
     icon: 'filter_alt',
     labelKey: 'menu.mailFilters',
     group: 'maintenance',

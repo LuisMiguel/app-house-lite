@@ -2,6 +2,7 @@ package com.apphouse.mailfilters.infrastructure.config;
 
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.mailbox.domain.port.in.MailAttachmentDownloadUseCase;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentLockPort;
@@ -23,6 +24,7 @@ import com.apphouse.mailfilters.domain.port.in.MailAttachmentAutoDownloadUseCase
 import com.apphouse.mailfilters.domain.port.in.MailFilterExecutionUseCase;
 import com.apphouse.mailfilters.domain.port.in.MailFilterScheduledExecutionUseCase;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
+import com.apphouse.mailfilters.domain.port.out.GroupNameLookup;
 import com.apphouse.mailfilters.domain.port.out.MailFilterExecutionRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterHistoryPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
@@ -30,6 +32,7 @@ import com.apphouse.mailfilters.domain.port.out.MailFilterRunAsyncExecutor;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRunLockPort;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRunRepository;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
+import com.apphouse.mailfilters.infrastructure.persistence.GroupNameLookupAdapter;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterCriteriaJsonMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionMapper;
 import com.apphouse.mailfilters.infrastructure.persistence.MailFilterExecutionPersistenceAdapter;
@@ -149,10 +152,16 @@ public class MailFiltersConfiguration {
     }
 
     @Bean
+    public GroupNameLookup groupNameLookup(GroupRepository groupRepository) {
+        return new GroupNameLookupAdapter(groupRepository);
+    }
+
+    @Bean
     public MailFilterUseCase mailFilterUseCase(
             MailFilterRepository mailFilterRepository,
             MailFilterHistoryPort mailFilterHistoryPort,
             MailAccountRepository mailAccountRepository,
+            GroupNameLookup groupNameLookup,
             MailMatcher mailMatcher,
             MailProcessorCatalog mailProcessorCatalog,
             MailFilterSettings mailFilterSettings,
@@ -162,6 +171,7 @@ public class MailFiltersConfiguration {
                 mailFilterRepository,
                 mailFilterHistoryPort,
                 mailAccountRepository,
+                groupNameLookup,
                 mailMatcher,
                 mailProcessorCatalog,
                 mailFilterSettings,

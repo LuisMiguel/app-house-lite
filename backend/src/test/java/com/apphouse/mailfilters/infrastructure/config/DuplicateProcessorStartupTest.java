@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 
 import com.apphouse.audit.domain.port.out.AuditLogRecorder;
 import com.apphouse.authorization.domain.port.in.AuthorizationUseCase;
+import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.mailbox.domain.port.in.MailAttachmentDownloadUseCase;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
@@ -50,6 +51,8 @@ class DuplicateProcessorStartupTest {
                             mock(MailFilterSpringDataRepository.class));
                     context.getBeanFactory().registerSingleton(
                             "mailAccountRepository", mock(MailAccountRepository.class));
+                    context.getBeanFactory().registerSingleton(
+                            "groupRepository", mock(GroupRepository.class));
                     context.getBeanFactory().registerSingleton(
                             "authorizationUseCase", mock(AuthorizationUseCase.class));
                     context.getBeanFactory().registerSingleton(

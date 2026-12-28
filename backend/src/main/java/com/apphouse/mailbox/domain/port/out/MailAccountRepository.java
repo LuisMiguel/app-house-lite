@@ -22,5 +22,7 @@ public interface MailAccountRepository {
 
     MailAccountPage findVisiblePage(Set<Long> visibleGroupIds, int page, int size);
 
+    List<MailAccount> findVisibleByGroupIds(Set<Long> groupIds);
+
     void deleteById(Long id);
 }

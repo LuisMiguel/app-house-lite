@@ -6,6 +6,8 @@ import com.apphouse.authorization.domain.model.ScopeViolationException;
 import com.apphouse.authorization.domain.model.WriteOperationForbiddenException;
 import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
 import com.apphouse.mailfilters.api.dto.CreateMailFilterRequest;
+import com.apphouse.mailfilters.api.dto.MailFilterAccountOptionResponse;
+import com.apphouse.mailfilters.api.dto.MailFilterLimitsResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterMatchPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterPageResponse;
 import com.apphouse.mailfilters.api.dto.MailFilterResponse;
@@ -468,6 +470,79 @@ public class MailFilterController {
             MailMatchPage result =
                     mailFilterUseCase.findMatches(authentication.getName(), id, page, size);
             return mapper.toMatchPageResponse(result);
+        } catch (RuntimeException ex) {
+            throw translate(ex);
+        }
+    }
+
+    @Operation(
+            summary = "Listar cuentas visibles para filtros de correo",
+            description = "Devuelve la proyección de solo lectura de las cuentas cuyo grupo "
+                    + "pertenece al subárbol visible del actor, ordenadas por id ascendente: "
+                    + "id, name, groupId y groupName si el grupo se resuelve. Nunca expone email, "
+                    + "token ni estado. Requiere rol READER o ADMIN sobre el módulo "
+                    + "'mail-filters'.",
+            tags = "mail-filters",
+            security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
+    @ApiResponse(
+            responseCode = "200",
+            description = "Cuentas visibles ordenadas por id",
+            content = @Content(
+                    mediaType = JSON,
+                    array = @ArraySchema(
+                            schema = @Schema(implementation = MailFilterAccountOptionResponse.class))))
+    @ApiResponse(
+            responseCode = "401",
+            description = "No autenticado o usuario no aprobado",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Módulo inaccesible o actor sin alcance de grupos",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @GetMapping(value = "/accounts", produces = MediaType.APPLICATION_JSON_VALUE)
+    public List<MailFilterAccountOptionResponse> accounts(Authentication authentication) {
+        try {
+            return mapper.toAccountOptionResponses(
+                    mailFilterUseCase.listAccountOptions(authentication.getName()));
+        } catch (RuntimeException ex) {
+            throw translate(ex);
+        }
+    }
+
+    @Operation(
+            summary = "Consultar límites de configuración de filtros",
+            description = "Devuelve la periodicidad mínima en minutos y la longitud máxima de "
+                    + "regex efectivas del módulo para validar en cliente. No expone timeout ni "
+                    + "secretos. Requiere rol READER o ADMIN sobre el módulo 'mail-filters'.",
+            tags = "mail-filters",
+            security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
+    @ApiResponse(
+            responseCode = "200",
+            description = "Límites efectivos del módulo",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = MailFilterLimitsResponse.class)))
+    @ApiResponse(
+            responseCode = "401",
+            description = "No autenticado o usuario no aprobado",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "404",
+            description = "Módulo inaccesible o actor sin alcance de grupos",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = ErrorResponse.class)))
+    @GetMapping(value = "/settings", produces = MediaType.APPLICATION_JSON_VALUE)
+    public MailFilterLimitsResponse settings(Authentication authentication) {
+        try {
+            return mapper.toLimitsResponse(
+                    mailFilterUseCase.getLimits(authentication.getName()));
         } catch (RuntimeException ex) {
             throw translate(ex);
         }

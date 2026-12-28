@@ -1,0 +1,191 @@
+{
+  "mailFilters": {
+    "title": "Filtros de correo",
+    "subtitle": "Consulta y gestiona los filtros que procesan los correos de tus cuentas.",
+    "readOnly": "Tienes acceso de solo lectura a los filtros de correo.",
+    "values": {
+      "empty": "—",
+      "accountFallback": "Cuenta #{{ id }}",
+      "groupFallback": "Grupo #{{ id }}"
+    },
+    "status": {
+      "active": "Activo",
+      "inactive": "Inactivo"
+    },
+    "periodicity": {
+      "everyMinute": "Cada minuto",
+      "everyMinutes": "Cada {{ count }} minutos",
+      "everyHour": "Cada hora",
+      "everyHours": "Cada {{ count }} horas",
+      "everyDay": "Cada día",
+      "everyDays": "Cada {{ count }} días",
+      "units": {
+        "MINUTES": "Minutos",
+        "HOURS": "Horas",
+        "DAYS": "Días"
+      }
+    },
+    "errors": {
+      "load": "No se pudieron cargar los filtros de correo.",
+      "accountsLoad": "No se pudieron cargar las cuentas de correo.",
+      "processorsLoad": "No se pudieron cargar los procesadores disponibles.",
+      "formLoad": "No se pudo cargar el filtro de correo.",
+      "summaryLoad": "No se pudo consultar el resumen del filtro.",
+      "matchesLoad": "No se pudieron cargar los correos coincidentes.",
+      "unknown": "No se pudo completar la operación."
+    },
+    "notifications": {
+      "activated": "Filtro activado.",
+      "deactivated": "Filtro desactivado.",
+      "created": "Filtro creado inactivo.",
+      "updated": "Filtro actualizado.",
+      "deleted": "Filtro eliminado."
+    },
+    "table": {
+      "label": "Listado de filtros de correo",
+      "name": "Nombre",
+      "account": "Cuenta",
+      "group": "Grupo",
+      "processor": "Procesador",
+      "periodicity": "Periodicidad",
+      "status": "Estado",
+      "actions": "Acciones",
+      "empty": "No hay filtros de correo que mostrar.",
+      "emptyFiltered": "No hay filtros que coincidan con los filtros seleccionados."
+    },
+    "cards": {
+      "label": "Filtros de correo"
+    },
+    "pagination": {
+      "label": "Paginación de filtros de correo",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "filters": {
+      "label": "Filtros del listado",
+      "account": "Cuenta",
+      "accountAria": "Filtrar por cuenta",
+      "allAccounts": "Todas las cuentas",
+      "status": "Estado",
+      "statusAria": "Filtrar por estado",
+      "allStatuses": "Todos",
+      "active": "Activos",
+      "inactive": "Inactivos"
+    },
+    "actions": {
+      "label": "Acciones del filtro",
+      "create": "Nuevo filtro",
+      "preview": "Vista previa",
+      "previewAria": "Ver vista previa del filtro {{ name }}",
+      "executions": "Ejecuciones",
+      "executionsAria": "Ver ejecuciones del filtro {{ name }}",
+      "edit": "Editar",
+      "editAria": "Editar el filtro {{ name }}",
+      "delete": "Eliminar",
+      "deleteAria": "Eliminar el filtro {{ name }}",
+      "activate": "Activar",
+      "activateAria": "Activar el filtro {{ name }}",
+      "deactivate": "Desactivar",
+      "deactivateAria": "Desactivar el filtro {{ name }}",
+      "toggleAria": "Activar o desactivar el filtro {{ name }}"
+    },
+    "criteria": {
+      "section": "Criterios",
+      "help": "Indica al menos un criterio. Los campos vacíos no se guardan.",
+      "mode": {
+        "label": "Coincidencia",
+        "EQUALS": "Igual a",
+        "CONTAINS": "Contiene",
+        "REGEX": "Expresión regular"
+      },
+      "sender": "Remitente",
+      "senderModeAria": "Modo de coincidencia del remitente",
+      "subject": "Asunto",
+      "subjectModeAria": "Modo de coincidencia del asunto",
+      "attachment": "Adjuntos",
+      "attachmentState": {
+        "ANY": "Indiferente",
+        "YES": "Con adjunto",
+        "NO": "Sin adjunto"
+      },
+      "attachmentFilename": "Nombre del adjunto",
+      "attachmentFilenameModeAria": "Modo de coincidencia del nombre del adjunto",
+      "attachmentMimeType": "Tipo MIME del adjunto",
+      "attachmentMimeTypeModeAria": "Modo de coincidencia del tipo MIME",
+      "receivedFrom": "Recibido desde"
+    },
+    "validation": {
+      "noCriteria": "Indica al menos un criterio.",
+      "senderTooLong": "El remitente no puede superar los {{ max }} caracteres.",
+      "subjectTooLong": "El asunto no puede superar los {{ max }} caracteres.",
+      "attachmentFilenameTooLong": "El nombre del adjunto no puede superar los {{ max }} caracteres.",
+      "attachmentMimeTypeTooLong": "El tipo MIME no puede superar los {{ max }} caracteres.",
+      "attachmentConflict": "No puedes indicar criterios de adjunto si el filtro es «Sin adjunto».",
+      "periodicityRequired": "Indica la periodicidad.",
+      "periodicityInvalid": "La periodicidad debe ser un número entero positivo.",
+      "periodicityTooSmall": "La periodicidad mínima es de {{ min }} minutos.",
+      "nameRequired": "Indica un nombre para el filtro.",
+      "accountRequired": "Selecciona una cuenta de correo.",
+      "processorRequired": "Selecciona un procesador."
+    },
+    "form": {
+      "createTitle": "Nuevo filtro de correo",
+      "editTitle": "Editar filtro de correo",
+      "name": "Nombre",
+      "description": "Descripción",
+      "account": "Cuenta de correo",
+      "accountAria": "Seleccionar cuenta de correo",
+      "group": "Grupo",
+      "processor": "Procesador",
+      "processorAria": "Seleccionar procesador",
+      "processorMissing": "El procesador actual ya no está disponible. Elige uno vigente para guardar.",
+      "periodicity": "Periodicidad",
+      "periodicityValue": "Cantidad",
+      "periodicityValueAria": "Cantidad de periodicidad",
+      "periodicityUnit": "Unidad",
+      "periodicityUnitAria": "Unidad de periodicidad",
+      "periodicityHelp": "Mínimo {{ min }} minutos.",
+      "createNotice": "El filtro se creará inactivo. Podrás activarlo desde el listado.",
+      "preview": "Vista previa",
+      "previewAria": "Ver vista previa del filtro",
+      "previewGuide": "Guarda el filtro para ver la vista previa; se crea inactivo.",
+      "create": "Crear filtro",
+      "save": "Guardar cambios",
+      "saving": "Guardando…",
+      "close": "Cerrar",
+      "reload": "Recargar",
+      "loadError": "No se pudo cargar el filtro de correo.",
+      "catalogsError": "No se pudieron cargar las cuentas o los procesadores. Reinténtalo.",
+      "saveError": "No se pudo guardar el filtro de correo."
+    },
+    "preview": {
+      "title": "Vista previa de coincidencias",
+      "tableLabel": "Correos coincidentes",
+      "cardsLabel": "Correos coincidentes",
+      "sender": "Remitente",
+      "subject": "Asunto",
+      "receivedAt": "Fecha de recepción",
+      "attachments": "Adjuntos",
+      "withAttachments": "Con adjunto",
+      "withoutAttachments": "Sin adjunto",
+      "noSubject": "Sin asunto",
+      "empty": "Ningún correo coincide con los criterios actuales.",
+      "loadError": "No se pudieron cargar los correos coincidentes.",
+      "pagination": {
+        "label": "Paginación de correos coincidentes",
+        "pageSize": "Filas por página",
+        "page": "Página"
+      },
+      "close": "Cerrar"
+    },
+    "delete": {
+      "confirmTitle": "Eliminar filtro de correo",
+      "confirmNoHistory": "¿Seguro que quieres eliminar el filtro? Esta acción no se puede deshacer.",
+      "confirmWithHistory": "El filtro tiene histórico de procesado: se desactivará y se conservará el histórico, y el nombre quedará libre. ¿Quieres continuar?",
+      "confirmUnknown": "¿Seguro que quieres eliminar el filtro? Si tiene histórico de procesado, se desactivará y se conservará el histórico y el nombre quedará libre; si no tiene, se borrará definitivamente.",
+      "confirm": "Eliminar",
+      "cancel": "Cancelar",
+      "error": "No se pudo eliminar el filtro de correo."
+    }
+  }
+}
