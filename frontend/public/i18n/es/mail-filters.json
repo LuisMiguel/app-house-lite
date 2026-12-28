@@ -186,6 +186,142 @@
       "confirm": "Eliminar",
       "cancel": "Cancelar",
       "error": "No se pudo eliminar el filtro de correo."
+    },
+    "executions": {
+      "title": "Ejecuciones del filtro",
+      "subtitle": "Consulta el procesado de correos, el histórico de ejecuciones y lanza reprocesos.",
+      "back": "Volver a filtros",
+      "backAria": "Volver al listado de filtros de correo",
+      "readOnly": "Tienes acceso de solo lectura a las ejecuciones del filtro.",
+      "summary": {
+        "label": "Resumen del filtro",
+        "filter": "Filtro",
+        "periodicity": "Periodicidad",
+        "lastRun": "Última ejecución",
+        "never": "Nunca",
+        "running": "Ejecución en curso",
+        "notRunning": "Sin ejecución en curso",
+        "counters": {
+          "label": "Contadores por estado",
+          "PENDING": "Pendientes",
+          "PROCESSED": "Procesados",
+          "ERROR": "Con error",
+          "FAILED": "Fallidos"
+        }
+      },
+      "tabs": {
+        "label": "Secciones de ejecuciones",
+        "executions": "Correos",
+        "runs": "Histórico"
+      },
+      "status": {
+        "PENDING": "Pendiente",
+        "PROCESSED": "Procesado",
+        "ERROR": "Error",
+        "FAILED": "Fallido"
+      },
+      "triggers": {
+        "SCHEDULED": "Programada",
+        "MANUAL": "Manual"
+      },
+      "results": {
+        "SUCCESS": "Correcta",
+        "PARTIAL": "Parcial",
+        "FAILED": "Fallida"
+      },
+      "filters": {
+        "status": "Estado",
+        "statusAria": "Filtrar ejecuciones por estado",
+        "allStatuses": "Todos"
+      },
+      "list": {
+        "label": "Listado de correos procesados",
+        "cardsLabel": "Correos procesados",
+        "subject": "Asunto",
+        "sender": "Remitente",
+        "receivedAt": "Fecha del correo",
+        "status": "Estado",
+        "attempts": "Intentos",
+        "lastError": "Último error",
+        "nextAttemptAt": "Próximo intento",
+        "actions": "Acciones",
+        "empty": "Este filtro todavía no tiene correos procesados.",
+        "emptyFiltered": "No hay correos con el estado seleccionado."
+      },
+      "runs": {
+        "label": "Histórico de ejecuciones",
+        "cardsLabel": "Ejecuciones",
+        "startedAt": "Inicio",
+        "finishedAt": "Fin",
+        "trigger": "Disparador",
+        "processedCount": "Procesados",
+        "errorCount": "Errores",
+        "result": "Resultado",
+        "empty": "Este filtro todavía no tiene ejecuciones registradas."
+      },
+      "pagination": {
+        "executionsLabel": "Paginación de correos procesados",
+        "runsLabel": "Paginación del histórico de ejecuciones",
+        "pageSize": "Filas por página",
+        "page": "Página"
+      },
+      "actions": {
+        "label": "Acciones del filtro",
+        "run": "Ejecutar ahora",
+        "runAria": "Lanzar una ejecución manual del filtro",
+        "reprocessErrors": "Reprocesar errores",
+        "reprocessErrorsAria": "Reprocesar los correos en estado de error del filtro",
+        "reprocessAll": "Reprocesar todos",
+        "reprocessAllAria": "Reprocesar todos los correos del filtro",
+        "reprocessMessage": "Reprocesar correo",
+        "reprocessMessageAria": "Reprocesar el correo {{ subject }}",
+        "reprocessMessageAriaNoSubject": "Reprocesar el correo seleccionado"
+      },
+      "notes": {
+        "running": "Hay una ejecución en curso. Las acciones de escritura estarán disponibles cuando termine."
+      },
+      "confirm": {
+        "runTitle": "Ejecutar filtro",
+        "runMessage": "Se pondrá en marcha una ejecución manual del filtro, aunque esté inactivo.",
+        "runConfirm": "Ejecutar ahora",
+        "reprocessErrorsTitle": "Reprocesar errores",
+        "reprocessErrorsMessage": "Se reprocesarán los correos en estado ERROR o FAILED del filtro.",
+        "reprocessErrorsConfirm": "Reprocesar errores",
+        "reprocessAllTitle": "Reprocesar todos",
+        "reprocessAllMessage": "Se reprocesarán todos los correos del filtro, incluidos los ya procesados y pendientes.",
+        "reprocessAllConfirm": "Reprocesar todos",
+        "reprocessMessageTitle": "Reprocesar correo",
+        "reprocessMessageMessage": "Se reprocesará solo el correo «{{ subject }}» en este filtro.",
+        "reprocessMessageNoSubject": "Se reprocesará solo el correo seleccionado en este filtro.",
+        "reprocessMessageConfirm": "Reprocesar correo",
+        "cancel": "Cancelar"
+      },
+      "notifications": {
+        "runSuccess": "Ejecución manual puesta en marcha.",
+        "reprocessErrorsSuccess": "Reproceso puesto en marcha.",
+        "reprocessAllSuccess": "Reproceso total puesto en marcha.",
+        "reprocessMessageSuccess": "Reproceso del correo puesto en marcha."
+      },
+      "refresh": {
+        "manual": "Refrescar",
+        "manualAria": "Refrescar resumen y listado",
+        "auto": "Actualizar automáticamente",
+        "autoAria": "Activar o desactivar la actualización automática",
+        "inProgress": "Actualizando…"
+      },
+      "errors": {
+        "load": "No se pudieron cargar las ejecuciones del filtro.",
+        "filterLoad": "No se pudo cargar el filtro.",
+        "summaryLoad": "No se pudo consultar el resumen del filtro.",
+        "listLoad": "No se pudieron cargar los correos procesados.",
+        "runsLoad": "No se pudo cargar el histórico de ejecuciones.",
+        "action": "No se pudo completar la acción."
+      },
+      "values": {
+        "filterFallback": "Filtro #{{ id }}",
+        "noSubject": "Sin asunto",
+        "noSender": "Sin remitente"
+      }
     }
   }
 }

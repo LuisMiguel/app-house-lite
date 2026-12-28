@@ -24,6 +24,14 @@ import {
   periodicityLabel,
   periodicityUnitKey,
 } from '../../features/mail-filters/mail-filter';
+import {
+  MAIL_FILTER_EXECUTION_STATUSES,
+  MAIL_FILTER_RUN_RESULTS,
+  MAIL_FILTER_RUN_TRIGGERS,
+  mailFilterExecutionStatusKey,
+  mailFilterRunResultKey,
+  mailFilterRunTriggerKey,
+} from '../../features/mail-filters/mail-filter-executions';
 
 type JsonValue = string | JsonObject;
 interface JsonObject {
@@ -327,6 +335,60 @@ describe('translation catalog', () => {
             `{{ ${param} }}`,
           );
         }
+      }
+    }
+  });
+
+  it('translates every mail filter execution status, counter, trigger and result in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const translation = readTranslation(lang, 'mail-filters');
+
+      for (const status of MAIL_FILTER_EXECUTION_STATUSES) {
+        expect(
+          getNestedValue(translation, mailFilterExecutionStatusKey(status).split('.')),
+          `${mailFilterExecutionStatusKey(status)} in ${lang}`,
+        ).toBeTruthy();
+        expect(
+          getNestedValue(translation, [
+            'mailFilters',
+            'executions',
+            'summary',
+            'counters',
+            status,
+          ]),
+          `mailFilters.executions.summary.counters.${status} in ${lang}`,
+        ).toBeTruthy();
+      }
+
+      for (const trigger of MAIL_FILTER_RUN_TRIGGERS) {
+        expect(
+          getNestedValue(translation, mailFilterRunTriggerKey(trigger).split('.')),
+          `${mailFilterRunTriggerKey(trigger)} in ${lang}`,
+        ).toBeTruthy();
+      }
+
+      for (const result of MAIL_FILTER_RUN_RESULTS) {
+        expect(
+          getNestedValue(translation, mailFilterRunResultKey(result).split('.')),
+          `${mailFilterRunResultKey(result)} in ${lang}`,
+        ).toBeTruthy();
+      }
+
+      const filterFallback = getNestedValue(translation, [
+        'mailFilters',
+        'executions',
+        'values',
+        'filterFallback',
+      ]);
+      expect(filterFallback, `filter fallback in ${lang}`).toContain('{{ id }}');
+
+      for (const path of [
+        ['mailFilters', 'executions', 'actions', 'reprocessMessageAria'],
+        ['mailFilters', 'executions', 'confirm', 'reprocessMessageMessage'],
+      ] as const) {
+        const value = getNestedValue(translation, path);
+        expect(value, `${path.join('.')} in ${lang}`).toBeTruthy();
+        expect(value, `${path.join('.')} placeholder in ${lang}`).toContain('{{ subject }}');
       }
     }
   });
@@ -912,6 +974,105 @@ describe('translation catalog', () => {
         'mailFilters.delete.confirm',
         'mailFilters.delete.cancel',
         'mailFilters.delete.error',
+        'mailFilters.executions.title',
+        'mailFilters.executions.subtitle',
+        'mailFilters.executions.back',
+        'mailFilters.executions.backAria',
+        'mailFilters.executions.readOnly',
+        'mailFilters.executions.summary.label',
+        'mailFilters.executions.summary.filter',
+        'mailFilters.executions.summary.periodicity',
+        'mailFilters.executions.summary.lastRun',
+        'mailFilters.executions.summary.never',
+        'mailFilters.executions.summary.running',
+        'mailFilters.executions.summary.notRunning',
+        'mailFilters.executions.summary.counters.label',
+        ...MAIL_FILTER_EXECUTION_STATUSES.map(
+          (status) => `mailFilters.executions.summary.counters.${status}`,
+        ),
+        'mailFilters.executions.tabs.label',
+        'mailFilters.executions.tabs.executions',
+        'mailFilters.executions.tabs.runs',
+        ...MAIL_FILTER_EXECUTION_STATUSES.map(
+          (status) => `mailFilters.executions.status.${status}`,
+        ),
+        ...MAIL_FILTER_RUN_TRIGGERS.map(
+          (trigger) => `mailFilters.executions.triggers.${trigger}`,
+        ),
+        ...MAIL_FILTER_RUN_RESULTS.map(
+          (result) => `mailFilters.executions.results.${result}`,
+        ),
+        'mailFilters.executions.filters.status',
+        'mailFilters.executions.filters.statusAria',
+        'mailFilters.executions.filters.allStatuses',
+        'mailFilters.executions.list.label',
+        'mailFilters.executions.list.cardsLabel',
+        'mailFilters.executions.list.subject',
+        'mailFilters.executions.list.sender',
+        'mailFilters.executions.list.receivedAt',
+        'mailFilters.executions.list.status',
+        'mailFilters.executions.list.attempts',
+        'mailFilters.executions.list.lastError',
+        'mailFilters.executions.list.nextAttemptAt',
+        'mailFilters.executions.list.actions',
+        'mailFilters.executions.list.empty',
+        'mailFilters.executions.list.emptyFiltered',
+        'mailFilters.executions.runs.label',
+        'mailFilters.executions.runs.cardsLabel',
+        'mailFilters.executions.runs.startedAt',
+        'mailFilters.executions.runs.finishedAt',
+        'mailFilters.executions.runs.trigger',
+        'mailFilters.executions.runs.processedCount',
+        'mailFilters.executions.runs.errorCount',
+        'mailFilters.executions.runs.result',
+        'mailFilters.executions.runs.empty',
+        'mailFilters.executions.pagination.executionsLabel',
+        'mailFilters.executions.pagination.runsLabel',
+        'mailFilters.executions.pagination.pageSize',
+        'mailFilters.executions.pagination.page',
+        'mailFilters.executions.actions.label',
+        'mailFilters.executions.actions.run',
+        'mailFilters.executions.actions.runAria',
+        'mailFilters.executions.actions.reprocessErrors',
+        'mailFilters.executions.actions.reprocessErrorsAria',
+        'mailFilters.executions.actions.reprocessAll',
+        'mailFilters.executions.actions.reprocessAllAria',
+        'mailFilters.executions.actions.reprocessMessage',
+        'mailFilters.executions.actions.reprocessMessageAria',
+        'mailFilters.executions.actions.reprocessMessageAriaNoSubject',
+        'mailFilters.executions.notes.running',
+        'mailFilters.executions.confirm.runTitle',
+        'mailFilters.executions.confirm.runMessage',
+        'mailFilters.executions.confirm.runConfirm',
+        'mailFilters.executions.confirm.reprocessErrorsTitle',
+        'mailFilters.executions.confirm.reprocessErrorsMessage',
+        'mailFilters.executions.confirm.reprocessErrorsConfirm',
+        'mailFilters.executions.confirm.reprocessAllTitle',
+        'mailFilters.executions.confirm.reprocessAllMessage',
+        'mailFilters.executions.confirm.reprocessAllConfirm',
+        'mailFilters.executions.confirm.reprocessMessageTitle',
+        'mailFilters.executions.confirm.reprocessMessageMessage',
+        'mailFilters.executions.confirm.reprocessMessageNoSubject',
+        'mailFilters.executions.confirm.reprocessMessageConfirm',
+        'mailFilters.executions.confirm.cancel',
+        'mailFilters.executions.notifications.runSuccess',
+        'mailFilters.executions.notifications.reprocessErrorsSuccess',
+        'mailFilters.executions.notifications.reprocessAllSuccess',
+        'mailFilters.executions.notifications.reprocessMessageSuccess',
+        'mailFilters.executions.refresh.manual',
+        'mailFilters.executions.refresh.manualAria',
+        'mailFilters.executions.refresh.auto',
+        'mailFilters.executions.refresh.autoAria',
+        'mailFilters.executions.refresh.inProgress',
+        'mailFilters.executions.errors.load',
+        'mailFilters.executions.errors.filterLoad',
+        'mailFilters.executions.errors.summaryLoad',
+        'mailFilters.executions.errors.listLoad',
+        'mailFilters.executions.errors.runsLoad',
+        'mailFilters.executions.errors.action',
+        'mailFilters.executions.values.filterFallback',
+        'mailFilters.executions.values.noSubject',
+        'mailFilters.executions.values.noSender',
       ],
     };
 
