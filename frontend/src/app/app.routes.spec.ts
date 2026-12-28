@@ -30,10 +30,6 @@ const MODULES: readonly MeModuleResponse[] = [
   { code: 'mail-filters', active: true, role: 'READER' },
 ];
 
-const MODULE_ROUTES: readonly (readonly [string, string])[] = [
-  ['/mail-filters', 'Mail filters'],
-];
-
 describe('app routes', () => {
   let httpMock: HttpTestingController;
 
@@ -117,25 +113,13 @@ describe('app routes', () => {
     expect(element.querySelector('nav')?.textContent).toContain('Users');
   });
 
-  it('lazy loads every module route with its placeholder and translated title', async () => {
-    authenticate();
-    const harness = await RouterTestingHarness.create();
-
-    for (const [path, title] of MODULE_ROUTES) {
-      const element = await navigate(harness, path);
-      const placeholder = element.querySelector('app-module-placeholder');
-      expect(placeholder?.querySelector('h1')?.textContent?.trim(), path).toBe(title);
-      expect(placeholder?.textContent, path).toContain('This section will be available soon.');
-    }
-  });
-
-  it('removes the legacy /mailbox placeholder and keeps mail-filters as a parent route', () => {
+  it('removes the legacy /mailbox placeholder and the top-level mail-filters placeholder', () => {
     const layoutRoute = routes.find((route) => route.path === '');
     const mailbox = layoutRoute?.children?.find((route) => route.path === 'mailbox');
     const mailFilters = layoutRoute?.children?.find((route) => route.path === 'mail-filters');
 
     expect(mailbox).toBeUndefined();
-    expect(mailFilters?.children).toEqual([]);
+    expect(mailFilters).toBeUndefined();
   });
 
   it('declares the mantenimiento parent with guarded lazy modules children and no placeholder', () => {
@@ -154,6 +138,7 @@ describe('app routes', () => {
       'registros',
       'correo',
       'correo/mensajes',
+      'filtros',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
@@ -162,6 +147,7 @@ describe('app routes', () => {
     }
     expect(children.find((route) => route.path === 'correo')?.pathMatch).toBe('full');
     expect(children.find((route) => route.path === 'correo/mensajes')?.pathMatch).toBe('full');
+    expect(children.find((route) => route.path === 'filtros')?.pathMatch).toBe('full');
     expect(layoutRoute?.children?.some((route) => route.path === 'modules')).toBe(false);
   });
 
@@ -591,6 +577,85 @@ describe('app routes', () => {
     expect(TestBed.inject(Router).url).toBe('/forbidden');
     expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
     httpMock.expectNone('/api/v1/mailbox/accounts?page=0&size=20');
+  });
+
+  it('renders the mail filters page for an authorized user on /mantenimiento/filtros', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/filtros');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/mail-filters/accounts').flush([
+      { id: 5, name: 'Support', groupId: 2, groupName: 'Operaciones' },
+    ]);
+    httpMock.expectOne('/api/v1/mail-filters?page=0&size=20').flush({
+      content: [
+        {
+          id: 9,
+          name: 'Facturas',
+          description: 'Invoices',
+          accountId: 5,
+          groupId: 2,
+          criteria: { subject: { mode: 'CONTAINS', value: 'factura' } },
+          processorCode: 'EXAMPLE_LIGHT_INVOICE',
+          periodicityMinutes: 60,
+          active: true,
+          createdAt: '2026-01-01T00:00:00Z',
+          version: 1,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/filtros');
+    expect(element.querySelector('app-mail-filters-page')).not.toBeNull();
+    expect(element.textContent).toContain('Mail filters');
+    expect(element.textContent).toContain('Facturas');
+    expect(element.textContent).toContain('Support');
+    expect(element.textContent).toContain('Operaciones');
+  });
+
+  it('redirects to /forbidden when the user cannot read mail-filters', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'mail-filters', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/filtros');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/mail-filters/accounts');
+    httpMock.expectNone('/api/v1/mail-filters?page=0&size=20');
+  });
+
+  it('no longer serves the legacy /mail-filters placeholder route', async () => {
+    authenticate();
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mail-filters');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.querySelector('app-module-placeholder')).toBeNull();
+    expect(element.matches('app-not-found')).toBe(true);
   });
 
   it('redirects anonymous users from protected routes to login and keeps the return URL', async () => {

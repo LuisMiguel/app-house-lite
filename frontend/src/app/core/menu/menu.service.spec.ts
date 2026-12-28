@@ -72,7 +72,7 @@ describe('MenuService', () => {
       group: 'maintenance',
     });
     expect(MENU_CONFIG['mail-filters']).toMatchObject({
-      route: '/mail-filters',
+      route: '/mantenimiento/filtros',
       labelKey: 'menu.mailFilters',
       group: 'maintenance',
     });
@@ -99,7 +99,7 @@ describe('MenuService', () => {
     expect(menu.groups()[0]?.items.map((item) => item.route)).toEqual([
       '/mantenimiento/usuarios',
       '/mantenimiento/grupos',
-      '/mail-filters',
+      '/mantenimiento/filtros',
     ]);
   });
 

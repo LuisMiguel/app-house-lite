@@ -3,12 +3,6 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/auth-session/auth.guard';
 import { moduleAccessGuard } from './core/module-access.guard';
 
-function loadPlaceholder() {
-  return import('./features/placeholders/module-placeholder.component').then(
-    (module) => module.ModulePlaceholderComponent,
-  );
-}
-
 function loadModulesList() {
   return import('./features/modules/modules-list-page.component').then(
     (module) => module.ModulesListPageComponent,
@@ -54,6 +48,12 @@ function loadMailAccountsPage() {
 function loadMailMessagesPage() {
   return import('./features/mailbox/mail-messages-page.component').then(
     (module) => module.MailMessagesPageComponent,
+  );
+}
+
+function loadMailFiltersPage() {
+  return import('./features/mail-filters/mail-filters-page.component').then(
+    (module) => module.MailFiltersPageComponent,
   );
 }
 
@@ -132,13 +132,13 @@ export const routes: Routes = [
             canActivate: [moduleAccessGuard('mailbox')],
             loadComponent: loadMailMessagesPage,
           },
+          {
+            path: 'filtros',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('mail-filters')],
+            loadComponent: loadMailFiltersPage,
+          },
         ],
-      },
-      {
-        path: 'mail-filters',
-        loadComponent: loadPlaceholder,
-        data: { titleKey: 'menu.mailFilters' },
-        children: [],
       },
     ],
   },
