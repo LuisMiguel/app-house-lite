@@ -1,6 +1,16 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { defineConfig } from '@playwright/test';
 
+// Chromium cancels downloads whose destination lives on 9p/network mounts
+// (for example a WSL workspace). Keep worker artifacts on the local temp
+// filesystem so Playwright can save and read downloaded files reliably.
+const outputDir =
+  process.env['PLAYWRIGHT_OUTPUT_DIR'] ?? join(tmpdir(), 'app-house-lite-playwright-results');
+
 export default defineConfig({
+  outputDir,
   testDir: './e2e',
   fullyParallel: true,
   workers: 1,
