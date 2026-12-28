@@ -449,6 +449,89 @@ relativas al mismo origen.
   campos de contraseña/token, axe sin violaciones graves/críticas y teclado/foco visible en
   diálogos en `desktop-chromium` y `mobile-chromium`.
 
+## Pantalla de correos sincronizados
+
+- **Ruta y guarda**: dentro de `mantenimiento`, la hija lazy `mensajes`
+  (`MailMessagesPageComponent`, `pathMatch: 'full'`, `canActivate: [moduleAccessGuard('mailbox')]`)
+  se sirve en `/mantenimiento/correo/mensajes` y convive con la ruta hermana `correo`. El enlace
+  «Correos» de las cuentas ya apunta a `/mantenimiento/correo/mensajes?account=<id>`; sin rol en
+  `mailbox` la guarda redirige a `/forbidden`, `NO_ACCESS` también, y un `404` de la API lleva a
+  `/not-found` por el interceptor central.
+- **API y utilidades puras (`features/mailbox`)**: `MailboxApiService` amplía su superficie sin
+  `HttpClient` en componentes: `listAllAccounts` recorre `GET /api/v1/mailbox/accounts?page=&size=100`
+  hasta reunir `totalElements` (tope de 20 páginas / 2000 cuentas), `listMessages` aplica
+  `page`, `size`, `sender`, `subject`, `from` y `to` presentes, `getMessage`, `getSyncState`,
+  `triggerSync` y `downloadAttachment` (POST con CSRF vía `CsrfTokenService` y `HttpContext`,
+  devolviendo el `Blob` de `downloadAttachment$Response`). `mail-message.ts` concentra la
+  normalización tipada de mensajes, detalle y estado de sincronización, estados y tonos de
+  adjunto, claves `mailMessages.*`, formato de tamaño (`B`/`KB`/`MB`/`GB`), saneado de nombre de
+  fichero y etiqueta de cuenta. `mail-messages-query.ts` define `MailMessagesQuery`, el parseo y
+  serialización canónicos de `account`, `sender`, `subject`, `from`, `to`, `page` y `size`
+  (descarta valores inválidos, límites 500/1000, rango `from <= to`, tamaño 1–100 por defecto 20),
+  y helpers para aplicar/limpiar filtros, cambiar cuenta, página o tamaño; reutiliza las
+  conversiones locales de `features/logs/logs-query.ts`. `FileSaverService` (`core/navigation`,
+  inyectable) guarda un `Blob` con `URL.createObjectURL` y `<a download>` de nombre saneado,
+  revocando la URL en `finally`.
+- **Selector, sincronización y roles**: al iniciar carga todas las cuentas visibles y la consulta
+  canónica de la URL; el `MatSelect` usa la etiqueta traducida y se normaliza la URL con
+  `replaceUrl` si no había `account` válido (se elige la primera cuenta visible). Sin cuentas
+  visibles se muestra el estado vacío con enlace a `/mantenimiento/correo`. Por cuenta se consulta
+  `GET .../sync-state` en paralelo con los mensajes y se muestra fecha de última sincronización
+  (`LocalizedDatePipe`), resultado traducido (`SUCCESS`/`PARTIAL`/`FAILED`/`UNKNOWN`), correos
+  nuevos, aviso de ausencia de sincronizaciones, progreso `role="status"` si `inProgress` y error
+  con reintento que no oculta el listado. Solo `ADMIN` (`AccessService.canWrite('mailbox')`) ve
+  «Sincronizar ahora»: llama a `POST .../sync`, deshabilita el botón mientras está en vuelo,
+  muestra aviso `role="status"` «Sincronización lanzada» y refresca estado y mensajes; un error
+  (p. ej. `409 SYNC_IN_PROGRESS`) lo explica el interceptor y también refresca `sync-state`.
+  `READER` ve un aviso de solo lectura y ninguna acción de sincronización. No hay polling.
+- **Filtros, URL y listado**: Reactive Forms para `sender` (máx. 500), `subject` (máx. 1000) y
+  `from`/`to` (`datetime-local` en hora local convertida a ISO, error de rango si `from > to`), con
+  «Aplicar» (actualiza la URL canónica y resetea la página) y «Limpiar» (conserva la cuenta y
+  vuelve a página 0). En escritorio están siempre visibles; en móvil se pliegan con botón
+  accesible `aria-expanded`/`aria-controls`. La pantalla deriva una única consulta de
+  `route.queryParamMap`, de modo que aplicar, limpiar, paginar, cambiar cuenta o usar
+  atrás/adelante se reflejan en el estado y en una única petición. El listado usa paginación de
+  servidor (opciones 10/20/50, defecto 20) y muestra remitente, asunto, fecha e indicador de
+  adjuntos textual: tabla Material con acción «Detalle» en escritorio y tarjetas `<dl>` sin
+  desbordamiento a 360 px en móvil. Estados de carga, vacío (con mensaje distinto si hay filtros)
+  y error con reintento; nunca se muestra `snippet` ni el cuerpo del correo.
+- **Detalle y adjuntos**: `MailMessageDetailDialogComponent` carga `GET /api/v1/mailbox/messages/{id}`
+  con estados de carga/error y reintento, se cierra al navegar por 401/403/404
+  (`shouldCloseDialogOnError`) y solo muestra metadatos (remitente, destinatarios, asunto, fechas
+  de recepción y lectura, indicador de adjuntos), sin `snippet`, cuerpo, `partId` ni `sha256`.
+  Lista los adjuntos con nombre, tipo MIME, tamaño formateado y estado traducido con etiqueta
+  textual y tono accesible (`NOT_DOWNLOADED`, `DOWNLOADED`, `PURGED`, `ERROR` y desconocido), con
+  fallbacks traducidos y mensaje si no hay adjuntos. Cada adjunto tiene «Descargar» (también para
+  `READER`) con `aria-label` que incluye el nombre.
+- **Descarga y errores**: «Descargar» llama a `POST /api/v1/mailbox/attachments/{id}/download` con
+  CSRF y `HttpContext` con `SILENCED_ERROR_CODES` = `['ATTACHMENT_DOWNLOAD_TIMEOUT',
+  'MAIL_ACCOUNT_NOT_AVAILABLE']`; mientras descarga se muestra progreso accesible por adjunto
+  (`role="status"` + `aria-busy`, «Recuperando de Gmail, puede tardar» para `NOT_DOWNLOADED`/`PURGED`
+  y «Descargando…» para el resto) y se deshabilita su botón. Al recibir el `Blob` se guarda con
+  `FileSaverService` y se recarga el detalle sin cerrar el diálogo. Un `504
+  ATTACHMENT_DOWNLOAD_TIMEOUT` o `409 MAIL_ACCOUNT_NOT_AVAILABLE` se muestra junto al adjunto
+  (`role="alert"`) con botón «Reintentar»; el resto de errores siguen en el interceptor central.
+  El interceptor lee ahora cuerpos de error `Blob` mediante `readErrorBody` (`core/errors`) además
+  de `string`/objeto, y los `5xx` con código en `SILENCED_ERROR_CODES` se relanzan sin aviso
+  genérico; el resto conserva `errors.SERVER_ERROR`.
+- **i18n y pruebas**: `public/i18n/{es,en}/mailbox.json` añade las claves de mensajes, selector,
+  sincronización, filtros, listado, detalle, adjuntos, estados, tamaños y errores de descarga
+  manteniendo las de cuentas; `translation-catalog.spec.ts` cubre las nuevas claves y los estados
+  de adjunto en ambos idiomas. Las unitarias cubren `MailboxApiService`, `mail-message`,
+  `mail-messages-query`, `FileSaverService`, `error-body`, `error.interceptor` (cuerpos `Blob`,
+  `5xx` silenciado/no silenciado), `MailMessagesPageComponent` y
+  `MailMessageDetailDialogComponent`, además de `app.routes.spec.ts`. `e2e/mail-messages.spec.ts`
+  simula la API de correo (`/auth/me`, `/me/modules` con `ADMIN`, `READER` y `NO_ACCESS`,
+  `mailbox/accounts*`, `messages*`, `sync-state`, `sync`, `messages/{id}` y
+  `attachments/{id}/download` con cookie `XSRF-TOKEN`) en escritorio y móvil: acceso desde el
+  enlace de cuentas, selector, filtros y URL canónica con recarga, paginación y cambio de cuenta,
+  detalle y estados de adjunto sin `snippet`/`partId`/`sha256`, descarga presente y
+  `NOT_DOWNLOADED`/`PURGED` con progreso y fichero entregado, timeout `504` y
+  `MAIL_ACCOUNT_NOT_AVAILABLE` `409` con reintento, sincronización manual `ADMIN` con
+  `SYNC_IN_PROGRESS`, `READER` sin botón de sincronizar, `404` a `/not-found`, tarjetas y filtros
+  plegables a 360 px, axe sin violaciones graves/críticas, foco visible y sin datos de sesión en
+  web storage.
+
 ## Scripts
 
 | Comando | Uso |
@@ -461,7 +544,7 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros y cuentas de correo en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo en escritorio/móvil y axe). |
 
 ## Arquitectura
 
@@ -485,14 +568,17 @@ relativas al mismo origen.
 - `features/logs` agrupa `logs-query.ts`, `audit-catalog.ts`, `audit-diff.ts`,
   `logs-api.service.ts`, `logs-filters.component.ts`, `logs-page.component.ts` y
   `audit-detail-dialog.component.ts`, con las pruebas unitarias de cada pieza.
-- `features/mailbox` agrupa `mailbox-api.service.ts`, `mail-account.ts`,
-  `mail-accounts-page.component.ts`, `mail-account-detail-dialog.component.ts`,
-  `mail-account-form-dialog.component.ts` y sus pruebas; `core/navigation` aporta
-  `ExternalNavigator` (navegación externa inyectable con validación de URL `https`).
+- `features/mailbox` agrupa `mailbox-api.service.ts`, `mail-account.ts`, `mail-message.ts`,
+  `mail-messages-query.ts`, `mail-accounts-page.component.ts`,
+  `mail-account-detail-dialog.component.ts`, `mail-account-form-dialog.component.ts`,
+  `mail-messages-page.component.ts`, `mail-message-detail-dialog.component.ts` y sus pruebas;
+  `core/navigation` aporta `ExternalNavigator` (navegación externa inyectable con validación de
+  URL `https`) y `FileSaverService` (descarga de `Blob` inyectable); `core/errors` añade
+  `error-body.ts` para leer cuerpos de error `Blob`/JSON/texto.
 - La ruta `/mail-filters` es una ruta padre preparada para colgar pantallas hijas de historias
   posteriores; `/mantenimiento/modulos`, su detalle, `/mantenimiento/grupos`,
-  `/mantenimiento/usuarios` (con su detalle), `/mantenimiento/registros` y
-  `/mantenimiento/correo` ya están implementados.
+  `/mantenimiento/usuarios` (con su detalle), `/mantenimiento/registros`,
+  `/mantenimiento/correo` y `/mantenimiento/correo/mensajes` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -556,18 +642,22 @@ Para añadir un idioma:
   que excluye el propio interceptor y el de errores), avisa con `errors.CSRF_TOKEN_INVALID` y
   no reintenta automáticamente la mutación para evitar efectos duplicados.
 - **Errores**: `errorInterceptor` se registra antes que `csrfInterceptor` y traduce el
-  `ErrorResponse` por `code` (nunca usa `body.message`): `401` llama a
+  `ErrorResponse` por `code` (nunca usa `body.message`); `readErrorBody` (`core/errors/error-body.ts`)
+  lee de forma asíncrona cuerpos `string`, objeto o `Blob` (peticiones `responseType: 'blob'`,
+  como la descarga de adjuntos), tolerando fallos o JSON inválido: `401` llama a
   `SessionService.handleUnauthorized()` (limpia la sesión en memoria, muestra el aviso de
   caducidad en `/login` y navega; el `401` inicial de `/api/v1/auth/me` no muestra aviso);
   `403`/`404` navegan a `/forbidden`/`/not-found`; `400 VALIDATION_ERROR` aplica
   `fieldErrors[]` a los controles del formulario mediante `ServerFieldErrorsService` y
   `FieldErrorComponent`; `409` y demás `code` muestran el mensaje `errors.<CODE>` salvo los
   listados en `SILENCED_ERROR_CODES` del `HttpContext` (p. ej. `MAIL_ACCOUNT_HAS_DATA` en el
-  borrado de cuentas de correo), que se relanzan sin aviso para que la pantalla los gestione;
+  borrado de cuentas de correo o `ATTACHMENT_DOWNLOAD_TIMEOUT`/`MAIL_ACCOUNT_NOT_AVAILABLE` en
+  la descarga de adjuntos), que se relanzan sin aviso para que la pantalla los gestione;
   `OPTIMISTIC_LOCK_CONFLICT` ofrece recargar en `ConfirmDialogComponent` y, si la petición
-  trae `OPTIMISTIC_LOCK_RELOAD`, ejecuta ese callback en lugar de recargar la página; `5xx` y
-  errores de red muestran `errors.SERVER_ERROR`/`errors.NETWORK_ERROR`; un código desconocido
-  cae en `errors.UNKNOWN_CODE`.
+  trae `OPTIMISTIC_LOCK_RELOAD`, ejecuta ese callback en lugar de recargar la página; en `5xx`,
+  si el código decodificado está en `SILENCED_ERROR_CODES` se omite el aviso y se relanza el
+  error, y el resto muestra `errors.SERVER_ERROR`; los errores de red muestran
+  `errors.NETWORK_ERROR`; un código desconocido cae en `errors.UNKNOWN_CODE`.
 - **`GlobalErrorHandler`**: registra solo contexto seguro (sin tokens, cookies, cuerpos ni
   datos personales) y muestra un aviso genérico traducido.
 - Los textos visibles salen de las traducciones; la prueba
@@ -600,11 +690,15 @@ validaciones, paginación y conversiones de fecha), `audit-catalog`, `audit-diff
 desconocida y plegado móvil), `logs-page` (estado en URL, carga y respuestas obsoletas, estados,
 tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail-dialog`
 (metadatos, diff resaltado, sin valores y cierre). Las de `features/mailbox` cubren
-`MailboxApiService`, `mail-account.ts`, `ExternalNavigator`, `MailAccountsPageComponent`,
-`MailAccountFormDialogComponent` y `MailAccountDetailDialogComponent`, además del token
-`SILENCED_ERROR_CODES` en `error.interceptor.spec.ts`. `translation-catalog.spec.ts` incluye los
-diez ficheros (`groups.json`, `users.json`, `logs.json` y `mailbox.json`) y comprueba que todos
-los códigos de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
+`MailboxApiService` (paginación de cuentas visibles, filtros, CSRF y `HttpContext`), `mail-account.ts`,
+`mail-message.ts`, `mail-messages-query.ts`, `ExternalNavigator`, `FileSaverService`,
+`error-body.ts`, `MailAccountsPageComponent`, `MailAccountFormDialogComponent`,
+`MailAccountDetailDialogComponent`, `MailMessagesPageComponent` y
+`MailMessageDetailDialogComponent`, además del token `SILENCED_ERROR_CODES` y los cuerpos `Blob`
+en `error.interceptor.spec.ts`. `translation-catalog.spec.ts` incluye los diez ficheros
+(`groups.json`, `users.json`, `logs.json` y `mailbox.json`), comprueba las nuevas claves de
+mensajes y los estados de adjunto en `es`/`en` y verifica que todos los códigos de
+`docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
 
 ```bash
 cd frontend
@@ -687,6 +781,18 @@ ofreciendo deshabilitar más aviso si ya está deshabilitada, `READER` en solo l
 correos, sin rol en `mailbox` redirigido a `/forbidden` y menú oculto, `404` a `/not-found`, sin
 desbordamiento horizontal a 360 px, sin campos de contraseña/token y axe/teclado (foco visible en
 diálogos) en ambos proyectos.
+`e2e/mail-messages.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules` (`ADMIN`,
+`READER` y `NO_ACCESS`), `GET /api/v1/mailbox/accounts*`, `GET /api/v1/mailbox/accounts/{id}/messages`
+con filtros y paginación, `sync-state`, `POST sync`, `GET /api/v1/mailbox/messages/{id}`,
+`POST /api/v1/mailbox/attachments/{id}/download` con cookie `XSRF-TOKEN`: entrada desde el enlace
+de cuentas, selector y panel de sincronización, filtros y URL canónica con recarga, paginación de
+servidor y cambio de cuenta conservando filtros, detalle con estados de adjunto sin `snippet`,
+`partId` ni `sha256`, descarga y entrega del fichero para estados presentes y
+`NOT_DOWNLOADED`/`PURGED` con progreso y refresco, timeout `504` y
+`MAIL_ACCOUNT_NOT_AVAILABLE` `409` con reintento, sincronización manual `ADMIN` con
+`SYNC_IN_PROGRESS` explicado, `READER` sin botón de sincronizar, `404` a `/not-found`, tarjetas y
+filtros plegables sin desbordamiento a 360 px, axe sin violaciones graves/críticas, foco visible
+y ausencia de datos de sesión en web storage en ambos proyectos.
 `e2e/logs.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`,
 `GET /api/v1/users/pending-count`, `GET /api/v1/access-logs` y `GET /api/v1/audit-logs` con
 `page.route`: menú «Registros» y navegación a `/mantenimiento/registros`, pestañas y textos
