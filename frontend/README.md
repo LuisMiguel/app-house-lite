@@ -570,7 +570,8 @@ relativas al mismo origen.
   optimista: se deshabilita mientras la petición está en vuelo, envía `POST /{id}/activate` o
   `/deactivate` con CSRF, refresca el listado y un error (p. ej.
   `409 MAIL_FILTER_ACCOUNT_DISABLED`) lo explica el interceptor sin cambiar el estado visible.
-  «Ejecuciones» enlaza a `/mantenimiento/filtros/<id>/ejecuciones` (ruta de HIST-033).
+  «Ejecuciones» enlaza a `/mantenimiento/filtros/<id>/ejecuciones` (ver «Pantalla de ejecuciones
+  de filtros»).
 - **Formulario y criterios**: `MailFilterFormDialogComponent` (`MatDialog`, ancho
   `min(56rem, 95vw)`, contenido desplazable, `autoFocus: 'dialog'`, `restoreFocus: true`) sirve
   para alta y edición y carga en paralelo cuentas, procesadores y límites; si fallan las cuentas
@@ -637,6 +638,72 @@ relativas al mismo origen.
   ejecuciones, sin desbordamiento horizontal a 360 px, axe sin violaciones graves/críticas y
   foco visible con teclado.
 
+## Pantalla de ejecuciones de filtros
+
+- **Ruta, roles y acceso**: hija lazy `filtros/:id/ejecuciones` dentro de `mantenimiento`
+  (`FilterExecutionsPageComponent`, `canActivate: [moduleAccessGuard('mail-filters')]`) servida en
+  `/mantenimiento/filtros/:id/ejecuciones`; el enlace «Ejecuciones» del listado ya apunta a ella.
+  El `id` de ruta se enlaza con `withComponentInputBinding` y se valida con `parseFilterRouteId`:
+  si no es un entero positivo navega a `/not-found`. `READER` entra en modo consulta
+  (`role="status"`) y no ve acciones de escritura; `ADMIN` (`canWrite('mail-filters')`) ve
+  «Ejecutar ahora», «Reprocesar errores» y «Reprocesar todos», además de «Reprocesar correo» en
+  filas `ERROR`/`FAILED`. El refresco manual y el interruptor de auto-refresco están disponibles
+  para ambos roles. Sin rol en `mail-filters` la guarda redirige a `/forbidden`; un `404` de la API
+  lo lleva a `/not-found` por el interceptor central y los errores 401/403/404 no dejan estados
+  locales inconsistentes.
+- **Carga y resumen**: en paralelo `GET /api/v1/mail-filters/{id}`,
+  `GET /{id}/summary` y la primera página de `GET /{id}/executions` (pestaña «Correos» por
+  defecto). La cabecera muestra nombre del filtro (fallback `Filtro #<id>`), periodicidad legible
+  (`periodicityLabel`), última ejecución localizada o «Nunca», indicador textual y accesible de
+  «Ejecución en curso»/«Sin ejecución en curso» (`role="status"`) y contadores `PENDING`,
+  `PROCESSED`, `ERROR` y `FAILED` en `<dl>`/tarjetas. Si fallan el filtro o el resumen se muestra
+  error con reintento en la cabecera; el listado tiene su propio estado de carga, error con
+  reintento y vacío distinto con o sin filtro de estado.
+- **Pestaña «Correos»**: selector local de estado («Todos», `PENDING`, `PROCESSED`, `ERROR`,
+  `FAILED`) que resetea a página 0 y consulta `status` (omitido en «Todos»), paginador de servidor
+  (20 por defecto; 10/20/50) con `page`/`size`, tabla Material en escritorio
+  (`ViewportService.isDesktop()`) y tarjetas `<dl>` en móvil. Muestra asunto, remitente, fecha del
+  correo localizada, estado con texto y tono accesible, intentos, último error completo sin
+  truncar (`overflow-wrap: anywhere`) y próximo intento localizado o «—». Los datos se normalizan
+  con `normalizeExecutionPage`/`normalizeMailFilterExecutions` (se descartan filas inválidas y
+  valores fuera de catálogo).
+- **Pestaña «Histórico»**: carga perezosa la primera vez que se selecciona
+  (`GET /{id}/runs`), con paginación de servidor, tabla en escritorio y tarjetas `<dl>` en móvil:
+  inicio, fin (vacío/«—» si sigue en curso), disparador y resultado traducidos o «—» cuando aún no
+  han terminado, procesados y errores. Al volver a «Correos» se conserva su filtro y su página.
+- **Acciones `ADMIN`, confirmaciones y avisos**: cada escritura pide confirmación con
+  `ConfirmDialogService` (tono `warn`) explicando el alcance (ejecución manual aunque el filtro
+  esté inactivo, reproceso de `ERROR`/`FAILED`, reproceso total o solo un correo identificado por
+  su asunto). Los botones de escritura quedan deshabilitados mientras hay una petición en vuelo,
+  mientras `summary.running === true` o si no hay resumen, y se muestra una nota traducida de
+  ejecución en curso. Tras confirmar se envía el `POST` con `X-XSRF-TOKEN` mediante
+  `MailFiltersApiService` (`run`, `reprocess`, `reprocessMessage`); si va bien se avisa con
+  `NotificationService.showSuccessKey` y se recargan el resumen y la pestaña activa conservando
+  filtro y página. Ante `409 FILTER_RUN_IN_PROGRESS` el interceptor muestra
+  `errors.FILTER_RUN_IN_PROGRESS` y la pantalla solo recarga el resumen para reflejar la ejecución
+  en curso, sin aviso de éxito.
+- **Refresco manual y automático**: el botón «Refrescar» recarga `GET /{id}/summary` y la pestaña
+  activa (en «Histórico», solo si ya se cargó) sin perder filtros ni páginas, con indicador
+  «Actualizando…» y guardia contra peticiones solapadas. El interruptor «Actualizar
+  automáticamente» (activado por defecto) solo programa el temporizador de
+  `MAIL_FILTER_EXECUTIONS_AUTO_REFRESH_MS` (5 s) mientras `summary.running === true` y está
+  activo; se cancela al desactivarlo, cuando `running` pasa a `false`, al destruir el componente
+  (`DestroyRef`) y se reprograma al pulsar el refresco manual.
+- **i18n y pruebas**: todos los textos, `aria-label`, avisos y confirmaciones salen de
+  `mailFilters.executions.*` en `public/i18n/{es,en}/mail-filters.json` (sin altas en
+  `errors.json`). Las unitarias cubren `MailFiltersApiService`, `mail-filter-executions.ts` y
+  `FilterExecutionsPageComponent` (carga, errores y reintento, 404 delegado, resumen y contadores,
+  roles, filtro y paginación, tabla/tarjetas, histórico perezoso, confirmaciones, acciones con
+  CSRF, `409`, refresco manual y auto-refresco con temporizadores falsos y destrucción);
+  `app.routes.spec.ts` comprueba la ruta guarded/lazy, el enlace del `id`, `/forbidden` y
+  `/not-found`, y `translation-catalog.spec.ts` las nuevas claves. `e2e/mail-filters-executions.spec.ts`
+  simula la API y la cookie `XSRF-TOKEN` en `desktop-chromium` y `mobile-chromium`: navegación
+  desde el listado, resumen, filtro por estado, tarjetas móviles, error completo, histórico con
+  fin vacío, ejecución manual e «en curso», reproceso de errores/todos y por correo,
+  `409 FILTER_RUN_IN_PROGRESS`, `READER` sin escritura, sin rol → `/forbidden`, `404` →
+  `/not-found`, sin desbordamiento a 360 px, axe sin violaciones graves/críticas y foco visible con
+  teclado.
+
 ## Scripts
 
 | Comando | Uso |
@@ -649,7 +716,7 @@ relativas al mismo origen.
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
 | `npm run verify` | `lint` + `test:ci` + `build:prod`. |
 | `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo y filtros de correo en escritorio/móvil y axe). |
+| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo, filtros de correo y ejecuciones de filtros en escritorio/móvil y axe). |
 
 ## Arquitectura
 
@@ -681,12 +748,14 @@ relativas al mismo origen.
   URL `https`) y `FileSaverService` (descarga de `Blob` inyectable); `core/errors` añade
   `error-body.ts` para leer cuerpos de error `Blob`/JSON/texto.
 - `features/mail-filters` agrupa `mail-filters-api.service.ts`, `mail-filter.ts`,
-  `mail-filters-page.component.ts`, `mail-filter-form-dialog.component.ts`,
-  `mail-filter-preview-dialog.component.ts` y sus pruebas; el detalle de la pantalla está en su
+  `mail-filter-executions.ts`, `mail-filters-page.component.ts`,
+  `filter-executions-page.component.ts`, `mail-filter-form-dialog.component.ts`,
+  `mail-filter-preview-dialog.component.ts` y sus pruebas; el detalle de las pantallas está en su
   sección correspondiente.
 - `/mantenimiento/modulos`, su detalle, `/mantenimiento/grupos`, `/mantenimiento/usuarios` (con
   su detalle), `/mantenimiento/registros`, `/mantenimiento/correo`,
-  `/mantenimiento/correo/mensajes` y `/mantenimiento/filtros` ya están implementados.
+  `/mantenimiento/correo/mensajes`, `/mantenimiento/filtros` y
+  `/mantenimiento/filtros/:id/ejecuciones` ya están implementados.
 - Los estilos combinan un tema único Material 3 en `src/styles.scss` con Tailwind 4 vía
   `@tailwindcss/postcss`, importando solo `theme.css` y `utilities.css` (sin `preflight`) y
   con `@source` limitado a `src`. El layout usa `min-w-0` y contenedores fluidos para no
@@ -805,9 +874,12 @@ tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail
 `MailMessageDetailDialogComponent`, además del token `SILENCED_ERROR_CODES` y los cuerpos `Blob`
 en `error.interceptor.spec.ts`. Las de `features/mail-filters` cubren `MailFiltersApiService`,
 `mail-filter.ts` (normalización, criterios y validaciones, regex inválida/larga, periodicidad y
-límites con fallback, histórico y URL de ejecuciones), `MailFiltersPageComponent`,
-`MailFilterFormDialogComponent` y `MailFilterPreviewDialogComponent`, además de las rutas, el
-menú y los catálogos de i18n. `translation-catalog.spec.ts` incluye los once ficheros
+límites con fallback, histórico y URL de ejecuciones), `mail-filter-executions.ts`
+(normalización de ejecuciones/runs, estados, disparadores, resultados, tonos y helpers),
+`MailFiltersPageComponent`, `FilterExecutionsPageComponent` (resumen, pestañas, filtro y
+paginación, tabla/tarjetas, roles, confirmaciones, acciones con CSRF, `409`, refresco manual y
+auto-refresco con temporizadores falsos y destrucción), `MailFilterFormDialogComponent` y
+`MailFilterPreviewDialogComponent`, además de las rutas, el menú y los catálogos de i18n. `translation-catalog.spec.ts` incluye los once ficheros
 (`groups.json`, `users.json`, `logs.json`, `mailbox.json` y `mail-filters.json`), comprueba las
 nuevas claves de mensajes y los estados de adjunto en `es`/`en` y verifica que todos los códigos
 de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
@@ -917,6 +989,16 @@ auditoría con anterior/nuevo y resaltado de cambios, tarjetas y filtros plegabl
 horizontal a 360 px, `access-logs` `NO_ACCESS` → `/forbidden`, respuestas `404` → `/not-found`,
 axe sin violaciones graves/críticas en listas y detalle y comprobación de solo lectura (sin
 peticiones de escritura) y sin secretos en ambos proyectos.
+`e2e/mail-filters-executions.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules`
+(`ADMIN`, `READER` y `NO_ACCESS`), `/api/v1/mail-filters*` (listado, detalle, resumen,
+ejecuciones con filtro `status` y paginación, histórico, `POST run`, `POST reprocess` con `all` y
+`POST executions/{messageId}/reprocess`) con estado y cookie `XSRF-TOKEN`: navegación desde el
+listado, resumen y contadores, filtro por estado, tarjetas en móvil, error completo, histórico
+perezoso con fin vacío en curso, ejecución manual con confirmación y estado «en curso»,
+reproceso de errores/todos y por correo con confirmación y CSRF, `409 FILTER_RUN_IN_PROGRESS`
+explicado y con refresco del resumen, `READER` sin acciones de escritura, sin rol → `/forbidden`,
+`404` → `/not-found`, sin desbordamiento horizontal a 360 px, axe sin violaciones graves/críticas
+y foco visible con teclado en `desktop-chromium` y `mobile-chromium`.
 El contenedor actual dispone de los navegadores Playwright en `/opt/pw-browsers` (Chromium
 revisión 1260), compatibles con la versión fijada `@playwright/test` 1.66.1: `npm run e2e`
 ejecuta la suite versionada contra ellos sin instalar navegadores ni cambiar
