@@ -17,30 +17,31 @@
 
 ## Metadatos
 
-Origen · Loop · DESIGN · PR / rama · Commit verificado · Iteraciones (dev n, verify n, devops n)
+Origen: `docs/backlog/HIST-032.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-032.md` + `docs/adr/ADR-027.md` · PR #26 / rama `feature/032-pantalla-filtros` · Commit verificado: `e3b72f4` · Iteraciones: dev 3 (tandas 1–3), devops 1, verify 1
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | ✅/❌/n.a. | comando | sha |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
-| 9 | Regresión (Bugfix) | | | |
-| 10 | Tests intactos (Refactor) | | | |
-| 11 | Documentación | | | |
+| 1 | Compila | ✅ | Backend: `./mvnw -B -ntp -l /tmp/032/mvn-verify.log verify` → BUILD SUCCESS (03:56). Frontend: `npm run verify` → lint OK y `build:prod` OK (warning informativo de presupuesto inicial 562,45 kB > 500 kB) | e3b72f4 |
+| 2 | Pruebas | ✅ | Backend: 1074 ejecutadas, 0 fallos, 0 errores, 0 omitidas. Frontend Vitest: 79 ficheros, 758 tests, 0 fallos. Playwright `npm run e2e`: 154 pasadas, 2 omitidas preexistentes, 0 fallos; `mail-filters.spec.ts` 24/24 (12 pruebas × escritorio/móvil) | e3b72f4 |
+| 3 | Cobertura nuevo-modificado | ✅ | `python3 scripts/jacoco-coverage.py`: 98,8 % (563/570 líneas, nivel clase), umbral 80 % CUMPLE; global 97,2 % (informativa). Sonar backend `new_coverage` 94,9 %. Frontend Vitest: `features/mail-filters` 98,18 % líneas (global 97,94 %, informativa); Sonar frontend `new_coverage` 0,0 porque el proyecto no configura lcov (se usa la medida de Vitest) | e3b72f4 |
+| 4 | Duplicación | ✅ | SonarQube (MCP `sonarqube`; escaneo local con `-Dsonar.working.directory=/tmp/032/scannerwork-backend` y `.../scannerwork-frontend`): backend 1,1 % global (274 líneas; new 0,47 %), frontend 0,8 % global (147 líneas; new 0,38 %); ambos ≤ 5 %. Quality gate en ERROR solo por `new_violations` (7+7) y `new_coverage` de frontend en Sonar sin lcov; no afecta al gate 4 (detalle abajo) | e3b72f4 |
+| 5 | Criterios de aceptación | ✅ | CA1–CA14 con evidencia (tabla en Detalle de verificación) | e3b72f4 |
+| 6 | Secretos | ✅ | `python3 scripts/secret-scan.py --base origin/master`: 0 secretos confirmados, 0 `.env` versionados, 0 lint en líneas añadidas; 7 coincidencias «a revisar» son valores CSRF/token simulados en tests (`*.spec.ts`, `e2e`). Sonar security hotspots: 0 backend y 0 frontend. Ficheros de despliegue sin cambios (`git diff --stat 9f06af4..HEAD -- docker-compose.yml backend/Dockerfile backend/.dockerignore .env.example` vacío) | e3b72f4 |
+| 7 | Vulnerabilidades críticas | ✅ | OSV (`python3 scripts/osv-check.py /tmp/032/deps.txt`): 179 coordenadas, 0 vulnerabilidades; control `log4j-core:2.14.1` → 8 avisos (control operativo). `npm audit --audit-level=critical` en `frontend/`: 0 críticas; 12 altas y 24 moderadas transitivas/preexistentes → SEC-018 (Media). `pom.xml` y `package*.json` sin cambios en el diff | e3b72f4 |
+| 8 | Seguridad de código | ✅ | Autorización de módulo y alcance con proyección sin email/token/estado (`MailFilterService.java:302-330`, `MailFilterAccountOptionResponse.java:7-11`, `MailFilterController.java:506-549`); CSRF en mutaciones (`mail-filters-api.service.ts:47-79,106-116`); validación de entrada y regex en cliente antes de compilar (`mail-filter.ts:262-291`); errores centralizados (`GlobalExceptionHandler.java:33`, `app.config.ts:26-27`); sin secretos ni datos sensibles en logs/endpoints. Sin desviaciones de spring/angular/testing | e3b72f4 |
+| 9 | Regresión (Bugfix) | n.a. | Loop Feature | — |
+| 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
+| 11 | Documentación | ✅ | `backend/README.md:896-897` documenta `GET /accounts` y `/settings`; `frontend/README.md:535-638` documenta ruta, roles, listado, formulario, vista previa, borrado, i18n de 11 ficheros y Playwright; cliente OpenAPI regenerado (8 ficheros con endpoints y modelos nuevos); `translation-catalog.spec.ts` cubre los 11 ficheros; `docs/api/error-codes.md` sin altas | e3b72f4 |
 | 12 | Operación (si aplica) | ✅ | `docker build` + `--no-cache`, `docker compose up -d --wait`/`ps` healthy, readiness 200, reinicio + healthy, `secret-scan.py --base origin/master` 0 secretos, digests fijados verificados (detalle en Operación) | 9f06af4 |
-| 13 | Trazabilidad | | | |
+| 13 | Trazabilidad | Pendiente (`review`) | HIST-032 → DESIGN-032/ADR-027 → código → tests → REPORT → PR #26 | — |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| SEC-018 | Media | `npm audit` en `frontend/`: 0 vulnerabilidades críticas, pero 12 altas y 24 moderadas en dependencias transitivas de herramientas/desarrollo (`@angular/cli`, `@angular/build`, `vitest`, `jsdom`, `postcss`, `tar`, `undici`, etc.); preexistentes, `package.json`/`package-lock.json` sin cambios en el diff de HIST-032 | No bloquea el gate 7 (0 críticas); planificar actualización de toolchain en deuda técnica |
 
 Sin hallazgos `DEP-` nuevos en la etapa de Operación.
 
@@ -101,8 +102,35 @@ Aplica: Feature (`HIST-032`) con dos endpoints nuevos de solo lectura en backend
 
 ## Detalle de verificación (solo valores medidos)
 
-Cobertura, duplicación, dependencias (vulnerables / desactualizadas), comandos ejecutados.
+**Comandos y medidas (commit `e3b72f4`).**
+- Backend: `./mvnw -B -ntp -l /tmp/032/mvn-verify.log verify` → BUILD SUCCESS (03:56 min), 1074 tests, 0 fallos, 0 errores, 0 omitidas; JaCoCo «All coverage checks have been met». `python3 scripts/jacoco-coverage.py`: nuevo/modificado 98,8 % (563/570 líneas, nivel clase); global 97,2 % (7152/7358).
+- Frontend: `npm run verify` → `eslint .` OK; Vitest 79 ficheros / 758 tests OK; cobertura global líneas 97,94 % (5474/5589), `features/mail-filters` 98,18 % líneas; `build:prod` OK (initial 562,45 kB, warning de presupuesto informativo). `npm run e2e` → 154 pasadas, 2 omitidas, 0 fallidas; `e2e/mail-filters.spec.ts` 12/12 en `desktop-chromium` y 12/12 en `mobile-chromium`.
+- SonarQube (análisis local, proyectos `app-house-backend` y `app-house-lite-frontend`, sin ramas porque Community Build no las soporta): duplicación backend 1,1 % (274 líneas; new 0,47 %), frontend 0,8 % (147 líneas; new 0,38 %); hotspots 0/0. Quality gate ERROR: `new_violations` 7 en backend (todos en ficheros ajenos al diff: `MailAttachmentDownloadService`, `MailAttachment`, `MailboxSettings`, `HttpSessionOAuthStateStore`, `SecurityConfiguration`) y 7 en frontend (5 ajenos al diff; `S2699` en `mail-filters-page.component.spec.ts:639` y `mail-filter-preview-dialog.component.spec.ts:313`, falsos positivos porque ambos tests afirman con `httpMock.expectNone`); `new_coverage` frontend 0,0 por falta de lcov en el proyecto (la cobertura se mide con Vitest). No es un gate de FRAMEWORK; no hay hallazgos de seguridad.
+- Secretos: `python3 scripts/secret-scan.py --base origin/master` → 0 confirmados, 0 `.env` versionados, 0 lint; 7 literales de token CSRF en tests. Sin cambios en ficheros de despliegue/secretos.
+- Dependencias: OSV con `/tmp/032/deps.txt` (manifiestos sin cambios vs base) → 179 coordenadas, 0 vulnerabilidades, control log4j con 8 avisos. `npm audit --audit-level=critical` → 0 críticas (36 totales: 12 altas, 24 moderadas; SEC-018).
+
+**Criterios de aceptación (CA1–CA14).**
+| CA | Evidencia |
+|---|---|
+| 1 | `npm run verify` en `frontend/` OK (lint, 758 tests, build:prod). |
+| 2 | `frontend/src/app/app.routes.ts:135-140` hija lazy `filtros` en `mantenimiento` con `moduleAccessGuard('mail-filters')`; `core/menu/menu-config.ts:54-55` apunta a `/mantenimiento/filtros`; `app.routes.spec.ts`, `menu.service.spec.ts`; e2e «hides the menu entry…» y «lists mail filters from the menu…». |
+| 3 | `mail-filters-page.component.ts:119-270` filtros por cuenta/estado y tabla/tarjetas con columnas nombre/cuenta/grupo/procesador/periodicidad/estado e interruptor solo `ADMIN`; specs «loads accounts and filters in parallel…», «renders cards instead of a table on mobile», «queries the server when filters and pagination change…», «activates and deactivates without optimistic updates…»; e2e de listado, filtros, paginación y activar/desactivar. |
+| 4 | `mail-filter-form-dialog.component.ts` (nombre, descripción, cuenta con grupo informativo, procesador, periodicidad, criterios, aviso de alta inactiva, `version` al editar); specs «loads catalogs in parallel and creates an inactive filter without active field» y «initializes edit mode…»; e2e de alta y edición con `version`. |
+| 5 | `mail-filter.ts:262-291` valida al menos un criterio, longitudes y regex (longitud antes de compilar); specs de criterios/regex; form spec «maps validation field errors and silenced codes to their fields» (`INVALID_REGEX`); e2e «validates criteria, lengths, regex pattern and periodicity minimum before creating». |
+| 6 | `MailFiltersApiService.processors()` sobre `GET /processors`; form spec «initializes edit mode, warns about a missing processor…» y mapeo `PROCESSOR_NOT_FOUND`; e2e «edits a filter with a missing processor warning…». |
+| 7 | `mail-filter.ts` conversión y validación de periodicidad por unidades con mínimo; specs «converts minutes, hours and days with safe integer arithmetic», «validates required, invalid and minimum periodicity», «formats legible periodicity labels»; form spec «validates required fields and periodicity minimum before sending» y mapeo `INVALID_PERIODICITY`; e2e de mínimo. |
+| 8 | `MailFilterPreviewDialogComponent` sobre `GET /{id}/matches` paginado; preview spec «loads matches with default pagination…without snippet», «requests the next page…», «shows an error state and retries…»; form spec «initializes edit mode… opens preview»; e2e «shows page preview…» y guía de vista previa en alta. |
+| 9 | Form spec de mapeo `MAIL_FILTER_NAME_DUPLICATED`; backend `MailFiltersApiIntegrationTest.duplicateNamesArePerAccountCaseInsensitiveAndIdenticalCriteriaAllowed`; e2e «creates an inactive filter with duplicate name feedback and accepts identical criteria with another name». |
+| 10 | `mail-filters-page.component.ts` consulta `GET /{id}/summary` antes de borrar y adapta el mensaje; page specs de borrado con/sin histórico, resumen fallido y cancelación; e2e «deletes filters with and without history using the adapted confirmation». |
+| 11 | Page specs «shows a read-only notice and hides write actions for READER users», «opens the edit/create/preview dialog…», «navigates to not found…»; e2e «READER sees a read-only view…», «hides the menu entry…», «navigates to not-found…» y enlace `href="/mantenimiento/filtros/1/ejecuciones"`. |
+| 12 | Form spec «reloads the latest filter on OPTIMISTIC_LOCK_CONFLICT and keeps the dialog open»; `OPTIMISTIC_LOCK_RELOAD` en `mail-filter-form-dialog.component.ts:1049`; e2e «reloads the latest filter data on optimistic lock conflict…». |
+| 13 | Playwright `e2e/mail-filters.spec.ts` en escritorio y móvil con API simulada, axe (`AxeBuilder`), foco/teclado y sin desbordamiento a 360 px; 24/24 pruebas pasan. |
+| 14 | Cobertura ≥ 80 % (backend 98,8 %, frontend `mail-filters` 98,18 %); i18n en `public/i18n/{es,en}/mail-filters.json` con `translation-catalog.spec.ts` (11 ficheros) y claves esperadas; secret-scan 0 secretos. |
+
+**Seguridad y estándares (lectura del diff).**
+- Backend: endpoints nuevos autorizados por `DeclaredModule.MAIL_FILTERS` y alcance visible (`MailFilterService.java:302-330`), DTOs de solo lectura sin email/token/estado (`MailFilterAccountOptionResponse.java:7-11`, `MailFilterLimitsResponse.java:7-9`), consulta acotada por `GroupScopeSpecification` (`MailAccountPersistenceAdapter.java:78-86`), nombres de grupo por grupo distinto (`GroupNameLookupAdapter.java:24-38`); controller sin lógica de negocio ni SQL (`MailFilterController.java:506-549`); constructor injection; `@RestControllerAdvice` global (`GlobalExceptionHandler.java:33`); OpenAPI anotado y README actualizado; ADR-027 presente.
+- Frontend: componentes standalone con OnPush y signals, Reactive Forms y Material; llamada HTTP encapsulada en `MailFiltersApiService`; CSRF en POST/PUT/DELETE (`mail-filters-api.service.ts:47-79,106-116`); errores centralizados por `errorInterceptor`/`GlobalErrorHandler` (`app.config.ts:26-27`) y `shouldCloseDialogOnError`; tipado estricto sin `any` en las fuentes nuevas; lazy loading en ruta; textos por i18n; sin secretos ni datos sensibles en logs. Sin desviaciones de `spring.md`, `angular.md` ni `testing.md`.
 
 ## Historial
 
-- it.1 (fecha): resultado y motivo en una línea.
+- it.1 (2026-12-28): verify OK; gates 1–8 y 11 cumplidos (9–10 n.a. Feature, 12 reutilizado de devops en 9f06af4, 13 pendiente de review); hallazgo abierto SEC-018 (Media) por dependencias npm preexistentes; sin Críticos/Altos.
