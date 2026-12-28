@@ -11,7 +11,7 @@ import { ConfirmDialogData } from './confirm-dialog-data';
   template: `
     <h2 mat-dialog-title>{{ data.titleKey | transloco }}</h2>
     <mat-dialog-content>
-      <p class="m-0">{{ data.messageKey | transloco }}</p>
+      <p class="m-0">{{ data.messageKey | transloco: data.messageParams ?? {} }}</p>
     </mat-dialog-content>
     <mat-dialog-actions align="end">
       <button mat-button type="button" [mat-dialog-close]="false">
