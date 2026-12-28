@@ -57,6 +57,12 @@ function loadMailFiltersPage() {
   );
 }
 
+function loadFilterExecutionsPage() {
+  return import('./features/mail-filters/filter-executions-page.component').then(
+    (module) => module.FilterExecutionsPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -137,6 +143,11 @@ export const routes: Routes = [
             pathMatch: 'full',
             canActivate: [moduleAccessGuard('mail-filters')],
             loadComponent: loadMailFiltersPage,
+          },
+          {
+            path: 'filtros/:id/ejecuciones',
+            canActivate: [moduleAccessGuard('mail-filters')],
+            loadComponent: loadFilterExecutionsPage,
           },
         ],
       },

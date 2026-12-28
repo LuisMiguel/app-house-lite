@@ -4,21 +4,36 @@ import { map, Observable, of, switchMap } from 'rxjs';
 
 import type { CreateMailFilterRequest } from '../../core/api/generated/models/create-mail-filter-request';
 import type { MailFilterAccountOptionResponse } from '../../core/api/generated/models/mail-filter-account-option-response';
+import type { MailFilterExecutionPageResponse } from '../../core/api/generated/models/mail-filter-execution-page-response';
 import type { MailFilterLimitsResponse } from '../../core/api/generated/models/mail-filter-limits-response';
 import type { MailFilterMatchPageResponse } from '../../core/api/generated/models/mail-filter-match-page-response';
 import type { MailFilterPageResponse } from '../../core/api/generated/models/mail-filter-page-response';
 import type { MailFilterResponse } from '../../core/api/generated/models/mail-filter-response';
+import type { MailFilterRunPageResponse } from '../../core/api/generated/models/mail-filter-run-page-response';
+import type { MailFilterRunResponse } from '../../core/api/generated/models/mail-filter-run-response';
 import type { MailFilterSummaryResponse } from '../../core/api/generated/models/mail-filter-summary-response';
 import type { ProcessorResponse } from '../../core/api/generated/models/processor-response';
 import type { UpdateMailFilterRequest } from '../../core/api/generated/models/update-mail-filter-request';
 import { MailFiltersService } from '../../core/api/generated/services/mail-filters.service';
 import { CsrfTokenService } from '../../core/csrf/csrf-token.service';
+import type { MailFilterExecutionStatus } from './mail-filter-executions';
 
 export interface MailFiltersListParams {
   readonly page: number;
   readonly size: number;
   readonly accountId?: number | null;
   readonly active?: boolean | null;
+}
+
+export interface MailFiltersExecutionsParams {
+  readonly page: number;
+  readonly size: number;
+  readonly status?: MailFilterExecutionStatus | null;
+}
+
+export interface MailFiltersRunsParams {
+  readonly page: number;
+  readonly size: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -101,6 +116,58 @@ export class MailFiltersApiService {
 
   summary(id: number, context?: HttpContext): Observable<MailFilterSummaryResponse> {
     return this.mailFiltersService.summary({ id }, context);
+  }
+
+  executions(
+    id: number,
+    params: MailFiltersExecutionsParams,
+    context?: HttpContext,
+  ): Observable<MailFilterExecutionPageResponse> {
+    const query: Parameters<MailFiltersService['listExecutions']>[0] = {
+      id,
+      page: params.page,
+      size: params.size,
+    };
+    if (params.status !== null && params.status !== undefined) {
+      query.status = params.status;
+    }
+    return this.mailFiltersService.listExecutions(query, context);
+  }
+
+  runs(
+    id: number,
+    params: MailFiltersRunsParams,
+    context?: HttpContext,
+  ): Observable<MailFilterRunPageResponse> {
+    return this.mailFiltersService.listRuns(
+      { id, page: params.page, size: params.size },
+      context,
+    );
+  }
+
+  run(id: number, context?: HttpContext): Observable<MailFilterRunResponse> {
+    return this.withCsrf((token) =>
+      this.mailFiltersService.run({ id, 'X-XSRF-TOKEN': token }, context),
+    );
+  }
+
+  reprocess(id: number, all: boolean, context?: HttpContext): Observable<MailFilterRunResponse> {
+    return this.withCsrf((token) =>
+      this.mailFiltersService.reprocess({ id, all, 'X-XSRF-TOKEN': token }, context),
+    );
+  }
+
+  reprocessMessage(
+    id: number,
+    messageId: number,
+    context?: HttpContext,
+  ): Observable<MailFilterRunResponse> {
+    return this.withCsrf((token) =>
+      this.mailFiltersService.reprocessMessage(
+        { id, messageId, 'X-XSRF-TOKEN': token },
+        context,
+      ),
+    );
   }
 
   private withCsrf<T>(request: (token: string) => Observable<T>): Observable<T> {

@@ -6,10 +6,13 @@ import { TestBed } from '@angular/core/testing';
 import { ApiConfiguration } from '../../core/api/generated/api-configuration';
 import type { CreateMailFilterRequest } from '../../core/api/generated/models/create-mail-filter-request';
 import type { MailFilterAccountOptionResponse } from '../../core/api/generated/models/mail-filter-account-option-response';
+import type { MailFilterExecutionPageResponse } from '../../core/api/generated/models/mail-filter-execution-page-response';
 import type { MailFilterLimitsResponse } from '../../core/api/generated/models/mail-filter-limits-response';
 import type { MailFilterMatchPageResponse } from '../../core/api/generated/models/mail-filter-match-page-response';
 import type { MailFilterPageResponse } from '../../core/api/generated/models/mail-filter-page-response';
 import type { MailFilterResponse } from '../../core/api/generated/models/mail-filter-response';
+import type { MailFilterRunPageResponse } from '../../core/api/generated/models/mail-filter-run-page-response';
+import type { MailFilterRunResponse } from '../../core/api/generated/models/mail-filter-run-response';
 import type { MailFilterSummaryResponse } from '../../core/api/generated/models/mail-filter-summary-response';
 import type { ProcessorResponse } from '../../core/api/generated/models/processor-response';
 import type { UpdateMailFilterRequest } from '../../core/api/generated/models/update-mail-filter-request';
@@ -77,6 +80,57 @@ const SUMMARY: MailFilterSummaryResponse = {
   processed: 2,
   error: 0,
   failed: 0,
+};
+
+const EXECUTION_PAGE: MailFilterExecutionPageResponse = {
+  content: [
+    {
+      messageId: 42,
+      filterId: 7,
+      status: 'ERROR',
+      attempts: 2,
+      subject: 'Invoice 42',
+      sender: 'billing@example.com',
+      lastError: 'SMTP timeout',
+      receivedAt: '2026-01-15T10:00:00.000Z',
+      nextAttemptAt: '2026-01-15T10:15:00.000Z',
+    },
+  ],
+  page: 1,
+  size: 20,
+  totalElements: 1,
+  totalPages: 1,
+};
+
+const RUN_PAGE: MailFilterRunPageResponse = {
+  content: [
+    {
+      id: 99,
+      filterId: 7,
+      trigger: 'MANUAL',
+      result: 'SUCCESS',
+      processedCount: 2,
+      errorCount: 0,
+      actorId: 3,
+      startedAt: '2026-01-15T10:00:00.000Z',
+      finishedAt: '2026-01-15T10:01:00.000Z',
+    },
+  ],
+  page: 0,
+  size: 20,
+  totalElements: 1,
+  totalPages: 1,
+};
+
+const RUN: MailFilterRunResponse = {
+  id: 100,
+  filterId: 7,
+  trigger: 'MANUAL',
+  result: 'PARTIAL',
+  processedCount: 3,
+  errorCount: 1,
+  actorId: 3,
+  startedAt: '2026-01-15T11:00:00.000Z',
 };
 
 const CREATE_BODY: CreateMailFilterRequest = {
@@ -344,6 +398,139 @@ describe('MailFiltersApiService', () => {
     httpMock
       .expectOne('/api/v1/mail-filters/7/matches?page=0&size=20')
       .flush({ code: 'RESOURCE_NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+
+    expect(errors).toHaveLength(1);
+  });
+
+  it('lists executions with status, pagination and HttpContext', () => {
+    const context = new HttpContext().set(CONTEXT_TOKEN, 'executions');
+    let result: MailFilterExecutionPageResponse | undefined;
+
+    service
+      .executions(7, { page: 1, size: 20, status: 'ERROR' }, context)
+      .subscribe((page) => (result = page));
+
+    const request = httpMock.expectOne(
+      '/api/v1/mail-filters/7/executions?status=ERROR&page=1&size=20',
+    );
+    expect(request.request.method).toBe('GET');
+    expect(request.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    expect(request.request.context.get(CONTEXT_TOKEN)).toBe('executions');
+    request.flush(EXECUTION_PAGE);
+
+    expect(result).toEqual(EXECUTION_PAGE);
+  });
+
+  it('lists executions without status when the status is null or missing', () => {
+    service.executions(7, { page: 0, size: 10, status: null }).subscribe();
+    const nullStatus = httpMock.expectOne('/api/v1/mail-filters/7/executions?page=0&size=10');
+    expect(nullStatus.request.method).toBe('GET');
+    nullStatus.flush(EXECUTION_PAGE);
+
+    service.executions(7, { page: 2, size: 50 }).subscribe();
+    const missingStatus = httpMock.expectOne('/api/v1/mail-filters/7/executions?page=2&size=50');
+    missingStatus.flush(EXECUTION_PAGE);
+  });
+
+  it('lists runs with pagination and HttpContext', () => {
+    const context = new HttpContext().set(CONTEXT_TOKEN, 'runs');
+    let result: MailFilterRunPageResponse | undefined;
+
+    service.runs(7, { page: 0, size: 20 }, context).subscribe((page) => (result = page));
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7/runs?page=0&size=20');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    expect(request.request.context.get(CONTEXT_TOKEN)).toBe('runs');
+    request.flush(RUN_PAGE);
+
+    expect(result).toEqual(RUN_PAGE);
+  });
+
+  it('runs a filter with POST, CSRF header and HttpContext', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token; path=/';
+    const context = new HttpContext().set(CONTEXT_TOKEN, 'run');
+    let result: MailFilterRunResponse | undefined;
+
+    service.run(7, context).subscribe((run) => (result = run));
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7/run');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    expect(request.request.context.get(CONTEXT_TOKEN)).toBe('run');
+    request.flush(RUN);
+
+    expect(result).toEqual(RUN);
+  });
+
+  it('reprocesses a filter with all true and false, CSRF header and HttpContext', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token; path=/';
+    const context = new HttpContext().set(CONTEXT_TOKEN, 'reprocess');
+    let result: MailFilterRunResponse | undefined;
+
+    service.reprocess(7, true, context).subscribe((run) => (result = run));
+
+    const allRequest = httpMock.expectOne('/api/v1/mail-filters/7/reprocess?all=true');
+    expect(allRequest.request.method).toBe('POST');
+    expect(allRequest.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    expect(allRequest.request.context.get(CONTEXT_TOKEN)).toBe('reprocess');
+    allRequest.flush(RUN);
+
+    expect(result).toEqual(RUN);
+
+    service.reprocess(7, false).subscribe();
+    const errorsOnlyRequest = httpMock.expectOne('/api/v1/mail-filters/7/reprocess?all=false');
+    expect(errorsOnlyRequest.request.method).toBe('POST');
+    expect(errorsOnlyRequest.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    errorsOnlyRequest.flush(RUN);
+  });
+
+  it('reprocesses a single message with POST, CSRF header and HttpContext', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token; path=/';
+    const context = new HttpContext().set(CONTEXT_TOKEN, 'reprocessMessage');
+    let result: MailFilterRunResponse | undefined;
+
+    service.reprocessMessage(7, 42, context).subscribe((run) => (result = run));
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7/executions/42/reprocess');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
+    expect(request.request.context.get(CONTEXT_TOKEN)).toBe('reprocessMessage');
+    request.flush(RUN);
+
+    expect(result).toEqual(RUN);
+  });
+
+  it('refreshes the CSRF token with /api/v1/ping before running a filter', () => {
+    let result: MailFilterRunResponse | undefined;
+    service.run(7).subscribe((run) => (result = run));
+
+    const ping = httpMock.expectOne('/api/v1/ping');
+    expect(ping.request.method).toBe('GET');
+    httpMock.expectNone('/api/v1/mail-filters/7/run');
+
+    document.cookie = 'XSRF-TOKEN=refreshed-token; path=/';
+    ping.flush({ status: 'ok' });
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7/run');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('refreshed-token');
+    request.flush(RUN);
+
+    expect(result).toEqual(RUN);
+  });
+
+  it('propagates execution action errors such as FILTER_RUN_IN_PROGRESS', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token; path=/';
+    const errors: unknown[] = [];
+
+    service.run(7).subscribe({ error: (error: unknown) => errors.push(error) });
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7/run');
+    request.flush(
+      { code: 'FILTER_RUN_IN_PROGRESS' },
+      { status: 409, statusText: 'Conflict' },
+    );
 
     expect(errors).toHaveLength(1);
   });

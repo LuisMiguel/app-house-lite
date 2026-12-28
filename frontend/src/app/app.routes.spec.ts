@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
@@ -11,6 +11,7 @@ import { AccessService } from './core/access.service';
 import { authGuard } from './core/auth-session/auth.guard';
 import { RETURN_URL_STORAGE_KEY } from './core/auth-session/return-url';
 import { SessionService } from './core/auth-session/session.service';
+import { errorInterceptor } from './core/errors/error.interceptor';
 import { PendingUsersService } from './core/users-pending/pending-users.service';
 import { provideTranslocoTesting } from '../testing/transloco-testing';
 import { routes } from './app.routes';
@@ -38,7 +39,7 @@ describe('app routes', () => {
     sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withInterceptors([errorInterceptor])),
         provideHttpClientTesting(),
         provideRouter(routes, withComponentInputBinding()),
         { provide: ApiConfiguration, useValue: { rootUrl: '' } },
@@ -139,6 +140,7 @@ describe('app routes', () => {
       'correo',
       'correo/mensajes',
       'filtros',
+      'filtros/:id/ejecuciones',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
@@ -643,6 +645,122 @@ describe('app routes', () => {
     expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
     httpMock.expectNone('/api/v1/mail-filters/accounts');
     httpMock.expectNone('/api/v1/mail-filters?page=0&size=20');
+  });
+
+  it('renders the filter executions page for an authorized user with the route id bound', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/filtros/9/ejecuciones');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/mail-filters/9').flush({
+      id: 9,
+      name: 'Facturas',
+      description: 'Invoices',
+      accountId: 5,
+      groupId: 2,
+      criteria: { subject: { mode: 'CONTAINS', value: 'factura' } },
+      processorCode: 'EXAMPLE_LIGHT_INVOICE',
+      periodicityMinutes: 60,
+      active: true,
+      createdAt: '2026-01-01T00:00:00Z',
+      version: 1,
+    });
+    httpMock.expectOne('/api/v1/mail-filters/9/summary').flush({
+      lastRunAt: '2026-12-27T09:00:00Z',
+      running: false,
+      pending: 1,
+      processed: 4,
+      error: 1,
+      failed: 0,
+    });
+    httpMock.expectOne('/api/v1/mail-filters/9/executions?page=0&size=20').flush({
+      content: [
+        {
+          messageId: 42,
+          filterId: 9,
+          status: 'ERROR',
+          attempts: 2,
+          subject: 'Factura 42',
+          sender: 'billing@example.com',
+          lastError: 'SMTP timeout',
+          receivedAt: '2026-12-27T08:00:00Z',
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalElements: 1,
+      totalPages: 1,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/filtros/9/ejecuciones');
+    expect(element.querySelector('app-filter-executions-page')).not.toBeNull();
+    expect(element.textContent).toContain('Filter executions');
+    expect(element.textContent).toContain('Facturas');
+    expect(element.textContent).toContain('You have read-only access to filter executions.');
+  });
+
+  it('redirects to /forbidden when the user cannot read filter executions', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock
+      .expectOne('/api/v1/me/modules')
+      .flush([{ code: 'mail-filters', active: true, role: 'NO_ACCESS' }]);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/filtros/9/ejecuciones');
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/forbidden');
+    expect((harness.routeNativeElement as HTMLElement).matches('app-forbidden')).toBe(true);
+    httpMock.expectNone('/api/v1/mail-filters/9');
+    httpMock.expectNone('/api/v1/mail-filters/9/summary');
+    httpMock.expectNone('/api/v1/mail-filters/9/executions?page=0&size=20');
+  });
+
+  it('navigates to /not-found when the executions filter API returns 404', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/filtros/9/ejecuciones');
+    harness.detectChanges();
+    const filterRequest = httpMock.expectOne('/api/v1/mail-filters/9');
+    const summaryRequest = httpMock.expectOne('/api/v1/mail-filters/9/summary');
+    const executionsRequest = httpMock.expectOne(
+      '/api/v1/mail-filters/9/executions?page=0&size=20',
+    );
+    filterRequest.flush(
+      { code: 'RESOURCE_NOT_FOUND' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    summaryRequest.flush({ running: false });
+    executionsRequest.flush({
+      content: [],
+      page: 0,
+      size: 20,
+      totalElements: 0,
+      totalPages: 0,
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/not-found');
+    expect(element.matches('app-not-found')).toBe(true);
   });
 
   it('no longer serves the legacy /mail-filters placeholder route', async () => {
