@@ -1006,6 +1006,46 @@ ejecuta la suite versionada contra ellos sin instalar navegadores ni cambiar
 navegador de la versión fijada.
 Los artefactos de test/cobertura/Playwright están ignorados por git.
 
+## Despliegue
+
+El frontend se despliega como imagen de Nginx sin privilegios que sirve el build de producción de
+Angular y reenvía la API al backend en el mismo origen (HIST-034). La guía completa de operación
+(origen público, proxy TLS externo, URIs de Google Cloud, copias y recuperación) está en
+[`docs/operations/despliegue.md`](../docs/operations/despliegue.md).
+
+- **Dockerfile multi-stage** (`frontend/Dockerfile`): la etapa de build usa
+  `node:22.24.0-alpine` (tag + digest) con `npm ci` y `npm run build:prod` (salida por defecto
+  `dist/app-house-lite-frontend/browser`, `outputHashing: all`); la etapa de runtime usa
+  `nginx/nginx-unprivileged:1.30.9-alpine` (tag + digest), ejecuta como usuario no root `101`,
+  escucha en `8080` y copia la salida del build a `/usr/share/nginx/html`, la configuración
+  `nginx/default.conf` y las cabeceras de seguridad `nginx/security-headers.conf` (snippet
+  `/etc/nginx/snippets/`). `frontend/.dockerignore` excluye `.env`, `*.env`, `.env.*`,
+  `node_modules`, `dist`, `.angular`, `coverage`, los artefactos de Playwright y `.scannerwork`,
+  de modo que ningún secreto ni salida local entra en la imagen.
+- **Compose**: la imagen es `app-house-frontend:${APP_FRONTEND_IMAGE_TAG:-0.1.0}`; es el único
+  servicio con puerto publicado (`${APP_BIND_ADDR:-127.0.0.1}:${APP_HOST_PORT:-8082}:8080`) y
+  depende de `backend` en estado `healthy`. Backend y PostgreSQL no publican puertos y solo se
+  resuelven por nombre en la red interna.
+- **Mismo origen**: Nginx sirve el SPA con fallback `try_files $uri $uri/ /index.html`, de modo
+  que las rutas del cliente (`/login`, `/modules`, …) devuelven `index.html`. Reenvía a
+  `http://backend:8080` `/api/`, `/oauth2/`, `/login/oauth2/` y `/logout` conservando `Host`,
+  `X-Real-IP`, `X-Forwarded-For` y `X-Forwarded-Proto/Host/Port` (respeta los de un proxy TLS
+  externo y, si no vienen, usa los del propio salto), con `proxy_redirect off`. `GET /healthz`
+  devuelve `200` para el health check del contenedor.
+- **Cabeceras y caché**: todas las respuestas llevan `Content-Security-Policy` (sin scripts inline
+  ni `unsafe-eval`; `style-src 'unsafe-inline'` solo para estilos dinámicos de Angular Material),
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `X-Frame-Options: DENY` y `frame-ancestors 'none'`; `Strict-Transport-Security` solo cuando el
+  protocolo efectivo es `https`. `index.html` se sirve con `Cache-Control: no-store` y los
+  ficheros con hash en el nombre con `Cache-Control: public, max-age=31536000, immutable`.
+- **Límites**: `client_max_body_size 26m` y tiempos de proxy 5 s/35 s, coherentes con
+  `APP_MAILBOX_ATTACHMENTS_MAX_SIZE_BYTES` y `APP_MAILBOX_ATTACHMENTS_DOWNLOAD_TIMEOUT` del
+  backend; si se elevan esos valores hay que ajustar Nginx.
+- **Build y arranque**: desde la raíz del repositorio, `docker compose build`,
+  `docker compose up -d --wait`, `docker compose ps` y
+  `python3 scripts/smoke-compose.py --base-url http://127.0.0.1:8082`. Para desarrollo local sin
+  Docker sigue valiendo `npm start` con `proxy.conf.json`.
+
 ## Seguridad y secretos
 
 - Sin secretos, credenciales ni tokens en el repositorio, en `environment*.ts` ni en
