@@ -110,5 +110,116 @@
       "lastErrorAt": "Fecha del último error",
       "messages": "Ver correos"
     }
+  },
+  "mailMessages": {
+    "title": "Correos sincronizados",
+    "subtitle": "Consulta los correos sincronizados de una cuenta y lanza la sincronización manual.",
+    "readOnly": "Tienes acceso de solo lectura a los correos.",
+    "noSubject": "Sin asunto",
+    "values": {
+      "empty": "—"
+    },
+    "account": {
+      "label": "Cuenta de correo",
+      "ariaLabel": "Seleccionar cuenta de correo",
+      "empty": "No hay cuentas de correo visibles.",
+      "emptyAction": "Ir a cuentas de correo",
+      "loadError": "No se pudieron cargar las cuentas de correo."
+    },
+    "sync": {
+      "title": "Sincronización",
+      "lastSyncAt": "Última sincronización",
+      "resultLabel": "Resultado",
+      "newMessages": "Correos nuevos",
+      "inProgress": "Sincronización en curso",
+      "never": "Sin sincronizaciones todavía",
+      "trigger": "Sincronizar ahora",
+      "triggerAria": "Sincronizar ahora la cuenta {{ name }}",
+      "triggered": "Sincronización lanzada.",
+      "loadError": "No se pudo cargar el estado de sincronización.",
+      "result": {
+        "SUCCESS": "Correcta",
+        "PARTIAL": "Parcial",
+        "FAILED": "Fallida",
+        "UNKNOWN": "Desconocido"
+      }
+    },
+    "filters": {
+      "label": "Filtros de correos",
+      "ariaLabel": "Filtros de correos",
+      "toggle": "Mostrar u ocultar filtros",
+      "show": "Mostrar filtros",
+      "hide": "Ocultar filtros",
+      "sender": "Remitente",
+      "subject": "Asunto",
+      "from": "Desde",
+      "to": "Hasta",
+      "apply": "Aplicar",
+      "clear": "Limpiar",
+      "senderTooLong": "El remitente no puede superar los 500 caracteres.",
+      "subjectTooLong": "El asunto no puede superar los 1000 caracteres.",
+      "rangeError": "La fecha inicial no puede ser posterior a la fecha final."
+    },
+    "list": {
+      "label": "Listado de correos sincronizados",
+      "cardsLabel": "Correos sincronizados",
+      "sender": "Remitente",
+      "subject": "Asunto",
+      "receivedAt": "Fecha de recepción",
+      "attachments": "Adjuntos",
+      "actions": "Acciones",
+      "withAttachments": "Con adjuntos",
+      "withoutAttachments": "Sin adjuntos",
+      "viewDetail": "Detalle",
+      "viewDetailAria": "Ver detalle del correo {{ subject }}",
+      "empty": "No hay correos sincronizados que mostrar.",
+      "emptyFiltered": "No hay correos que coincidan con los filtros.",
+      "loadError": "No se pudieron cargar los correos.",
+      "loading": "Cargando correos…",
+      "paginationLabel": "Paginación de correos",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "detail": {
+      "title": "Detalle del correo",
+      "close": "Cerrar",
+      "loadError": "No se pudo cargar el detalle del correo.",
+      "sender": "Remitente",
+      "recipients": "Destinatarios",
+      "noRecipients": "Sin destinatarios",
+      "subject": "Asunto",
+      "receivedAt": "Fecha de recepción",
+      "readAt": "Fecha de lectura",
+      "attachments": "Adjuntos",
+      "noAttachments": "Este correo no tiene adjuntos.",
+      "filename": "Nombre",
+      "mimeType": "Tipo",
+      "size": "Tamaño",
+      "status": "Estado",
+      "unnamed": "Sin nombre",
+      "unknownMimeType": "Tipo desconocido",
+      "download": "Descargar",
+      "downloadAria": "Descargar el adjunto {{ name }}",
+      "retry": "Reintentar",
+      "retryAria": "Reintentar la descarga del adjunto {{ name }}",
+      "progressRetrieving": "Recuperando de Gmail, puede tardar…",
+      "progressDownloading": "Descargando…",
+      "downloadTimeout": "La descarga tardó demasiado. Vuelve a intentarlo.",
+      "accountUnavailable": "La cuenta de correo no está disponible para descargar el adjunto. Vuelve a intentarlo.",
+      "downloadError": "No se pudo descargar el adjunto."
+    },
+    "attachmentStatus": {
+      "NOT_DOWNLOADED": "No descargado",
+      "DOWNLOADED": "Descargado",
+      "PURGED": "Purgado",
+      "ERROR": "Error",
+      "UNKNOWN": "Desconocido"
+    },
+    "units": {
+      "B": "B",
+      "KB": "KB",
+      "MB": "MB",
+      "GB": "GB"
+    }
   }
 }

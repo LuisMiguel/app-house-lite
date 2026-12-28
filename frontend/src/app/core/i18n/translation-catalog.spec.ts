@@ -10,6 +10,10 @@ import {
   MAIL_ACCOUNT_ERROR_REASONS,
   MAIL_ACCOUNT_STATUSES,
 } from '../../features/mailbox/mail-account';
+import {
+  MAIL_ATTACHMENT_STATUSES,
+  MAIL_SYNC_RESULTS,
+} from '../../features/mailbox/mail-message';
 
 type JsonValue = string | JsonObject;
 interface JsonObject {
@@ -141,6 +145,21 @@ function getMailboxTranslation(
   return getNestedTranslation(mailbox, section, code);
 }
 
+function getNestedValue(root: JsonObject, path: readonly string[]): string | undefined {
+  let current: JsonValue = root;
+  for (const segment of path) {
+    if (typeof current === 'string') {
+      return undefined;
+    }
+    const next: JsonValue | undefined = current[segment];
+    if (next === undefined) {
+      return undefined;
+    }
+    current = next;
+  }
+  return typeof current === 'string' ? current : undefined;
+}
+
 describe('translation catalog', () => {
   it('extracts all error codes from the documented tables', () => {
     const codes = extractDocumentedErrorCodes();
@@ -227,6 +246,30 @@ describe('translation catalog', () => {
         expect(
           getMailboxTranslation(mailbox, 'lastError', reason),
           `mailbox.lastError.${reason} in ${lang}`,
+        ).toBeTruthy();
+      }
+    }
+  });
+
+  it('translates every mail attachment status, sync result and size unit in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const translation = readTranslation(lang, 'mailbox');
+      for (const status of [...MAIL_ATTACHMENT_STATUSES, 'UNKNOWN']) {
+        expect(
+          getNestedValue(translation, ['mailMessages', 'attachmentStatus', status]),
+          `mailMessages.attachmentStatus.${status} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const result of [...MAIL_SYNC_RESULTS, 'UNKNOWN']) {
+        expect(
+          getNestedValue(translation, ['mailMessages', 'sync', 'result', result]),
+          `mailMessages.sync.result.${result} in ${lang}`,
+        ).toBeTruthy();
+      }
+      for (const unit of ['B', 'KB', 'MB', 'GB']) {
+        expect(
+          getNestedValue(translation, ['mailMessages', 'units', unit]),
+          `mailMessages.units.${unit} in ${lang}`,
         ).toBeTruthy();
       }
     }
@@ -576,6 +619,92 @@ describe('translation catalog', () => {
         'mailbox.detail.lastError',
         'mailbox.detail.lastErrorAt',
         'mailbox.detail.messages',
+        'mailMessages.title',
+        'mailMessages.subtitle',
+        'mailMessages.readOnly',
+        'mailMessages.noSubject',
+        'mailMessages.values.empty',
+        'mailMessages.account.label',
+        'mailMessages.account.ariaLabel',
+        'mailMessages.account.empty',
+        'mailMessages.account.emptyAction',
+        'mailMessages.account.loadError',
+        'mailMessages.sync.title',
+        'mailMessages.sync.lastSyncAt',
+        'mailMessages.sync.resultLabel',
+        'mailMessages.sync.newMessages',
+        'mailMessages.sync.inProgress',
+        'mailMessages.sync.never',
+        'mailMessages.sync.trigger',
+        'mailMessages.sync.triggerAria',
+        'mailMessages.sync.triggered',
+        'mailMessages.sync.loadError',
+        'mailMessages.sync.result.UNKNOWN',
+        ...MAIL_SYNC_RESULTS.map((result) => `mailMessages.sync.result.${result}`),
+        'mailMessages.filters.label',
+        'mailMessages.filters.ariaLabel',
+        'mailMessages.filters.toggle',
+        'mailMessages.filters.show',
+        'mailMessages.filters.hide',
+        'mailMessages.filters.sender',
+        'mailMessages.filters.subject',
+        'mailMessages.filters.from',
+        'mailMessages.filters.to',
+        'mailMessages.filters.apply',
+        'mailMessages.filters.clear',
+        'mailMessages.filters.senderTooLong',
+        'mailMessages.filters.subjectTooLong',
+        'mailMessages.filters.rangeError',
+        'mailMessages.list.label',
+        'mailMessages.list.cardsLabel',
+        'mailMessages.list.sender',
+        'mailMessages.list.subject',
+        'mailMessages.list.receivedAt',
+        'mailMessages.list.attachments',
+        'mailMessages.list.actions',
+        'mailMessages.list.withAttachments',
+        'mailMessages.list.withoutAttachments',
+        'mailMessages.list.viewDetail',
+        'mailMessages.list.viewDetailAria',
+        'mailMessages.list.empty',
+        'mailMessages.list.emptyFiltered',
+        'mailMessages.list.loadError',
+        'mailMessages.list.loading',
+        'mailMessages.list.paginationLabel',
+        'mailMessages.list.pageSize',
+        'mailMessages.list.page',
+        'mailMessages.detail.title',
+        'mailMessages.detail.close',
+        'mailMessages.detail.loadError',
+        'mailMessages.detail.sender',
+        'mailMessages.detail.recipients',
+        'mailMessages.detail.noRecipients',
+        'mailMessages.detail.subject',
+        'mailMessages.detail.receivedAt',
+        'mailMessages.detail.readAt',
+        'mailMessages.detail.attachments',
+        'mailMessages.detail.noAttachments',
+        'mailMessages.detail.filename',
+        'mailMessages.detail.mimeType',
+        'mailMessages.detail.size',
+        'mailMessages.detail.status',
+        'mailMessages.detail.unnamed',
+        'mailMessages.detail.unknownMimeType',
+        'mailMessages.detail.download',
+        'mailMessages.detail.downloadAria',
+        'mailMessages.detail.retry',
+        'mailMessages.detail.retryAria',
+        'mailMessages.detail.progressRetrieving',
+        'mailMessages.detail.progressDownloading',
+        'mailMessages.detail.downloadTimeout',
+        'mailMessages.detail.accountUnavailable',
+        'mailMessages.detail.downloadError',
+        'mailMessages.attachmentStatus.UNKNOWN',
+        ...MAIL_ATTACHMENT_STATUSES.map((status) => `mailMessages.attachmentStatus.${status}`),
+        'mailMessages.units.B',
+        'mailMessages.units.KB',
+        'mailMessages.units.MB',
+        'mailMessages.units.GB',
       ],
     };
 
