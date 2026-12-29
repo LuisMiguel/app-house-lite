@@ -312,7 +312,7 @@ describe('MailFilterPreviewDialogComponent', () => {
 
   it('ignores a page event that does not change page or size', async () => {
     configure();
-    const { fixture } = await create();
+    const { fixture, element } = await create();
     httpMock.expectOne('/api/v1/mail-filters/7/matches?page=0&size=20').flush(MATCHES_PAGE);
     fixture.detectChanges();
 
@@ -322,5 +322,7 @@ describe('MailFilterPreviewDialogComponent', () => {
     fixture.detectChanges();
 
     httpMock.expectNone('/api/v1/mail-filters/7/matches?page=0&size=20');
+    expect(paginator.pageIndex).toBe(0);
+    expect(element.textContent).toContain('Invoice 42');
   });
 });

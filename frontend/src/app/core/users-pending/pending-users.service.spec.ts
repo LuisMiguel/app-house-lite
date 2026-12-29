@@ -189,5 +189,6 @@ describe('PendingUsersService', () => {
 
     vi.advanceTimersByTime(PENDING_USERS_REFRESH_INTERVAL_MS);
     httpMock.expectOne('/api/v1/users/pending-count').flush({ count: 2 });
+    expect(service.count()).toBe(2);
   });
 });

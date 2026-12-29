@@ -645,6 +645,8 @@ describe('MailFiltersPageComponent', () => {
     fixture.detectChanges();
     httpMock.expectOne('/api/v1/mail-filters/7/summary').flush(summaryResponse());
     httpMock.expectNone({ method: 'DELETE', url: '/api/v1/mail-filters/7' });
+    expect(confirmDialog.confirm).toHaveBeenCalledTimes(1);
+    expect(notifications.showSuccessKey).not.toHaveBeenCalled();
   });
 
   it('handles a delete failure without refreshing the listing', () => {

@@ -804,6 +804,11 @@ describe('FilterExecutionsPageComponent', () => {
     httpMock.expectOne('/api/v1/mail-filters/7/summary').flush(SUMMARY);
     httpMock.expectOne('/api/v1/mail-filters/7/runs?page=0&size=20').flush(runPage());
     fixture.detectChanges();
+
+    expect(notifications.showSuccessKey).toHaveBeenCalledWith(
+      'mailFilters.executions.notifications.runSuccess',
+    );
+    expect(element.textContent).toContain('Manual');
   });
 
   it('reloads only the summary on 409 FILTER_RUN_IN_PROGRESS without a success notice', () => {
@@ -942,7 +947,7 @@ describe('FilterExecutionsPageComponent', () => {
 
   it('auto-refreshes only while running, avoids overlap, stops when running becomes false', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { fixture } = create();
+    const { fixture, element } = create();
     flushInitial(fixture, FILTER, { ...SUMMARY, running: true });
 
     vi.advanceTimersByTime(4999);
@@ -971,22 +976,24 @@ describe('FilterExecutionsPageComponent', () => {
     vi.advanceTimersByTime(5000);
     httpMock.expectNone('/api/v1/mail-filters/7/summary');
     httpMock.expectNone('/api/v1/mail-filters/7/executions?page=0&size=20');
+    expect(element.textContent).not.toContain('Run in progress');
   });
 
   it('does not auto-refresh when no run is in progress', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { fixture } = create();
+    const { fixture, element } = create();
     flushInitial(fixture, FILTER, { ...SUMMARY, running: false });
 
     vi.advanceTimersByTime(15000);
 
     httpMock.expectNone('/api/v1/mail-filters/7/summary');
     httpMock.expectNone('/api/v1/mail-filters/7/executions?page=0&size=20');
+    expect(element.textContent).toContain('No run in progress');
   });
 
   it('stops auto-refresh when toggled off, restarts when toggled on and reschedules on manual refresh', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { fixture } = create();
+    const { fixture, element } = create();
     flushInitial(fixture, FILTER, { ...SUMMARY, running: true });
 
     toggleAutoRefresh(fixture, false);
@@ -1011,14 +1018,17 @@ describe('FilterExecutionsPageComponent', () => {
       .expectOne('/api/v1/mail-filters/7/executions?page=0&size=20')
       .flush(executionPage());
     fixture.detectChanges();
+    expect(element.textContent).toContain('Factura 101');
   });
 
   it('clears the auto-refresh timer on destroy', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
     const { fixture } = create();
     flushInitial(fixture, FILTER, { ...SUMMARY, running: true });
 
     fixture.destroy();
+    expect(clearTimeoutSpy).toHaveBeenCalled();
     vi.advanceTimersByTime(10000);
 
     httpMock.expectNone('/api/v1/mail-filters/7/summary');

@@ -117,8 +117,8 @@ function main() {
       );
       return 1;
     }
-    console.log(
-      `OK: cliente OpenAPI sincronizado con docs/api/openapi.json (${expected.length} ficheros).`,
+    process.stdout.write(
+      `OK: cliente OpenAPI sincronizado con docs/api/openapi.json (${expected.length} ficheros).\n`,
     );
     return 0;
   } catch (error) {
