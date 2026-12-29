@@ -7,11 +7,11 @@
 
 | | |
 |---|---|
-| **Qué decides** | Si HIST-035 (<título>) puede cerrarse y mergearse |
+| **Qué decides** | Si HIST-035 (Calidad y seguridad de dependencias del frontend) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Aprobado / Aprobado con observaciones / Rechazado → vuelve a: … · Motivo en una línea |
-| **Verificado (ver Gates)** | N de N gates cumplidos · hallazgos abiertos: C/A/M/B = 0/0/n/n |
-| **Debes mirar tú** | <máx. 5: excepciones a aprobar, riesgos que aceptas, revisor técnico de la PR, lo no medible> |
+| **Recomendación del agente** | **Rechazado** → vuelve a: **dev** · Motivo: la PR #29 solo contiene `3e75e5b` (DESIGN-035 y ADR-028), sin código, tests ni REPORT; 11 commits locales sin publicar y sin revisor técnico distinto del autor → gate 13 y Done no cumplidos |
+| **Verificado (ver Gates)** | 10 de 11 gates aplicables cumplidos (1–8 y 11–12; 9–10 n.a.) · hallazgos abiertos: C/A/M/B = 0/1/1/1 |
+| **Debes mirar tú** | 1. Confirmar el `git push` de los 11 commits locales para que la PR #29 incluya implementación, tests, documentación y `REPORT-035.md` (acción compartida; la ejecuta `dev` con tu confirmación). · 2. Asignar/obtener la revisión técnica de la PR #29 por una persona distinta del autor (`LuisMiguel`) antes de G2/merge. · 3. No hay excepciones pendientes; RSK-231…RSK-236 se aceptaron en G1 y constan mitigados/verificados. · 4. Decidir si la observación Baja de documentación (README cita Vitest 4.1.11) se corrige en esta rama o se acepta, y confirmar la desviación sin cambio funcional de `554fa02` (`audit-diff.ts` y specs). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
@@ -35,13 +35,17 @@ Origen: `docs/backlog/HIST-035.md` (Prioridad Media; dependencia HIST-024) · Lo
 | 10 | Tests intactos (Refactor) | n.a. | Feature, no refactor | — |
 | 11 | Documentación | ✅ | `git diff --stat origin/master..HEAD -- frontend/README.md`: 139 líneas (+119/-20) documentan Node 22.24.0/npm 10.9.9 y `.nvmrc`, `npm ci`, scripts (`verify`, `api:check`, `e2e:a11y`), SonarQube/lcov/token por entorno, `npm audit`/OSV, actualización de `docs/api/openapi.json` y secretos (`frontend/README.md:11-25,711-725,770-798,865-936,1045-1102,1144-1159`); `docs/api/openapi.json` y `docs/adr/ADR-028.md` versionados | `67bf62d` |
 | 12 | Operación | ✅ Cumplido (medido en devops) | Ver sección Operación: build `--no-cache` OK con `node:22.24.0-alpine` y `npm ci` sobre el lockfile actualizado, `USER 101:101`, `/healthz` 200 y recuperación tras reinicio, 0 secretos, sin cambios en Dockerfile/compose/.env/CI. Coherencia verificada: `git diff --stat 554fa02..HEAD` = solo `docs/reports/REPORT-035.md` (sin cambios de código, dependencias ni despliegue desde la medición) | `554fa02` |
-| 13 | Trazabilidad | ✅ | HIST-035 (CA1–CA7) → DESIGN-035 + ADR-028 → commits `3e75e5b..67bf62d` (11) → código/config/scripts/tests → REPORT-035 → PR #29 OPEN (autor LuisMiguel; pendiente revisor técnico distinto del autor) | `67bf62d` |
+| 13 | Trazabilidad | ❌ (review) | Origen → DESIGN-035 + ADR-028 → commits `3e75e5b..c7505b3` (12) → código/tests/docs → REPORT-035 coherentes en local, pero la PR #29 tiene head `3e75e5b` (solo DESIGN-035 y ADR-028, 2 ficheros): 11 commits locales sin publicar y sin REPORT enlazado; tampoco hay revisor técnico distinto del autor. Ver "Trazabilidad y PR" y REV-034/REV-035 | `c7505b3` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
-| — | — | Sin hallazgos abiertos nuevos en HIST-035 (0 Críticos, 0 Altos, 0 Medios, 0 Bajos). Deuda preexistente fuera del diff anotada en "Detalle de verificación". | — |
+| REV-034 | Alta | PR #29 desactualizada: head remoto `3e75e5b` contiene solo `docs/design/DESIGN-035.md` y `docs/adr/ADR-028.md` (2 ficheros, +314); la rama local está 11 commits por delante de `origin/feature/HIST-035-frontend-quality-security` (código, config, scripts, tests, README, OpenAPI y `REPORT-035.md` sin publicar). El cuerpo de la PR sigue con "Pendiente tanda 2" y no enlaza `REPORT-035.md`. Gate 13 no cumplido en el eslabón PR; la PR no representa el cambio a mergear. | `dev` con confirmación de la persona: `git push` de la rama y actualizar la descripción de la PR enlazando `REPORT-035.md`; después nueva pasada de `review`. Sin cambios de código, las medidas de `verify`/`devops` sobre `67bf62d`/`554fa02` se reutilizan. |
+| REV-035 | Media | PR #29 sin revisor técnico distinto del autor: `reviewRequests=[]` y `reviews=[]` (autor `LuisMiguel`); requisito de Done (`FRAMEWORK.md` §2) y `git.md` ("1 revisión técnica por persona distinta de quien ha generado el cambio"). | Asignar revisor técnico (persona distinta de `LuisMiguel`) y obtener su revisión antes de G2/merge. |
+| REV-036 | Baja | `frontend/README.md:867` sigue citando "Vitest 4.1.11" mientras `frontend/package.json` fija `vitest` y `@vitest/coverage-v8` `4.1.12` (actualización compatible de `72aed90`); DESIGN-035 partía de 4.1.11. | Actualizar la referencia del README a Vitest 4.1.12 en la siguiente iteración de `dev` (o aceptar como observación). |
+
+Deuda preexistente fuera del diff (issue Sonar `typescript:S6268` en `src/app/core/icons/app-icons.service.ts:40`, no abierto como hallazgo): ver "Detalle de verificación".
 
 ## Riesgos abiertos y excepciones
 
@@ -58,11 +62,19 @@ Sin excepciones abiertas.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna que cambie decisiones aprobadas. Nota de cobertura de accesibilidad: `e2e/a11y.spec.ts` cubre 14 pantallas en ambos proyectos (incluida `/mantenimiento/registros` en su pestaña por defecto) y la pestaña Auditoría de esa pantalla se verifica con axe en `e2e/logs.spec.ts:493-550`, ejecutado en `npm run e2e` en desktop y mobile; CA6 se cumple sin ampliar ni reducir el alcance.
+Sin cambios en decisiones aprobadas.
+
+- **Cobertura axe:** `e2e/a11y.spec.ts` cubre 14 pantallas en ambos proyectos (incluida `/mantenimiento/registros` en su pestaña por defecto) y la pestaña Auditoría de esa pantalla se verifica con axe en `e2e/logs.spec.ts:493-550`, ejecutado en `npm run e2e` en desktop y mobile; CA6 se cumple sin ampliar ni reducir el alcance.
+- **Corrección de issues nuevos de SonarQube (`554fa02`):** fuera de la tabla de componentes del DESIGN se tocaron `frontend/src/app/features/logs/audit-diff.ts` (comparador `compareKeys` con orden UTF-16 equivalente al `.sort()` por defecto; sin cambio funcional), 6 specs (solo aserciones añadidas; ningún test eliminado o desactivado) y `frontend/scripts/check-openapi-client.mjs` (`process.stdout.write` en lugar de `console.log`). Previsto en DESIGN-035 §3/§5 ("issues nuevos se corrigen en `dev` sin cambio funcional"); no altera API, comportamiento ni alcance.
+- **`.gitignore`:** añade `/.scannerwork` (directorio de trabajo de SonarQube), coherente con DESIGN-035 §3. `frontend/README.md:867` mantiene la referencia a Vitest 4.1.11 (REV-036).
 
 ## Trazabilidad y PR
 
-Origen `docs/backlog/HIST-035.md` (CA1–CA7) → `docs/design/DESIGN-035.md` + `docs/adr/ADR-028.md` → commits `3e75e5b..67bf62d` (código/config/scripts/tests/docs) → pruebas (81 ficheros / 818 unitarios; 200 e2e; 28 a11y) → `docs/reports/REPORT-035.md` → PR #29 `feat: Frontend Quality Security (HIST-035)` OPEN, autor LuisMiguel, sin revisores asignados; pendiente revisor técnico distinto del autor (git.md) antes de G2/merge.
+Origen `docs/backlog/HIST-035.md` (CA1–CA7) → `docs/design/DESIGN-035.md` + `docs/adr/ADR-028.md` → commits `3e75e5b..c7505b3` (12, todos `tipo: descripción`; los 11 de implementación citan HIST-035 y `3e75e5b` cita DESIGN-035) → código/config/scripts/tests/docs → pruebas (81 ficheros / 818 unitarios; 200 e2e; 28 a11y; Sonar QG OK; `npm audit`/OSV 0) → `docs/reports/REPORT-035.md` → PR #29 `feat: Frontend Quality Security (HIST-035)`.
+
+**Estado de la PR #29 (revisión 2026-12-29):** OPEN, base `master`, rama `feature/HIST-035-frontend-quality-security`; autor `LuisMiguel`; `reviewRequests=[]` y `reviews=[]` → sin revisor técnico distinto del autor. Head remoto `3e75e5b` (solo `docs/design/DESIGN-035.md` y `docs/adr/ADR-028.md`, 2 ficheros / +314): la rama local está 11 commits por delante de `origin/feature/HIST-035-frontend-quality-security` y el cuerpo de la PR sigue diciendo "Pendiente tanda 2" sin enlazar `REPORT-035.md`. Consecuencia: la PR #29 no contiene la implementación, los tests ni el REPORT; gate 13 no cumplido (REV-034). Tampoco se cumple aún el requisito de Done "PR revisada por una persona distinta del autor" (REV-035).
+
+**Revisión (coherencia y alcance):** sin cambios en código, dependencias, configuración ni despliegue desde las mediciones de `verify`/`devops` (`git diff --stat 67bf62d..HEAD` = solo `docs/reports/REPORT-035.md`; `git diff --stat 554fa02..HEAD` = solo REPORT), por lo que las medidas en `67bf62d`/`554fa02` siguen vigentes y no se repiten. Sin cambios en `backend/`, CI (`.github`, `.gitlab-ci.yml`, Jenkinsfile, `.circleci`), `docker-compose.yml`, `frontend/Dockerfile` ni `frontend/.dockerignore`. CA1–CA7 tienen evidencia coherente entre HIST-035, DESIGN-035/ADR-028, código y REPORT; el único eslabón incompleto es la PR (REV-034/REV-035). Árbol de trabajo: solo `?? utils/` (ajeno); el REPORT queda modificado por `review` sin commit.
 
 ## Operación (solo si aplica)
 
