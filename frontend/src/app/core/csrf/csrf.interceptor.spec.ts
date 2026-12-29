@@ -5,6 +5,7 @@ import {
   HttpHeaders,
   provideHttpClient,
   withInterceptors,
+  withNoXsrfProtection,
 } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -35,7 +36,7 @@ describe('csrfInterceptor', () => {
     notifications = { showErrorCode: vi.fn(), showErrorKey: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([csrfInterceptor])),
+        provideHttpClient(withInterceptors([csrfInterceptor]), withNoXsrfProtection()),
         provideHttpClientTesting(),
         { provide: NotificationService, useValue: notifications },
       ],
@@ -71,9 +72,17 @@ describe('csrfInterceptor', () => {
     http.post('/other/path', {}).subscribe();
     http.post('http://other.example/api/v1/users', {}).subscribe();
 
-    httpMock.expectOne('/api/v1/users').flush({});
-    httpMock.expectOne('/other/path').flush({});
-    httpMock.expectOne('http://other.example/api/v1/users').flush({});
+    const safeRequest = httpMock.expectOne('/api/v1/users');
+    expect(safeRequest.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    safeRequest.flush({});
+
+    const otherPathRequest = httpMock.expectOne('/other/path');
+    expect(otherPathRequest.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    otherPathRequest.flush({});
+
+    const crossOriginRequest = httpMock.expectOne('http://other.example/api/v1/users');
+    expect(crossOriginRequest.request.headers.has('X-XSRF-TOKEN')).toBe(false);
+    crossOriginRequest.flush({});
   });
 
   it('keeps an existing X-XSRF-TOKEN header', () => {

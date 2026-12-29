@@ -730,7 +730,7 @@ describe('MailMessagesPageComponent', () => {
   });
 
   it('grants messages from readers and never requests sync state again when only paging', async () => {
-    const { harness } = await openLoaded(
+    const { harness, element } = await openLoaded(
       '/mantenimiento/correo/mensajes?account=5&page=0&size=20',
     );
     expectMessages(5, { page: '0', size: '20' }).flush(MESSAGES_PAGE);
@@ -743,6 +743,7 @@ describe('MailMessagesPageComponent', () => {
     expectMessages(5, { page: '1', size: '20' }).flush(MESSAGES_PAGE);
     harness.detectChanges();
     httpMock.expectNone('/api/v1/mailbox/accounts/5/sync-state');
+    expect(element.querySelector('table')?.textContent).toContain('Invoice 42');
   });
 
   it('triggers manual synchronization for admins and refreshes sync state and messages', async () => {

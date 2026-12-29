@@ -113,7 +113,8 @@
             "coverageReporters": [
               "text",
               "html",
-              "json-summary"
+              "json-summary",
+              "lcov"
             ],
             "coverageThresholds": {
               "statements": 80,

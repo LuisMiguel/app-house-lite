@@ -7,6 +7,11 @@ export interface AuditDiffRow {
   readonly change: AuditDiffChange;
 }
 
+// Preserve the UTF-16 code unit order used by the default Array.prototype.sort().
+function compareKeys(left: string, right: string): number {
+  return left < right ? -1 : Number(left > right);
+}
+
 function toFieldMap(value: unknown): Record<string, unknown> {
   if (value === null || value === undefined || typeof value !== 'object' || Array.isArray(value)) {
     return {};
@@ -28,7 +33,7 @@ export function canonicalizeAuditValue(value: unknown): string {
   if (typeof value === 'object') {
     const record = value as Record<string, unknown>;
     const fields = Object.keys(record)
-      .sort()
+      .sort(compareKeys)
       .map((key) => `${JSON.stringify(key)}:${canonicalizeAuditValue(record[key])}`);
     return `{${fields.join(',')}}`;
   }
@@ -75,7 +80,7 @@ export function buildAuditDiff(
 ): readonly AuditDiffRow[] {
   const previous = toFieldMap(previousValue);
   const next = toFieldMap(newValue);
-  const fields = [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort();
+  const fields = [...new Set([...Object.keys(previous), ...Object.keys(next)])].sort(compareKeys);
 
   return fields.map((field) => {
     const hasPrevious = Object.prototype.hasOwnProperty.call(previous, field);
