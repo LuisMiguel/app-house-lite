@@ -17,43 +17,52 @@
 
 ## Metadatos
 
-Origen · Loop · DESIGN · PR / rama · Commit verificado · Iteraciones (dev n, verify n, devops n)
+Origen: `docs/backlog/HIST-035.md` (Prioridad Media; dependencia HIST-024) · Loop: Feature (Modo Completo) · DESIGN: `docs/design/DESIGN-035.md` + `docs/adr/ADR-028.md` · PR: #29 `feat: Frontend Quality Security (HIST-035)` (OPEN; autor LuisMiguel; sin revisores asignados) · Rama: `feature/HIST-035-frontend-quality-security` · Commit verificado: `67bf62d` · Iteraciones (dev 1, verify 1, devops 1) · Fecha: 2026-12-29
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | ✅/❌/n.a. | comando | sha |
-| 2 | Pruebas (ejecutadas / fallidas) | | | |
-| 3 | Cobertura nuevo-modificado (global: informativa) | | | |
-| 4 | Duplicación | | | |
-| 5 | Criterios de aceptación | | | |
-| 6 | Secretos | | | |
-| 7 | Vulnerabilidades críticas | | | |
-| 8 | Seguridad de código | | | |
-| 9 | Regresión (Bugfix) | | | |
-| 10 | Tests intactos (Refactor) | | | |
-| 11 | Documentación | | | |
-| 12 | Operación | ✅ Cumplido (medido en devops) | Ver sección Operación: build `--no-cache` OK con `node:22.24.0-alpine` y `npm ci` sobre el lockfile actualizado, `USER 101:101`, `/healthz` 200 y recuperación tras reinicio, 0 secretos, sin cambios en Dockerfile/compose/.env/CI | `554fa02` |
-| 13 | Trazabilidad | | | |
+| 1 | Compila | ✅ | `npm run verify` → `npm run build:prod`: OK, bundle inicial 562.79 kB (bajo el error de 1 MB; aviso informativo sobre presupuesto de 500 kB) | `67bf62d` |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ 818/818 · 0 fallidas | `npm run verify` → `ng test --configuration ci`: 81 ficheros, 818/818 OK; `npm run e2e`: 200 passed, 2 skipped; `npm run e2e:a11y`: 28/28 | `67bf62d` |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ 96.2 % nuevo (global informativa: 97.87 % stmts / 93.86 % branches / 97.67 % funcs / 97.81 % lines; Sonar 96.2 % global) | SonarQube API/MCP: `new_coverage=96.2` (6 474 líneas a cubrir, 161 sin cubrir); `coverage=96.2`, `line_coverage=97.5`, `branch_coverage=93.9`; umbral Vitest 80 % superado en las 4 métricas | `67bf62d` |
+| 4 | Duplicación | ✅ 0.9 % (nuevo 0.34534 %) | SonarQube API/MCP: `duplicated_lines_density=0.9`, `new_duplicated_lines_density=0.34534` (umbral nuevo ≤3 %, global ≤5 %) | `67bf62d` |
+| 5 | Criterios de aceptación | ✅ CA1–CA7 | Evidencia detallada por criterio en "Detalle de verificación" | `67bf62d` |
+| 6 | Secretos | ✅ 0 | `python3 scripts/secret-scan.py --base origin/master --include-docs`: 0 confirmados, 0 `.env` versionados, 0 lint; 3 "a revisar" son falsos positivos documentales con la referencia `$SONAR_TOKEN` (`docs/design/DESIGN-035.md:65`, `docs/reports/REPORT-035.md:99`, `frontend/README.md:1062`); Sonar `security_hotspots=0`; grep sin secretos en `frontend/sonar-project.properties`, `frontend/scripts/*`, `scripts/osv-check-npm.py` | `67bf62d` |
+| 7 | Vulnerabilidades críticas | ✅ 0 | `npm audit --audit-level=high`: `found 0 vulnerabilities`; `npm ci` auditó 690 paquetes: 0; `python3 scripts/osv-check-npm.py frontend/package-lock.json`: 764 paquetes únicos, control `log4j-core:2.14.1` con 8 avisos, `AVISOS EN PAQUETES: 0`; Sonar `vulnerabilities=1` es un issue preexistente fuera del diff (ver Detalle) y `new_violations=0` | `67bf62d` |
+| 8 | Seguridad de código | ✅ | Lectura del código nuevo sin secretos ni entradas no validadas ni `shell` (`frontend/src/app/features/logs/audit-diff.ts:10-12,36,83`; `frontend/scripts/check-openapi-client.mjs:67-70,127-131`; `scripts/osv-check-npm.py:28-35,111-119`); sin nuevos endpoints/logs ni cambios en el manejo centralizado de errores; Sonar `new_violations=0`, `security_hotspots=0` | `67bf62d` |
+| 9 | Regresión (Bugfix) | n.a. | Feature (`docs/backlog/HIST-035.md`), no bugfix | — |
+| 10 | Tests intactos (Refactor) | n.a. | Feature, no refactor | — |
+| 11 | Documentación | ✅ | `git diff --stat origin/master..HEAD -- frontend/README.md`: 139 líneas (+119/-20) documentan Node 22.24.0/npm 10.9.9 y `.nvmrc`, `npm ci`, scripts (`verify`, `api:check`, `e2e:a11y`), SonarQube/lcov/token por entorno, `npm audit`/OSV, actualización de `docs/api/openapi.json` y secretos (`frontend/README.md:11-25,711-725,770-798,865-936,1045-1102,1144-1159`); `docs/api/openapi.json` y `docs/adr/ADR-028.md` versionados | `67bf62d` |
+| 12 | Operación | ✅ Cumplido (medido en devops) | Ver sección Operación: build `--no-cache` OK con `node:22.24.0-alpine` y `npm ci` sobre el lockfile actualizado, `USER 101:101`, `/healthz` 200 y recuperación tras reinicio, 0 secretos, sin cambios en Dockerfile/compose/.env/CI. Coherencia verificada: `git diff --stat 554fa02..HEAD` = solo `docs/reports/REPORT-035.md` (sin cambios de código, dependencias ni despliegue desde la medición) | `554fa02` |
+| 13 | Trazabilidad | ✅ | HIST-035 (CA1–CA7) → DESIGN-035 + ADR-028 → commits `3e75e5b..67bf62d` (11) → código/config/scripts/tests → REPORT-035 → PR #29 OPEN (autor LuisMiguel; pendiente revisor técnico distinto del autor) | `67bf62d` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| — | — | Sin hallazgos abiertos nuevos en HIST-035 (0 Críticos, 0 Altos, 0 Medios, 0 Bajos). Deuda preexistente fuera del diff anotada en "Detalle de verificación". | — |
 
 ## Riesgos abiertos y excepciones
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-231 | Actualización de dependencias rompa compatibilidad o build | Media | Mitigado y verificado: `npm ci`, `npm run verify`, `npm run e2e`, `npm run e2e:a11y`, `npm audit` 0 y OSV 0; sin excepciones | Aceptado en G1 (Product Owner, 2026-12-28) |
+| RSK-232 | Deriva del snapshot OpenAPI o `servers` dependiente de host | Media | Mitigado y verificado: `docs/api/openapi.json` 3.1.0 con `servers=http://localhost:8080`; `api:check` 137 ficheros OK y caso negativo con `SOBRA...` exit 1 | Aceptado en G1 (Product Owner, 2026-12-28) |
+| RSK-233 | QG de Sonar por ruta de cobertura o issues nuevos | Media | Mitigado y verificado: `lcov` configurado en `angular.json`; análisis SonarQube real sobre `67bf62d` con QG OK (`new_coverage=96.2`, `new_violations=0`, `new_duplicated=0.34534`) | Aceptado en G1 (Product Owner, 2026-12-28) |
+| RSK-234 | Fijar Node 22.24.0 incompatible con entorno/build | Media | Mitigado y verificado: Node v22.24.0 y npm 10.9.9 en entorno, `npm ci` OK, `Dockerfile:7,13` alineado y build de imagen medido por devops | Aceptado en G1 (Product Owner, 2026-12-28) |
+| RSK-235 | axe en pantallas no cubiertas o violaciones fuera de alcance | Media | Mitigado y verificado: `e2e:a11y` 28/28 y `e2e` 200 passed sin violaciones `serious`/`critical`; pestaña Auditoría cubierta con axe en `e2e/logs.spec.ts` en ambos proyectos | Aceptado en G1 (Product Owner, 2026-12-28) |
+| RSK-236 | Falso negativo/positivo del parser del lockfile OSV | Media | Mitigado y verificado: 764 paquetes únicos, control `log4j-core:2.14.1` con 8 avisos y 0 avisos en paquetes; códigos de salida 2/3/0 revisados en `scripts/osv-check-npm.py:101-119` | Aceptado en G1 (Product Owner, 2026-12-28) |
+
+Sin excepciones abiertas.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+Ninguna que cambie decisiones aprobadas. Nota de cobertura de accesibilidad: `e2e/a11y.spec.ts` cubre 14 pantallas en ambos proyectos (incluida `/mantenimiento/registros` en su pestaña por defecto) y la pestaña Auditoría de esa pantalla se verifica con axe en `e2e/logs.spec.ts:493-550`, ejecutado en `npm run e2e` en desktop y mobile; CA6 se cumple sin ampliar ni reducir el alcance.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor técnico, ¿distinto del autor?
+Origen `docs/backlog/HIST-035.md` (CA1–CA7) → `docs/design/DESIGN-035.md` + `docs/adr/ADR-028.md` → commits `3e75e5b..67bf62d` (código/config/scripts/tests/docs) → pruebas (81 ficheros / 818 unitarios; 200 e2e; 28 a11y) → `docs/reports/REPORT-035.md` → PR #29 `feat: Frontend Quality Security (HIST-035)` OPEN, autor LuisMiguel, sin revisores asignados; pendiente revisor técnico distinto del autor (git.md) antes de G2/merge.
 
 ## Operación (solo si aplica)
 
@@ -95,8 +104,50 @@ Aplica por ser Feature, si bien el alcance excluye cambios de despliegue. Entorn
 
 ## Detalle de verificación (solo valores medidos)
 
-Cobertura, duplicación, dependencias (vulnerables / desactualizadas), comandos ejecutados.
+### Entorno y comandos ejecutados
+
+- Entorno: Node `v22.24.0`, npm `10.9.9`; análisis y tests sobre `67bf62d` (el scanner registró SCM revision `67bf62d82c2bde3a055522bb1aae4957b5963130`).
+- `npm ci --prefix frontend`: correcto; 689 paquetes añadidos, 690 auditados, `found 0 vulnerabilities`.
+- `npm run verify` en `frontend/`: correcto. Ejecutado con `NODE_OPTIONS=--max-old-space-size=512 NG_BUILD_MAX_WORKERS=1 VITEST_MAX_WORKERS=1` porque el contenedor compartido agotó memoria en ejecuciones previas de Vitest (`ENOMEM` en `write`/`readFileHandle` y timeouts variables; los mismos tests y un spec aislado pasan sin cambios de código). Resultado de la ejecución completa: `lint` OK; `api:check` OK (137 ficheros); `test:ci` 81 ficheros / 818 tests / 818 passed; cobertura Vitest 97.87 % statements (7 378/7 538), 93.86 % branches (3 505/3 734), 97.67 % functions (1 220/1 249), 97.81 % lines (6 119/6 256); `build:prod` OK, bundle inicial 562.79 kB (warning sobre presupuesto de 500 kB, por debajo del error de 1 MB).
+- `npm run e2e:a11y` en `frontend/`: 28/28 passed (14 pantallas × `desktop-chromium`/`mobile-chromium`, 47.4 s), 0 violaciones `serious`/`critical`.
+- `npm run e2e` en `frontend/`: 200 passed, 2 skipped (4.6 min). Los 2 skipped son pruebas condicionales por proyecto (vista móvil en `logs.spec.ts:863` y `mail-messages.spec.ts:1210` ejecutadas solo en `mobile-chromium`), no fallos.
+- `npm run api:check` caso negativo: con un fichero extra temporal `api-check-probe.ts` en `src/app/core/api/generated/` devolvió `SOBRA en src/app/core/api/generated: api-check-probe.ts` y exit 1; fichero eliminado después (árbol limpio salvo `?? utils/` ajeno).
+- SonarQube (desde `frontend/`, con el token en la variable de entorno `SONAR_TOKEN`): `/home/developer/.npm/_npx/.../sonar-scanner -Dsonar.host.url=http://sonarqube:9000 -Dsonar.working.directory=/tmp/HIST-035/scannerwork`; Scanner 3.1.0.1141, servidor 13.23.0.7057, `ANALYSIS SUCCESSFUL`, tarea `84b620e1-1c2b-4ecc-a7e2-18762d529c4b` SUCCESS.
+- `npm audit --audit-level=high --prefix frontend`: `found 0 vulnerabilities`.
+- `python3 scripts/osv-check-npm.py frontend/package-lock.json`: 764 paquetes únicos; `CONTROL log4j-core:2.14.1 -> 8 avisos` (GHSA-3pxv-7cmr-fjr4, GHSA-6hg6-v5c8-fphq, GHSA-7rjr-3q55-vv33, GHSA-8489-44mv-ggj8, GHSA-h383-gmxw-35v2, GHSA-jfh8-c2jp-5v3q, GHSA-p6xc-xr62-6r2g, GHSA-vc5p-v9hr-52mj); `AVISOS EN PAQUETES: 0`.
+- `python3 scripts/secret-scan.py --base origin/master --include-docs`: 0 secretos confirmados, 0 `.env` versionados, 0 lint; 3 "a revisar" = referencia literal `$SONAR_TOKEN` en `docs/design/DESIGN-035.md:65`, `docs/reports/REPORT-035.md:99` y `frontend/README.md:1062` (sin valor real). Grep específico sin coincidencias en `frontend/sonar-project.properties`, `frontend/scripts/*` y `scripts/osv-check-npm.py`.
+- Dependencias desactualizadas (`npm outdated`): 27 directas con versión mayor disponible (Angular 22, Angular CDK/Material 22, ESLint 10, Vitest 5, TypeScript 7, jsdom 31, ng-openapi-gen 1.1.1, etc.), todas con `Current=Wanted`; ninguna tiene aviso en `npm audit` ni OSV y las actualizaciones mayores quedan fuera del alcance de HIST-035 (informativo, sin vulnerabilidad).
+
+### Medidas SonarQube y calidad
+
+- Quality Gate: **OK** · `new_coverage` 96.2 % (umbral 80, OK) · `new_duplicated_lines_density` 0.34534 % (umbral 3, OK) · `new_violations` 0 (umbral 0, OK).
+- Medidas globales: `coverage` 96.2 %, `line_coverage` 97.5 %, `branch_coverage` 93.9 %, `duplicated_lines_density` 0.9 %, `ncloc` 18 319, `complexity` 2 395 (informativa).
+- Código nuevo: `new_lines_to_cover` 6 474, `new_uncovered_lines` 161, `new_lines` 50 964.
+- Issues abiertos: 1 preexistente `typescript:S6268` (BLOCKER, creado 2026-12-26) en `src/app/core/icons/app-icons.service.ts:40`, fichero no tocado por HIST-035 y que ya figuraba en la línea base del DESIGN; `new_violations=0`. Security hotspots: 0. Vulnerabilidades globales: 1 (la preexistente anterior; 0 nuevas). No se abre hallazgo nuevo por esta deuda preexistente fuera de alcance.
+
+### Criterios de aceptación (CA1–CA7)
+
+- **CA1 ✅** `frontend/sonar-project.properties` (proyecto `app-house-lite-frontend`, fuentes/tests/exclusiones/lcov, sin token), `frontend/angular.json:113-118` incluye `lcov`, el análisis real sobre `67bf62d` procesó `coverage/app-house-lite-frontend/lcov.info`, QG OK con `new_coverage` 96.2 % ≥ 80 %, `new_violations=0` y `security_hotspots=0`.
+- **CA2 ✅** `npm audit --audit-level=high` 0 vulnerabilidades; OSV sobre `frontend/package-lock.json` (764 paquetes, control positivo con 8 avisos, 0 avisos en paquetes); sin excepciones abiertas (README:1091-1095).
+- **CA3 ✅** `frontend/.nvmrc` = `22.24.0`; `frontend/package.json:6-10` fija `packageManager: npm@10.9.9` y `engines` `node: 22.24.0` / `npm: 10.9.9`; `frontend/package-lock.json:4` `lockfileVersion: 3` versionado en git; `npm ci` correcto con Node 22.24.0/npm 10.9.9; `frontend/Dockerfile:7` `node:22.24.0-alpine@sha256:b68355f5…` y `:13` `npm ci`.
+- **CA4 ✅** `frontend/package.json:19` `verify = lint && api:check && test:ci && build:prod`, ejecutado en verde con pruebas y cobertura; `frontend/README.md` documenta prerrequisitos (`:11-25`), scripts (`:711-725`), SonarQube (`:1045-1069`), `npm audit`/OSV (`:1071-1102`) y `e2e:a11y` (`:914,924,1033`).
+- **CA5 ✅** `docs/api/openapi.json` versionado (OpenAPI 3.1.0, `servers: ["http://localhost:8080"]`, 6 312 líneas); `frontend/ng-openapi-gen.json` usa `../docs/api/openapi.json`; `npm run api:check` confirma 137 ficheros sincronizados; el caso con fichero sobrante falla con exit 1 sin modificar el árbol.
+- **CA6 ✅** `npm run e2e:a11y` 28/28 passed sin violaciones `serious`/`critical`; `npm run e2e` 200 passed / 2 skipped; documentado en `frontend/README.md:924,1033`; pestaña Auditoría cubierta con axe en `e2e/logs.spec.ts:493-550` en ambos proyectos.
+- **CA7 ✅** `secret-scan.py --base origin/master --include-docs` 0 secretos confirmados; Sonar hotspots 0; `frontend/sonar-project.properties` sin token; README solo referencia `$SONAR_TOKEN`; grep sin secretos en scripts/config nuevos.
+
+### Revisión de seguridad del código nuevo
+
+- `frontend/src/app/features/logs/audit-diff.ts:10-12,36,83`: comparador determinista `compareKeys` para orden estable; sin entrada externa ni exposición de datos.
+- `frontend/scripts/check-openapi-client.mjs:67-70`: `spawnSync` con binario y argumentos fijos, sin `shell`; `:127-131` limpieza garantizada del temporal; no imprime entorno ni credenciales.
+- `scripts/osv-check-npm.py:28-35,101-119`: endpoint HTTPS fijo, solo envía nombre/versión de paquetes, control obligatorio antes de aceptar resultado, salida sin valores de entorno ni secretos.
+- `frontend/sonar-project.properties:1-8`: sin `sonar.token`; credencial solo por variable de entorno documentada (`frontend/README.md:1054-1064`).
+- Sin cambios en validación de entrada, endpoints, manejo centralizado de errores, logs ni despliegue; `frontend/Dockerfile`, `docker-compose.yml`, `.dockerignore` y CI sin cambios.
+
+### Coherencia con Operación (devops) y alcance
+
+- `git diff --stat 554fa02..HEAD` = solo `docs/reports/REPORT-035.md`, por lo que no hay cambios de código, dependencias, config ni despliegue posteriores a la medición de devops en `554fa02`; gate 12 se conserva.
+- `git status --short`: solo `?? utils/` (sin seguimiento, ajeno a HIST-035). No se modificaron código, tests, configuración, `package.json` ni lockfile durante verify.
 
 ## Historial
 
-- it.1 (fecha): resultado y motivo en una línea.
+- it.1 (2026-12-29): verify OK; gates 1–8, 11–13 cumplidos (9–10 n.a.), CA1–CA7 verificados; sin hallazgos nuevos; 818/818 unit, 200 e2e (2 skipped), 28/28 a11y, Sonar QG OK (new_coverage 96.2 %), npm audit/OSV 0 avisos, 0 secretos.
