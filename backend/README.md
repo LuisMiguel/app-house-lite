@@ -1639,22 +1639,27 @@ El jar de Maven y la imagen backend son reproducibles bit a bit en builds consec
 - `docker-compose.yml` pasa el mismo epoch al build del backend mediante
   `build.args.SOURCE_DATE_EPOCH: "${SOURCE_DATE_EPOCH:-1798502400}"`.
 
-Comando reproducible para construir la imagen backend con el export local reproducible de
-BuildKit (`rewrite-timestamp=true`):
+Para construir la imagen backend de forma reproducible bit a bit con BuildKit en `dind`, usa un
+builder con driver `docker-container` y el exportador local con `rewrite-timestamp=true`:
 
 ```bash
-docker build --no-cache \
+docker buildx create --name hist036-builder --driver docker-container
+
+docker buildx build --builder hist036-builder --no-cache \
   --build-arg SOURCE_DATE_EPOCH=1798502400 \
   --output type=docker,rewrite-timestamp=true \
-  -t app-house-backend:0.1.0 \
-  ./backend
+  -t app-house-backend:0.1.0 ./backend
+
+docker buildx rm hist036-builder
 ```
 
-Dos ejecuciones consecutivas deben producir el mismo `image ID`
-(`docker image inspect --format '{{.Id}}' app-house-backend:0.1.0`) y el mismo `sha256` de
-imagen; el `sha256` del jar empaquetado también coincide. Si el motor de `dind` no acepta la
-opción del exportador, el `Dockerfile` aplica la normalización explícita de `mtime` y el comando
-exacto medido se registra en [`docs/operations/despliegue.md`](../docs/operations/despliegue.md).
+El `docker build` con el driver `docker` por defecto acepta `rewrite-timestamp=true` pero no
+normaliza los timestamps de capa, por lo que no produce el mismo `image ID`; por eso se usa el
+builder `docker-container`. Dos ejecuciones consecutivas deben producir el mismo `image ID`
+(`docker image inspect --format '{{.Id}} {{.Size}} {{.Created}}' app-house-backend:0.1.0`), el
+mismo tamaño y el mismo `sha256` de imagen; el `sha256` del jar (`docker run --rm --entrypoint
+sha256sum app-house-backend:0.1.0 /app/app.jar`) también coincide. La medición registrada y el
+comando exacto están en [`docs/operations/despliegue.md`](../docs/operations/despliegue.md) §6.1.
 
 Límite conocido: `apk upgrade --no-cache` toma los paquetes del repositorio Alpine vigente, por
 lo que la reproducibilidad bit a bit aplica a builds consecutivos con el mismo estado del
