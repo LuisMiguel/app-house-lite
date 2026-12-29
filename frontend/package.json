@@ -19,7 +19,8 @@
     "verify": "npm run lint && npm run api:check && npm run test:ci && npm run build:prod",
     "api:generate": "ng-openapi-gen --config ng-openapi-gen.json",
     "api:check": "node scripts/check-openapi-client.mjs",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:a11y": "playwright test e2e/a11y.spec.ts"
   },
   "dependencies": {
     "@angular/cdk": "21.0.0",
