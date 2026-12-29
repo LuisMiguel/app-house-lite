@@ -1626,6 +1626,46 @@ levantar el stack. En este entorno el daemon Docker es `dind` (`DOCKER_HOST=tcp:
 Arranque y comprobación: `docker compose build`, `docker compose up -d --wait`,
 `docker compose ps` y `python3 scripts/smoke-compose.py --base-url http://127.0.0.1:8082`.
 
+### Build reproducible de la imagen backend (HIST-036)
+
+El jar de Maven y la imagen backend son reproducibles bit a bit en builds consecutivos:
+
+- `backend/pom.xml` fija `project.build.outputTimestamp` a `2026-12-29T00:00:00Z`, de modo que
+  las entradas y metadatos del jar son deterministas y su `sha256` es idéntico entre builds
+  consecutivos.
+- El build de la imagen usa el epoch fijo `SOURCE_DATE_EPOCH=1798502400`
+  (`2026-12-29T00:00:00Z`, coherente con el timestamp de Maven); `backend/Dockerfile` normaliza
+  con él los `mtime` del jar y de la capa de runtime.
+- `docker-compose.yml` pasa el mismo epoch al build del backend mediante
+  `build.args.SOURCE_DATE_EPOCH: "${SOURCE_DATE_EPOCH:-1798502400}"`.
+
+Para construir la imagen backend de forma reproducible bit a bit con BuildKit en `dind`, usa un
+builder con driver `docker-container` y el exportador local con `rewrite-timestamp=true`:
+
+```bash
+docker buildx create --name hist036-builder --driver docker-container
+
+docker buildx build --builder hist036-builder --no-cache \
+  --build-arg SOURCE_DATE_EPOCH=1798502400 \
+  --output type=docker,rewrite-timestamp=true \
+  -t app-house-backend:0.1.0 ./backend
+
+docker buildx rm hist036-builder
+```
+
+El `docker build` con el driver `docker` por defecto acepta `rewrite-timestamp=true` pero no
+normaliza los timestamps de capa, por lo que no produce el mismo `image ID`; por eso se usa el
+builder `docker-container`. Dos ejecuciones consecutivas deben producir el mismo `image ID`
+(`docker image inspect --format '{{.Id}} {{.Size}} {{.Created}}' app-house-backend:0.1.0`), el
+mismo tamaño y el mismo `sha256` de imagen; el `sha256` del jar (`docker run --rm --entrypoint
+sha256sum app-house-backend:0.1.0 /app/app.jar`) también coincide. La medición registrada y el
+comando exacto están en [`docs/operations/despliegue.md`](../docs/operations/despliegue.md) §6.1.
+
+Límite conocido: `apk upgrade --no-cache` toma los paquetes del repositorio Alpine vigente, por
+lo que la reproducibilidad bit a bit aplica a builds consecutivos con el mismo estado del
+repositorio Alpine; si el repositorio cambia entre builds separados en el tiempo, los paquetes
+pueden variar. El digest de imagen registrado sigue siendo la referencia de despliegue.
+
 ## Observabilidad
 
 - `GET /actuator/health` con grupos `liveness` y `readiness`.
@@ -1644,6 +1684,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-29 | Development Backend (HIST-036, tandas 1 y 2): validación lineal de email en `User` sin regex con backtracking superlineal (mismos mensajes de error) y casos límite en `UserTest`; `project.build.outputTimestamp=2026-12-29T00:00:00Z` en `backend/pom.xml`; sección de build reproducible de la imagen backend con el epoch fijo `SOURCE_DATE_EPOCH=1798502400` (`2026-12-29T00:00:00Z`), el comando `docker build --no-cache --build-arg SOURCE_DATE_EPOCH=1798502400` con export reproducible `rewrite-timestamp=true`, el `build.args.SOURCE_DATE_EPOCH` de `docker-compose.yml` (default `1798502400`) y el límite de `apk upgrade --no-cache`; `backend/Dockerfile`, `docker-compose.yml` y `docs/operations/despliegue.md` son de `devops` |
 | 2026-12-28 | Development Backend (HIST-034, tandas 1 y 2): confianza en cabeceras reenviadas con `server.request.header.forwarded.strategy: web-server` en `application.yml` y prueba `ForwardedHeadersOAuthRedirectIntegrationTest` (redirección OAuth2 con `X-Forwarded-Proto/Host/Port` y configuración de arranque); `.env.example` con `APP_FRONTEND_IMAGE_TAG=0.1.0`, comentarios de que `APP_BIND_ADDR`/`APP_HOST_PORT` publican solo Nginx, relación de tamaño/timeout de adjuntos con Nginx (26m/35s) y todas las variables sin secretos; guía `docs/operations/despliegue.md` (topología, origen público, proxy TLS/HSTS, URIs de Google, cabeceras/caché/límites, compose, recuperación, copias PostgreSQL/volumen y prueba de humo) y README actualizado; los artefactos de despliegue (`docker-compose.yml`, Dockerfile, Nginx y `scripts/smoke-compose.py`) son de `devops` |
 | 2026-12-28 | Development Backend (HIST-032, tanda 1, ADR-027): endpoints de solo lectura `GET /api/v1/mail-filters/accounts` (`MailFilterAccountOptionResponse {id, name, groupId, groupName?}`) y `GET /api/v1/mail-filters/settings` (`MailFilterLimitsResponse {minPeriodicityMinutes, regexMaxLength}`) bajo autorización `READER`/`ADMIN` de `mail-filters` y alcance visible; dominio `MailFilterAccountOption`/`MailFilterLimits`, puerto `GroupNameLookup` con adaptador sobre `GroupRepository`, `MailAccountRepository.findVisibleByGroupIds` con adaptador JPA ordenado por `id`, ampliación de `MailFilterUseCase`/`MailFilterService` (`listAccountOptions`/`getLimits` sin auditar), DTOs/mapper/OpenAPI, wiring en `MailFiltersConfiguration` y `groups.domain` permitido en `mailfilters.infrastructure` (ArchUnit); pruebas unitarias de dominio, servicio, adaptadores, configuración e integración API (roles, alcance, proyección sin datos sensibles, límites y OpenAPI); README actualizado sin migraciones ni dependencias |
 | 2026-12-27 | Development Backend (HIST-028, tanda 1): `lastAccessAt` en `UserResponse`, `UserDetailResponse`, mapper y anotaciones OpenAPI; orden `PENDING` primero e `id` ascendente en la consulta paginada de `UserPersistenceAdapter.findVisible` (conteo con el mismo predicado sin orden); lectura de `GET /api/v1/groups/tree` con `READER`/`ADMIN` de `users` además de `groups` mediante fallback en `GroupManagementService.getVisibleSubtree` (misma política `GROUP_SUBTREE`, solo lectura, mutaciones y listado plano sin cambios); pruebas de mapper, persistencia, API, servicio y grupos; README actualizado |

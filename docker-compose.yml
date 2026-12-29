@@ -6,6 +6,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        SOURCE_DATE_EPOCH: "${SOURCE_DATE_EPOCH:-1798502400}"
     depends_on:
       postgres:
         condition: service_healthy

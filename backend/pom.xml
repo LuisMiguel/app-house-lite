@@ -20,6 +20,7 @@
 
     <properties>
         <java.version>21</java.version>
+        <project.build.outputTimestamp>2026-12-29T00:00:00Z</project.build.outputTimestamp>
         <springdoc.version>3.3.0</springdoc.version>
         <archunit.version>1.5.1</archunit.version>
         <jacoco.version>0.8.16</jacoco.version>

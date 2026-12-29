@@ -54,6 +54,71 @@ class UserTest {
     }
 
     @Test
+    void normalizeEmailAcceptsSameValidSetAsRegex() {
+        assertThat(User.normalizeEmail("a@b..c")).isEqualTo("a@b..c");
+        assertThat(User.normalizeEmail("a@.b.c")).isEqualTo("a@.b.c");
+        assertThat(User.normalizeEmail("a.b@c.co")).isEqualTo("a.b@c.co");
+        assertThat(User.normalizeEmail("a@b.c.")).isEqualTo("a@b.c.");
+        assertThat(User.normalizeEmail("  A@B.CO  ")).isEqualTo("a@b.co");
+    }
+
+    @Test
+    void normalizeEmailRejectsMultipleAtAndInvalidAtPositions() {
+        for (String invalid : new String[] {
+                "a@@b.co", "a@b@c.co", "@b.co", "a@", "@", "a@b.co@c.co"}) {
+            assertThatThrownBy(() -> User.normalizeEmail(invalid))
+                    .isInstanceOf(InvalidEmailException.class)
+                    .hasMessage("Email format is not valid");
+        }
+    }
+
+    @Test
+    void normalizeEmailRejectsEveryAsciiRegexWhitespaceAtAnyPosition() {
+        for (char whitespace : new char[] {' ', '\t', '\n', '\u000B', '\f', '\r'}) {
+            String local = "a" + whitespace + "b@c.co";
+            String domain = "a@b" + whitespace + "c.co";
+            String dotSide = "a@b" + whitespace + ".co";
+            assertThatThrownBy(() -> User.normalizeEmail(local))
+                    .isInstanceOf(InvalidEmailException.class)
+                    .hasMessage("Email format is not valid");
+            assertThatThrownBy(() -> User.normalizeEmail(domain))
+                    .isInstanceOf(InvalidEmailException.class)
+                    .hasMessage("Email format is not valid");
+            assertThatThrownBy(() -> User.normalizeEmail(dotSide))
+                    .isInstanceOf(InvalidEmailException.class)
+                    .hasMessage("Email format is not valid");
+        }
+    }
+
+    @Test
+    void normalizeEmailRejectsDomainWithoutSurroundedDot() {
+        for (String invalid : new String[] {
+                "user@domain", "user@domain.", "user@.domain", "a@.", "a@..", "a@.b"}) {
+            assertThatThrownBy(() -> User.normalizeEmail(invalid))
+                    .isInstanceOf(InvalidEmailException.class)
+                    .hasMessage("Email format is not valid");
+        }
+    }
+
+    @Test
+    void normalizeEmailHandlesLongInputLinearly() {
+        String longLocal = "a".repeat(10_000);
+        String longDomain = "b".repeat(9_995) + ".co";
+        String valid = longLocal + "@" + longDomain;
+        assertThat(User.normalizeEmail(valid)).isEqualTo(valid);
+
+        String withoutAt = "a".repeat(20_000);
+        assertThatThrownBy(() -> User.normalizeEmail(withoutAt))
+                .isInstanceOf(InvalidEmailException.class)
+                .hasMessage("Email format is not valid");
+
+        String withoutInteriorDot = "a".repeat(10_000) + "@" + "b".repeat(10_000);
+        assertThatThrownBy(() -> User.normalizeEmail(withoutInteriorDot))
+                .isInstanceOf(InvalidEmailException.class)
+                .hasMessage("Email format is not valid");
+    }
+
+    @Test
     void namesMustNotBeBlank() {
         assertThatThrownBy(() -> new User(
                 null, "a@b.co", " ", "Doe", UserStatus.PENDING, null, CREATED_AT, null, null))

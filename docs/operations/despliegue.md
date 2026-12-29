@@ -213,6 +213,46 @@ elimina también `postgres-data` y `attachments-data`.
 Para aplicar cambios de configuración o de etiqueta de imagen: edita `.env` y
 ejecuta `docker compose up -d --wait` (recrea solo lo que cambió y espera a
 `healthy`).
+### 6.1 Construcción reproducible del backend (HIST-036)
+
+El backend fija `project.build.outputTimestamp=2026-12-29T00:00:00Z` en
+`backend/pom.xml` y el epoch `SOURCE_DATE_EPOCH=1798502400`
+(`2026-12-29T00:00:00Z`). `docker-compose.yml` pasa ese mismo epoch como
+`build.args.SOURCE_DATE_EPOCH` (default `1798502400`) para `docker compose build`.
+
+Para construir la imagen backend de forma reproducible bit a bit con BuildKit en
+`dind`, usa un builder con driver `docker-container` y el exportador con
+`rewrite-timestamp=true`:
+
+```bash
+docker buildx create --name hist036-builder --driver docker-container
+
+docker buildx build --builder hist036-builder --no-cache \
+  --build-arg SOURCE_DATE_EPOCH=1798502400 \
+  --output type=docker,rewrite-timestamp=true \
+  -t app-house-backend:0.1.0 ./backend
+
+docker buildx rm hist036-builder
+```
+
+En la medición de HIST-036 (`dind`, BuildKit `v0.35.2`), dos builds consecutivos
+`--no-cache` con el mismo estado del repositorio produjeron el mismo `image ID`
+(`sha256:d13c0786e9389f628fd235781e25c289c9b9523cade2fe1e4870add7feef554e`),
+el mismo tamaño (`290135382` bytes), el mismo `sha256` del jar (`/app/app.jar`) y
+`Created=2026-12-29T00:00:00Z`. El `docker build` con el driver `docker` por
+defecto acepta `rewrite-timestamp=true` pero no normaliza los timestamps de capa;
+por eso se usa el builder `docker-container`. Comprobación:
+
+```bash
+docker image inspect --format '{{.Id}} {{.Size}} {{.Created}}' app-house-backend:0.1.0
+docker run --rm --entrypoint sha256sum app-house-backend:0.1.0 /app/app.jar
+```
+
+Límite conocido: `apk upgrade --no-cache` toma el repositorio Alpine vigente; la
+reproducibilidad bit a bit aplica a builds consecutivos con el mismo estado del
+repositorio. Si el repositorio cambia, los paquetes pueden cambiar por seguridad;
+el digest registrado de la imagen sigue siendo la referencia de despliegue
+(ADR-004/ADR-029).
 
 ## 7. Recuperación, reinicio y reversión
 
