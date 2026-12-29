@@ -864,7 +864,7 @@ Para añadir un idioma:
 
 ## Pruebas y cobertura
 
-Las unitarias usan el builder `@angular/build:unit-test` con Vitest 4.1.11 y `jsdom`;
+Las unitarias usan el builder `@angular/build:unit-test` con Vitest 4.1.12 y `jsdom`;
 `angular.json` fija los umbrales de cobertura V8 en 80 % para statements, branches,
 functions y lines sobre `src/app/**`, excluyendo `core/api/generated/**`, configuración y
 specs, y los reporters `text`, `html`, `json-summary` y `lcov`. `npm run test:ci` genera
@@ -1090,7 +1090,7 @@ python3 scripts/osv-check-npm.py frontend/package-lock.json
   variables de entorno ni secretos.
 - No hay excepciones justificadas abiertas: el lockfile actual no tiene vulnerabilidades
   altas/críticas en `npm audit` ni avisos en OSV. Si en el futuro una vulnerabilidad no tiene
-  versión corregida compatible con Angular 21.2.x, Material/CDK 21, Tailwind 4, Vitest 4.1 y
+  versión corregida compatible con Angular 21.2.x, Material/CDK 21, Tailwind 4, Vitest 4.1.12 y
   Playwright 1.66.1, se registra como excepción justificada (paquete, versión, ID OSV/CVE,
   motivo, impacto, mitigación y acción planificada) en este README y en el REPORT.
 
