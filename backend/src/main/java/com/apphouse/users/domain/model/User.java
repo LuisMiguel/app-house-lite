@@ -2,7 +2,6 @@ package com.apphouse.users.domain.model;
 
 import java.time.Instant;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 /**
  * Usuario del sistema. Java puro: sin dependencias de framework.
@@ -21,9 +20,6 @@ public record User(
         Instant approvedAt,
         Instant lastAccessAt,
         int version) {
-
-    private static final Pattern EMAIL_PATTERN =
-            Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     public User {
         email = normalizeEmail(email);
@@ -272,10 +268,51 @@ public record User(
             throw new InvalidEmailException("Email is required");
         }
         String normalized = rawEmail.trim().toLowerCase(Locale.ROOT);
-        if (!EMAIL_PATTERN.matcher(normalized).matches()) {
+        if (!isValidEmail(normalized)) {
             throw new InvalidEmailException("Email format is not valid");
         }
         return normalized;
+    }
+
+    /**
+     * Validación lineal equivalente a {@code ^[^@\s]+@[^@\s]+\.[^@\s]+$}: exactamente un
+     * {@code @} que no es primer ni último carácter, sin espacios ASCII de regex y con al menos
+     * un punto rodeado de caracteres en el dominio.
+     */
+    private static boolean isValidEmail(String value) {
+        int atIndex = -1;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (isRegexWhitespace(c)) {
+                return false;
+            }
+            if (c == '@') {
+                if (atIndex != -1) {
+                    return false;
+                }
+                atIndex = i;
+            }
+        }
+        if (atIndex <= 0 || atIndex == value.length() - 1) {
+            return false;
+        }
+        return hasSurroundedDot(value, atIndex + 1, value.length());
+    }
+
+    private static boolean hasSurroundedDot(String value, int start, int end) {
+        if (end - start < 3) {
+            return false;
+        }
+        for (int i = start + 1; i < end - 1; i++) {
+            if (value.charAt(i) == '.') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isRegexWhitespace(char c) {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\u000B' || c == '\f' || c == '\r';
     }
 
     private static boolean isBlank(String value) {
