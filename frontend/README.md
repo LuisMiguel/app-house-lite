@@ -8,8 +8,12 @@ centralizados de CSRF/errores y pruebas Vitest/Playwright.
 
 Prerrequisitos:
 
-- Node.js compatible con Angular 21: `^20.19.0 || ^22.12.0 || >=24.0.0`.
-- npm `10.9.9` (fijado en `package.json` con `packageManager`).
+- Node.js `22.24.0` y npm `10.9.9`, fijados en `.nvmrc`, `package.json#engines` y
+  `packageManager`, alineados con `frontend/Dockerfile` (`node:22.24.0-alpine`). Con nvm basta
+  `nvm use` en `frontend/`; en otros entornos instala esas versiones. No se activa
+  `engine-strict`, de modo que no bloquea entornos autorizados.
+- `package-lock.json` versionado (lockfileVersion 3). La instalación reproducible es `npm ci`
+  (no `npm install` ni instalaciones sin lockfile); no se edita el lockfile a mano.
 - Backend con PostgreSQL y las variables de entorno indicadas en `backend/README.md` si se
   quiere consumir la API real. El perfil `local` publica el OpenAPI y escucha en
   `http://localhost:8080`.
@@ -714,9 +718,11 @@ relativas al mismo origen.
 | `npm run lint` | ESLint (TypeScript y plantillas Angular, standalone/OnPush, sin `any`). |
 | `npm test` | Vitest en modo desarrollo. |
 | `npm run test:ci` | Vitest en una pasada con cobertura y umbrales. |
-| `npm run verify` | `lint` + `test:ci` + `build:prod`. |
-| `npm run api:generate` | Regenera el cliente tipado desde `/v3/api-docs`. |
-| `npm run e2e` | Playwright (humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo, filtros de correo y ejecuciones de filtros en escritorio/móvil y axe). |
+| `npm run verify` | `lint` + `api:check` + `test:ci` + `build:prod`. No ejecuta Playwright, SonarQube, `npm audit` ni OSV (requieren navegador, red o token). |
+| `npm run api:generate` | Regenera el cliente tipado desde `docs/api/openapi.json` (`docs/api/openapi.json` es el snapshot canónico; no necesita backend arrancado). |
+| `npm run api:check` | Regenera el cliente en un directorio temporal y falla si no coincide fichero a fichero con `src/app/core/api/generated/`; no modifica el árbol. |
+| `npm run e2e` | Playwright: humo, sesión, módulos, grupos, usuarios, registros, cuentas y mensajes de correo, filtros de correo, ejecuciones de filtros y accesibilidad dedicada (`e2e/a11y.spec.ts`) en escritorio/móvil con las aserciones axe existentes. |
+| `npm run e2e:a11y` | Solo la spec dedicada de accesibilidad (`playwright test e2e/a11y.spec.ts`, axe en todas las pantallas existentes en `desktop-chromium` y `mobile-chromium`). |
 
 ## Arquitectura
 
@@ -763,21 +769,36 @@ relativas al mismo origen.
 
 ## Cliente OpenAPI
 
-El cliente tipado se genera con `ng-openapi-gen` a partir del contrato OpenAPI 3.1 real del
-backend (`/v3/api-docs`, disponible con el perfil `local`) y se versiona en
-`src/app/core/api/generated/`. No se edita a mano.
+El contrato de referencia del frontend es `docs/api/openapi.json`, snapshot canónico OpenAPI 3.1
+del backend (obtenido de `/v3/api-docs` con el perfil `local`, `servers` normalizado a
+`http://localhost:8080` y formato determinista: UTF-8, JSON indentado y orden de claves estable).
+No se edita a mano. `ng-openapi-gen.json` usa ese fichero local como entrada, de modo que la
+generación no depende de un backend arrancado, y el cliente tipado se versiona en
+`src/app/core/api/generated/` (tampoco se edita a mano).
 
-1. Arranca el backend con el perfil `local` en `http://localhost:8080` (ver arriba y
-   `backend/README.md`).
+Regenerar y comprobar el cliente:
 
-2. Con el backend escuchando, regenera el cliente:
+```bash
+cd frontend
+npm run api:generate
+npm run api:check
+```
 
-   ```bash
-   cd frontend
-   npm run api:generate
-   ```
+`npm run api:check` (incluido en `verify`) regenera el cliente en un directorio temporal con la
+misma configuración y plantillas, normaliza finales de línea y compara recursivamente fichero a
+fichero con `src/app/core/api/generated/`: falla con código distinto de 0 si falta o sobra algún
+fichero o hay cualquier diferencia, informa del diff sin modificar el árbol y limpia el
+temporal siempre. Así una diferencia entre `docs/api/openapi.json` y el cliente versionado hace
+fallar la verificación.
 
-`ng-openapi-gen.json` fija la entrada y la salida. `ng-openapi-gen-templates/` corrige tres
+Cuando cambie el backend, actualiza el snapshot canónico y el cliente: arranca el backend con el
+perfil `local` en `http://localhost:8080` (ver arriba y `backend/README.md`), obtén
+`/v3/api-docs`, normaliza `servers` a `http://localhost:8080` y formatea en UTF-8 con JSON
+indentado y claves ordenadas en `docs/api/openapi.json`; después ejecuta `npm run api:generate`,
+revisa el diff de `src/app/core/api/generated/`, ejecuta `npm run verify` y commitea ambos.
+
+`ng-openapi-gen.json` fija la entrada (`../docs/api/openapi.json`), la salida, `module: false` y
+las plantillas. `ng-openapi-gen-templates/` corrige tres
 limitaciones de la versión 0.50.0 con TypeScript estricto: escribe la ruta de cada operación
 en las funciones generadas, evita el identificador reservado `delete` como nombre de función
 y exporta los modelos con `export type` (compatible con `isolatedModules`). El código generado
@@ -846,7 +867,9 @@ Para añadir un idioma:
 Las unitarias usan el builder `@angular/build:unit-test` con Vitest 4.1.11 y `jsdom`;
 `angular.json` fija los umbrales de cobertura V8 en 80 % para statements, branches,
 functions y lines sobre `src/app/**`, excluyendo `core/api/generated/**`, configuración y
-specs. `vitest.config.ts` limita `maxWorkers` a 2 para evitar agotar memoria en contenedores;
+specs, y los reporters `text`, `html`, `json-summary` y `lcov`. `npm run test:ci` genera
+`coverage/app-house-lite-frontend/lcov.info`, que consume SonarQube.
+`vitest.config.ts` limita `maxWorkers` a 2 para evitar agotar memoria en contenedores;
 puede ajustarse según la máquina.
 
 Las pruebas unitarias de `features/modules` cubren el servicio API, la lista de códigos de
@@ -887,16 +910,18 @@ de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y 
 ```bash
 cd frontend
 npm run lint
-npm run test:ci        # una pasada con cobertura y umbrales
-npm run verify         # lint + test:ci + build:prod
+npm run test:ci        # una pasada con cobertura (incluye lcov) y umbrales
+npm run api:check      # cliente generado coherente con docs/api/openapi.json
+npm run verify         # lint + api:check + test:ci + build:prod
 ```
 
-`verify` no incluye Playwright. Para las pruebas end-to-end:
+`verify` no incluye Playwright, SonarQube, `npm audit` ni OSV. Para las pruebas end-to-end:
 
 ```bash
 cd frontend
 npx playwright install chromium   # una vez por máquina; ver nota de ruta de navegadores
 npm run e2e
+npm run e2e:a11y
 ```
 
 Si el directorio por defecto de navegadores de Playwright no es escribible, indica una ruta
@@ -999,12 +1024,82 @@ reproceso de errores/todos y por correo con confirmación y CSRF, `409 FILTER_RU
 explicado y con refresco del resumen, `READER` sin acciones de escritura, sin rol → `/forbidden`,
 `404` → `/not-found`, sin desbordamiento horizontal a 360 px, axe sin violaciones graves/críticas
 y foco visible con teclado en `desktop-chromium` y `mobile-chromium`.
+`e2e/a11y.spec.ts` es la comprobación dedicada y documentada de accesibilidad: con mocks
+deterministas de la API vía `page.route` (sin red externa; las peticiones fuera de
+`localhost:4200` se abortan) recorre login, home, 403, 404, listado y detalle de módulos,
+grupos, listado y detalle de usuarios, registros (accesos y auditoría), cuentas de correo,
+mensajes de correo, filtros de correo y ejecuciones de filtros. En cada pantalla ejecuta
+`AxeBuilder` y exige 0 violaciones con impacto `serious` o `critical` en `desktop-chromium` y
+`mobile-chromium`. `npm run e2e:a11y` ejecuta solo esa spec y `npm run e2e` sigue ejecutando
+toda la suite, incluidas las aserciones axe ya existentes en los demás specs. No se rebaja el
+umbral ni se excluyen reglas de axe sin justificación registrada; si aparece una violación se
+corrige el defecto de accesibilidad (semántica, roles, etiquetas, foco o contraste) sin
+cambios funcionales y se añaden o ajustan pruebas.
 El contenedor actual dispone de los navegadores Playwright en `/opt/pw-browsers` (Chromium
 revisión 1260), compatibles con la versión fijada `@playwright/test` 1.66.1: `npm run e2e`
 ejecuta la suite versionada contra ellos sin instalar navegadores ni cambiar
 `PLAYWRIGHT_BROWSERS_PATH`. En otra máquina, `npx playwright install chromium` instala el
 navegador de la versión fijada.
 Los artefactos de test/cobertura/Playwright están ignorados por git.
+
+## SonarQube
+
+La configuración del proyecto `app-house-lite-frontend` está versionada en
+`frontend/sonar-project.properties` (sin `sonar.token` ni credenciales): fuentes `src`, tests
+`src,e2e`, inclusiones de test `src/**/*.spec.ts,e2e/**/*.spec.ts`, exclusiones
+`**/node_modules/**,dist/**,coverage/**,src/app/core/api/generated/**,ng-openapi-gen-templates/**,public/**`,
+cobertura `coverage/app-house-lite-frontend/lcov.info` y codificación UTF-8. No se usa
+`sonar.exclusions` para ocultar código de aplicación.
+
+El análisis se ejecuta desde `frontend/`, después de generar el informe lcov con el token en
+la variable de entorno `SONAR_TOKEN` (nunca en ficheros ni en la salida de los comandos):
+
+```bash
+cd frontend
+npm run test:ci
+sonar-scanner \
+  -Dsonar.host.url=http://sonarqube:9000 \
+  -Dsonar.token="$SONAR_TOKEN" \
+  -Dsonar.working.directory=/tmp/sonar-scanner-work
+```
+
+`-Dsonar.working.directory` apunta fuera del repositorio; si se omite, `.scannerwork/` está
+ignorado por git. El Quality Gate debe pasar con `new_coverage >= 80 %` y sin violaciones
+nuevas; la evidencia (medidas, QG e issues) se registra en el REPORT de la historia. Si el
+análisis detecta issues en el código nuevo, se corrigen en `dev`.
+
+## Escaneo de dependencias
+
+Los escaneos de seguridad de dependencias no se incluyen en `npm run verify` porque requieren
+red o consulta externa; se ejecutan en `dev`/`verify` y su salida se registra en el REPORT:
+
+```bash
+cd frontend
+npm audit --audit-level=high
+cd ..
+python3 scripts/osv-check-npm.py frontend/package-lock.json
+```
+
+- `npm audit --audit-level=high` debe devolver 0 vulnerabilidades de nivel alto o superior.
+- `scripts/osv-check-npm.py` (Python 3, solo biblioteca estándar) envía a
+  `POST https://api.osv.dev/v1/querybatch` los paquetes únicos `(nombre, versión)` de
+  `frontend/package-lock.json` (lockfileVersion 3, paquetes con ámbito y anidados) con una
+  primera consulta de control positiva `org.apache.logging.log4j:log4j-core` `2.14.1`
+  (Maven). Sale con 0 solo si el control devuelve avisos y hay 0 avisos en el lockfile; con 2
+  si el control no devuelve avisos (consulta no fiable) y con 3 si hay avisos. Nunca imprime
+  variables de entorno ni secretos.
+- No hay excepciones justificadas abiertas: el lockfile actual no tiene vulnerabilidades
+  altas/críticas en `npm audit` ni avisos en OSV. Si en el futuro una vulnerabilidad no tiene
+  versión corregida compatible con Angular 21.2.x, Material/CDK 21, Tailwind 4, Vitest 4.1 y
+  Playwright 1.66.1, se registra como excepción justificada (paquete, versión, ID OSV/CVE,
+  motivo, impacto, mitigación y acción planificada) en este README y en el REPORT.
+
+Para actualizar dependencias de forma segura se mantienen las líneas compatibles indicadas
+(parches/compatibles y `overrides` para transitivas si hace falta, sin introducir dependencias
+nuevas ni `npm install` sin lockfile): consulta versiones disponibles, actualiza
+`package.json`/`package-lock.json` y ejecuta `npm ci`, `npm run verify`, `npm run e2e`,
+`npm audit --audit-level=high` y `python3 scripts/osv-check-npm.py frontend/package-lock.json`
+antes de commitear.
 
 ## Despliegue
 
@@ -1058,3 +1153,7 @@ Angular y reenvía la API al backend en el mismo origen (HIST-034). La guía com
 - La sesión usa las cookies del backend en el mismo origen; no hay CORS ni proxy abierto a
   terceros más allá de `localhost:8080` en desarrollo.
 - El registro de errores evita datos sensibles y las plantillas no usan `body.message`.
+- `sonar-project.properties`, los scripts, el README y `docs/api/openapi.json` no contienen
+  secretos ni tokens. La única credencial de calidad es `SONAR_TOKEN`, que se pasa por variable
+  de entorno y nunca se imprime ni se escribe en el repositorio. Para revisar el árbol y la
+  documentación: `python3 scripts/secret-scan.py --include-docs` desde la raíz.
