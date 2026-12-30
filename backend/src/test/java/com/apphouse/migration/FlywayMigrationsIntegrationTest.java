@@ -33,6 +33,8 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
             "db/migration/V5__add_mailbox_and_mail_filters_modules.sql");
     private static final String V6_SQL = readScript(
             "db/migration/V6__grant_admin_roles_for_new_modules.sql");
+    private static final String V17_SQL = readScript(
+            "db/migration/V17__add_invoices_module.sql");
 
     @Test
     void v5RegistersMailboxAndMailFiltersAsActiveBusinessModulesIdempotently() throws Exception {
@@ -531,6 +533,286 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void v15AddsNullableProcessorPasswordEncryptedToMailFilter() throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "15");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '15' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(columnDataType(connection, "mail_filter",
+                        "processor_password_encrypted"))
+                        .isEqualTo("text");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name = 'mail_filter' "
+                                + "AND column_name = 'processor_password_encrypted' "
+                                + "AND is_nullable = 'YES'"))
+                        .isEqualTo(1);
+
+                long groupId = insertGroup(connection, "hist040-v15-group");
+                long accountId = insertMailAccount(connection, "hist040-v15-account", groupId);
+                long filterId = insertMailFilter(connection, accountId, "Hist040 filter",
+                        "{}", "IBERDROLA_ELECTRICITY_BILL", 5);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_filter WHERE id = " + filterId
+                                + " AND processor_password_encrypted IS NULL"))
+                        .isEqualTo(1);
+                execute(connection,
+                        "UPDATE mail_filter SET processor_password_encrypted = 'cipher-text' "
+                                + "WHERE id = " + filterId);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_filter WHERE id = " + filterId
+                                + " AND processor_password_encrypted = 'cipher-text'"))
+                        .isEqualTo(1);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
+    void v16CreatesInvoiceAndInvoiceLineTablesWithConstraintsIndexesAndForeignKeys()
+            throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "16");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '16' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.tables "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name IN ('invoice', 'invoice_line')"))
+                        .isEqualTo(2);
+                assertThat(columnDataType(connection, "invoice", "total_amount"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice", "issue_date"))
+                        .isEqualTo("date");
+                assertThat(columnDataType(connection, "invoice_line", "period_end_date"))
+                        .isEqualTo("date");
+
+                assertThat(indexes(connection, "invoice")).contains(
+                        "ux_invoice_owner_supplier_number",
+                        "ix_invoice_owner_issue_date");
+                assertThat(indexDefinition(connection, "ux_invoice_owner_supplier_number"))
+                        .containsIgnoringCase("unique")
+                        .containsIgnoringCase("owner_group_id")
+                        .containsIgnoringCase("supplier_code")
+                        .containsIgnoringCase("invoice_number");
+                assertThat(indexDefinition(connection, "ix_invoice_owner_issue_date"))
+                        .containsIgnoringCase("owner_group_id")
+                        .containsIgnoringCase("issue_date desc");
+                assertThat(indexes(connection, "invoice_line")).contains(
+                        "ix_invoice_line_invoice_order");
+                assertThat(indexDefinition(connection, "ix_invoice_line_invoice_order"))
+                        .containsIgnoringCase("invoice_id")
+                        .containsIgnoringCase("sort_order")
+                        .containsIgnoringCase("id");
+
+                assertThat(deleteRule(connection, "fk_invoice_owner_group"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_invoice_source_message"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_invoice_source_attachment"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_invoice_source_filter"))
+                        .isEqualTo("RESTRICT");
+                assertThat(deleteRule(connection, "fk_invoice_line_invoice"))
+                        .isEqualTo("CASCADE");
+
+                long groupId = insertGroup(connection, "hist040-v16-group");
+                long otherGroupId = insertGroup(connection, "hist040-v16-other-group");
+                long accountId = insertMailAccount(connection, "hist040-v16-account", groupId);
+                long filterId = insertMailFilter(connection, accountId, "Hist040 filter",
+                        "{}", "IBERDROLA_ELECTRICITY_BILL", 5);
+                long messageId = insertMailMessage(connection, accountId, "hist040-v16-gmail");
+                long attachmentId = insertMailAttachment(connection, messageId, "1.2");
+
+                long invoiceId = insertInvoice(connection, groupId, "F-2026-0001",
+                        "2026-12-01", "100.00", "EUR", messageId, attachmentId, filterId);
+                assertThat(invoiceId).isPositive();
+                assertThatThrownBy(() -> insertInvoice(connection, groupId, "F-2026-0001",
+                        "2026-12-01", "100.00", "EUR", messageId, attachmentId, filterId))
+                        .isInstanceOf(SQLException.class);
+                assertThat(insertInvoice(connection, otherGroupId, "F-2026-0001",
+                        "2026-12-01", "100.00", "EUR", messageId, attachmentId, filterId))
+                        .isPositive();
+                assertThat(insertInvoice(connection, groupId, "F-2026-0002",
+                        "2026-12-02", "0.00", "USD", messageId, attachmentId, filterId))
+                        .isPositive();
+
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (" + groupId + ", 'OTHER', 'ELECTRICITY', 'BAD-1', "
+                                + "DATE '2026-12-01', 10.00, 'EUR', " + messageId + ", "
+                                + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (" + groupId + ", 'IBERDROLA', 'GAS', 'BAD-2', "
+                                + "DATE '2026-12-01', 10.00, 'EUR', " + messageId + ", "
+                                + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, billed_days, issue_date, total_amount, "
+                                + "currency, source_message_id, source_attachment_id, "
+                                + "source_filter_id) VALUES (" + groupId + ", 'IBERDROLA', "
+                                + "'ELECTRICITY', 'BAD-3', -1, DATE '2026-12-01', 10.00, "
+                                + "'EUR', " + messageId + ", " + attachmentId + ", "
+                                + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, billing_period_start, billing_period_end, "
+                                + "issue_date, total_amount, currency, source_message_id, "
+                                + "source_attachment_id, source_filter_id) VALUES (" + groupId
+                                + ", 'IBERDROLA', 'ELECTRICITY', 'BAD-4', DATE '2026-12-10', "
+                                + "DATE '2026-12-01', DATE '2026-12-01', 10.00, 'EUR', "
+                                + messageId + ", " + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (" + groupId + ", 'IBERDROLA', 'ELECTRICITY', "
+                                + "'BAD-5', DATE '2026-12-01', 10.00, 'eur', " + messageId
+                                + ", " + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (999999, 'IBERDROLA', 'ELECTRICITY', 'BAD-6', "
+                                + "DATE '2026-12-01', 10.00, 'EUR', " + messageId + ", "
+                                + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+
+                long lineId = insertInvoiceLine(connection, invoiceId, "ENERGY_CONSUMPTION",
+                        "Energía consumida", 0, "50.00");
+                assertThat(lineId).isPositive();
+                assertThatThrownBy(() -> insertInvoiceLine(connection, invoiceId, "UNKNOWN",
+                        "Concepto", 1, "10.00"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> insertInvoiceLine(connection, invoiceId, "SUBTOTAL",
+                        "Concepto", -1, "10.00"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice_line (invoice_id, line_type, concept, amount, "
+                                + "discount_percent, sort_order) VALUES (" + invoiceId + ", "
+                                + "'VAT', 'IVA', 21.00, 101, 2)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice_line (invoice_id, line_type, concept, amount, "
+                                + "discount_percent, sort_order) VALUES (" + invoiceId + ", "
+                                + "'VAT', 'IVA', 21.00, -1, 2)"))
+                        .isInstanceOf(SQLException.class);
+
+                execute(connection, "DELETE FROM invoice WHERE id = " + invoiceId);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM invoice_line WHERE invoice_id = " + invoiceId))
+                        .isZero();
+                assertThatThrownBy(() -> execute(connection,
+                        "DELETE FROM mail_message WHERE id = " + messageId))
+                        .isInstanceOf(SQLException.class);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
+    void v17RegistersInvoicesModuleAndGrantsAdminToCurrentApprovedAdminsIdempotently()
+            throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "16");
+            long approvedAdmin;
+            long approvedAdminWithReader;
+            long approvedReader;
+            long pendingAdmin;
+            long rejectedAdmin;
+            long disabledAdmin;
+            long approvedWithoutRole;
+            try (Connection connection = connect(schema)) {
+                long usersId = moduleId(connection, "users");
+                approvedAdmin = insertUser(connection, "inv-approved-admin@example.com",
+                        "APPROVED");
+                insertRole(connection, approvedAdmin, usersId, "ADMIN");
+                approvedAdminWithReader = insertUser(connection,
+                        "inv-approved-admin-reader@example.com", "APPROVED");
+                insertRole(connection, approvedAdminWithReader, usersId, "ADMIN");
+                approvedReader = insertUser(connection, "inv-approved-reader@example.com",
+                        "APPROVED");
+                insertRole(connection, approvedReader, usersId, "READER");
+                pendingAdmin = insertUser(connection, "inv-pending-admin@example.com",
+                        "PENDING");
+                insertRole(connection, pendingAdmin, usersId, "ADMIN");
+                rejectedAdmin = insertUser(connection, "inv-rejected-admin@example.com",
+                        "REJECTED");
+                insertRole(connection, rejectedAdmin, usersId, "ADMIN");
+                disabledAdmin = insertUser(connection, "inv-disabled-admin@example.com",
+                        "DISABLED");
+                insertRole(connection, disabledAdmin, usersId, "ADMIN");
+                approvedWithoutRole = insertUser(connection,
+                        "inv-approved-no-role@example.com", "APPROVED");
+            }
+
+            migrate(schema, "17");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '17' AND success = TRUE"))
+                        .isEqualTo(1);
+                long invoicesId = moduleId(connection, "invoices");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM app_module WHERE id = " + invoicesId
+                                + " AND code = 'invoices' AND name = 'Invoices' "
+                                + "AND description = 'Módulo de consulta de facturas' "
+                                + "AND active = TRUE"))
+                        .isEqualTo(1);
+
+                assertRole(connection, approvedAdmin, invoicesId, "ADMIN");
+                assertRole(connection, approvedAdminWithReader, invoicesId, "ADMIN");
+                assertRole(connection, approvedReader, invoicesId, null);
+                assertRole(connection, pendingAdmin, invoicesId, null);
+                assertRole(connection, rejectedAdmin, invoicesId, null);
+                assertRole(connection, disabledAdmin, invoicesId, null);
+                assertRole(connection, approvedWithoutRole, invoicesId, null);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM user_module_role WHERE module_id = " + invoicesId))
+                        .isEqualTo(2);
+
+                execute(connection, "UPDATE user_module_role SET role = 'READER' "
+                        + "WHERE user_id = " + approvedAdminWithReader
+                        + " AND module_id = " + invoicesId);
+                execute(connection, V17_SQL);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM app_module WHERE code = 'invoices'"))
+                        .isEqualTo(1);
+                assertRole(connection, approvedAdmin, invoicesId, "ADMIN");
+                assertRole(connection, approvedAdminWithReader, invoicesId, "READER");
+                assertRole(connection, approvedReader, invoicesId, null);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM user_module_role WHERE module_id = " + invoicesId))
+                        .isEqualTo(2);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
     private static void migrate(String schema, String target) {
         Flyway.configure()
                 .dataSource(postgres().getJdbcUrl(), postgres().getUsername(),
@@ -829,6 +1111,76 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
                 statement.setTimestamp(5, Timestamp.from(processedAt));
             }
             return statement.executeUpdate();
+        }
+    }
+
+    private static long insertMailAttachment(
+            Connection connection, long messageId, String partId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO mail_attachment "
+                        + "(message_id, part_id, filename, mime_type, size_bytes, status) "
+                        + "VALUES (?, ?, 'invoice.pdf', 'application/pdf', 10, 'DOWNLOADED') "
+                        + "RETURNING id")) {
+            statement.setLong(1, messageId);
+            statement.setString(2, partId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertInvoice(
+            Connection connection,
+            long ownerGroupId,
+            String invoiceNumber,
+            String issueDate,
+            String totalAmount,
+            String currency,
+            long messageId,
+            long attachmentId,
+            long filterId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                        + "invoice_number, issue_date, total_amount, currency, "
+                        + "source_message_id, source_attachment_id, source_filter_id) "
+                        + "VALUES (?, 'IBERDROLA', 'ELECTRICITY', ?, CAST(? AS DATE), "
+                        + "CAST(? AS NUMERIC), ?, ?, ?, ?) RETURNING id")) {
+            statement.setLong(1, ownerGroupId);
+            statement.setString(2, invoiceNumber);
+            statement.setString(3, issueDate);
+            statement.setString(4, totalAmount);
+            statement.setString(5, currency);
+            statement.setLong(6, messageId);
+            statement.setLong(7, attachmentId);
+            statement.setLong(8, filterId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertInvoiceLine(
+            Connection connection,
+            long invoiceId,
+            String lineType,
+            String concept,
+            int sortOrder,
+            String amount) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO invoice_line "
+                        + "(invoice_id, line_type, concept, amount, sort_order) "
+                        + "VALUES (?, ?, ?, CAST(? AS NUMERIC), ?) RETURNING id")) {
+            statement.setLong(1, invoiceId);
+            statement.setString(2, lineType);
+            statement.setString(3, concept);
+            statement.setString(4, amount);
+            statement.setInt(5, sortOrder);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
         }
     }
 

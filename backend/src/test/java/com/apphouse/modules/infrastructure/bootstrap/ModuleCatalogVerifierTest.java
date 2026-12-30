@@ -25,7 +25,8 @@ class ModuleCatalogVerifierTest {
                 new Module(3L, "modules", "Modules", null, true),
                 new Module(4L, "access-logs", "Access logs", null, true),
                 new Module(5L, "mailbox", "Mailbox", null, true),
-                new Module(6L, "mail-filters", "Mail filters", null, true)));
+                new Module(6L, "mail-filters", "Mail filters", null, true),
+                new Module(7L, "invoices", "Invoices", null, true)));
 
         assertThatCode(() -> verifier.run(null)).doesNotThrowAnyException();
         assertThat(verifier.getOrder()).isEqualTo(Ordered.HIGHEST_PRECEDENCE);
@@ -41,7 +42,8 @@ class ModuleCatalogVerifierTest {
 
         assertThatThrownBy(() -> verifier.run(null))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Missing modules declared in code: [mailbox, mail-filters]");
+                .hasMessage("Missing modules declared in code: "
+                        + "[mailbox, mail-filters, invoices]");
     }
 
     @Test
@@ -53,6 +55,6 @@ class ModuleCatalogVerifierTest {
         assertThatThrownBy(() -> verifier.run(null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Missing modules declared in code: "
-                        + "[modules, access-logs, mailbox, mail-filters]");
+                        + "[modules, access-logs, mailbox, mail-filters, invoices]");
     }
 }

@@ -33,7 +33,8 @@ class ModuleCatalogStartupFailureTest {
         assertThat(thrown).isNotNull();
         assertThat(causeMessages(thrown))
                 .anyMatch(message -> message.contains(
-                        "Missing modules declared in code: [mailbox, mail-filters]"));
+                        "Missing modules declared in code: "
+                                + "[mailbox, mail-filters, invoices]"));
     }
 
     @Test
@@ -48,7 +49,7 @@ class ModuleCatalogStartupFailureTest {
         assertThat(causeMessages(thrown))
                 .anyMatch(message -> message.contains(
                         "Missing modules declared in code: "
-                                + "[modules, access-logs, mailbox, mail-filters]"));
+                                + "[modules, access-logs, mailbox, mail-filters, invoices]"));
     }
 
     @Test
@@ -59,7 +60,8 @@ class ModuleCatalogStartupFailureTest {
                 new Module(3L, "modules", "Modules", null, true),
                 new Module(4L, "access-logs", "Access logs", null, true),
                 new Module(5L, "mailbox", "Mailbox", null, true),
-                new Module(6L, "mail-filters", "Mail filters", null, true)));
+                new Module(6L, "mail-filters", "Mail filters", null, true),
+                new Module(7L, "invoices", "Invoices", null, true)));
 
         try (ConfigurableApplicationContext context = startApplication(repository)) {
             assertThat(context.isActive()).isTrue();

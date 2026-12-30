@@ -10,7 +10,8 @@ public enum DeclaredModule {
     MODULES("modules", true),
     ACCESS_LOGS("access-logs", true),
     MAILBOX("mailbox", false),
-    MAIL_FILTERS("mail-filters", false);
+    MAIL_FILTERS("mail-filters", false),
+    INVOICES("invoices", false);
 
     private final String code;
     private final boolean system;
