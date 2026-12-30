@@ -25,14 +25,23 @@ import com.apphouse.mailbox.domain.model.GoogleAuthRejectedException;
 import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.model.MailAccountErrorReasons;
+import com.apphouse.mailbox.domain.model.MailAttachmentRecord;
+import com.apphouse.mailbox.domain.model.MailAttachmentStatus;
+import com.apphouse.mailbox.domain.model.MailMessage;
 import com.apphouse.mailbox.domain.model.MailMessagePart;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
+import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailbox.domain.model.MailMessageSummary;
+import com.apphouse.mailbox.domain.model.MailSyncResult;
+import com.apphouse.mailbox.domain.model.MailSyncState;
+import com.apphouse.mailbox.domain.model.MailboxGatewayException;
 import com.apphouse.mailbox.domain.model.MailboxMessagePage;
 import com.apphouse.mailbox.domain.model.OAuthTokens;
 import com.apphouse.mailbox.domain.port.out.GoogleOAuthPort;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import com.apphouse.mailbox.domain.port.out.MailSyncAsyncExecutor;
+import com.apphouse.mailbox.domain.port.out.MailSyncStateRepository;
 import com.apphouse.mailbox.domain.port.out.MailboxGateway;
 import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.modules.domain.model.Module;
@@ -52,6 +61,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -95,6 +105,12 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
 
     @Autowired
     private MailAccountRepository mailAccountRepository;
+
+    @Autowired
+    private MailMessageRepository mailMessageRepository;
+
+    @Autowired
+    private MailSyncStateRepository mailSyncStateRepository;
 
     @Autowired
     private UserRepository userRepository;
@@ -232,6 +248,8 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
     @Test
     void manualSyncReturns202PersistsMessagesAndExposesStateListAndDetail() throws Exception {
         MailAccount account = saveConnectedAccount("mail-sync-it-ok", scope.id(), REFRESH_TOKEN);
+        MailMessagePart rootAttachment = new MailMessagePart(
+                "root", "image/png", "root.png", 7L, "att-root", null);
         MailMessagePart attachment = new MailMessagePart(
                 "1.2", "application/pdf", "doc.pdf", 42L, "att-1", null);
         MailMessagePart inlinePart = new MailMessagePart(
@@ -241,7 +259,7 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
         MailMessageSummary withAttachment = new MailMessageSummary(
                 "g1", "thread-1", "Invoice 100% ready", "Alice <alice@example.com>",
                 List.of("to@example.com", "cc@example.com"), EARLIER, "snippet one", true,
-                List.of(new MailMessagePart(
+                List.of(rootAttachment, new MailMessagePart(
                         "1", "multipart/mixed", null, 0L, null,
                         List.of(attachment, inlinePart, orphanAttachment))));
         MailMessageSummary withoutAttachment = new MailMessageSummary(
@@ -363,16 +381,25 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.subject").value("Invoice 100% ready"))
                 .andExpect(jsonPath("$.recipients[0]").value("to@example.com"))
                 .andExpect(jsonPath("$.recipients[1]").value("cc@example.com"))
-                .andExpect(jsonPath("$.attachments.length()").value(1))
-                .andExpect(jsonPath("$.attachments[0].partId").value("1.2"))
-                .andExpect(jsonPath("$.attachments[0].filename").value("doc.pdf"))
-                .andExpect(jsonPath("$.attachments[0].mimeType").value("application/pdf"))
-                .andExpect(jsonPath("$.attachments[0].sizeBytes").value(42))
+                .andExpect(jsonPath("$.attachments.length()").value(2))
+                .andExpect(jsonPath("$.attachments[0].partId").value("root"))
+                .andExpect(jsonPath("$.attachments[0].filename").value("root.png"))
+                .andExpect(jsonPath("$.attachments[0].mimeType").value("image/png"))
+                .andExpect(jsonPath("$.attachments[0].sizeBytes").value(7))
                 .andExpect(jsonPath("$.attachments[0].sha256").doesNotExist())
                 .andExpect(jsonPath("$.attachments[0].downloadedAt").doesNotExist())
                 .andExpect(jsonPath("$.attachments[0].status").value("NOT_DOWNLOADED"))
                 .andExpect(jsonPath("$.attachments[0].gmailAttachmentId").doesNotExist())
                 .andExpect(jsonPath("$.attachments[0].localPath").doesNotExist())
+                .andExpect(jsonPath("$.attachments[1].partId").value("1.2"))
+                .andExpect(jsonPath("$.attachments[1].filename").value("doc.pdf"))
+                .andExpect(jsonPath("$.attachments[1].mimeType").value("application/pdf"))
+                .andExpect(jsonPath("$.attachments[1].sizeBytes").value(42))
+                .andExpect(jsonPath("$.attachments[1].sha256").doesNotExist())
+                .andExpect(jsonPath("$.attachments[1].downloadedAt").doesNotExist())
+                .andExpect(jsonPath("$.attachments[1].status").value("NOT_DOWNLOADED"))
+                .andExpect(jsonPath("$.attachments[1].gmailAttachmentId").doesNotExist())
+                .andExpect(jsonPath("$.attachments[1].localPath").doesNotExist())
                 .andExpect(jsonPath("$.gmailMessageId").doesNotExist());
 
         mockMvc.perform(get("/api/v1/mailbox/messages/" + messageId)
@@ -548,6 +575,141 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath(
                         "$.components.schemas.MailMessageAttachmentResponse.properties.localPath")
                         .doesNotExist());
+    }
+
+    @Test
+    void reconciliationOnNextSyncAddsMissingAttachmentsAndPreservesExistingOnes()
+            throws Exception {
+        MailAccount account =
+                saveConnectedAccount("mail-sync-it-reconcile", scope.id(), REFRESH_TOKEN);
+        MailAttachmentRecord existing = new MailAttachmentRecord(
+                null, null, "1.2", "att-old", "existing.pdf", "application/pdf", 10L,
+                "a".repeat(64), "/tmp/existing.pdf", MailAttachmentStatus.DOWNLOADED,
+                NOW.minusSeconds(120), null);
+        MailMessageRecord toReconcile = saveStoredMessage(
+                account, "old-reconcile", false, List.of());
+        MailMessageRecord preserved = saveStoredMessage(
+                account, "old-preserved", true, List.of(existing));
+        mailSyncStateRepository.save(new MailSyncState(
+                account.id(), EARLIER, NOW.minusSeconds(3600), MailSyncResult.SUCCESS, 1));
+        given(mailboxGateway.getMessage(ACCESS_TOKEN, "old-reconcile"))
+                .willReturn(new MailMessage(
+                        "old-reconcile", "thread-old-reconcile", "Old subject",
+                        "Old Sender <old@example.com>", List.of("to@example.com"),
+                        EARLIER.minusSeconds(60), "old snippet", true, null,
+                        List.of(new MailMessagePart(
+                                "root", "application/pdf", "root.pdf", 42L, "att-root", null))));
+
+        mockMvc.perform(post("/api/v1/mailbox/accounts/" + account.id() + "/sync")
+                        .with(user(admin.email()))
+                        .with(csrf()))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+
+        ArgumentCaptor<MailMessageQuery> query =
+                ArgumentCaptor.forClass(MailMessageQuery.class);
+        verify(mailboxGateway).listMessages(eq(ACCESS_TOKEN), query.capture());
+        assertThat(query.getValue().search())
+                .isEqualTo("after:" + EARLIER.getEpochSecond());
+        verify(mailboxGateway).getMessage(ACCESS_TOKEN, "old-reconcile");
+        verify(mailboxGateway, never()).getMessage(ACCESS_TOKEN, "old-preserved");
+
+        Map<String, Object> stateRow = jdbcTemplate.queryForMap(
+                "SELECT watermark, result, attachments_reconciled_at "
+                        + "FROM mail_sync_state WHERE account_id = ?",
+                account.id());
+        assertThat(((java.sql.Timestamp) stateRow.get("watermark")).toInstant())
+                .isEqualTo(EARLIER);
+        assertThat(stateRow.get("result")).isEqualTo("SUCCESS");
+        assertThat(stateRow.get("attachments_reconciled_at")).isNotNull();
+
+        mockMvc.perform(get("/api/v1/mailbox/messages/" + toReconcile.id())
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasAttachments").value(true))
+                .andExpect(jsonPath("$.attachments.length()").value(1))
+                .andExpect(jsonPath("$.attachments[0].partId").value("root"))
+                .andExpect(jsonPath("$.attachments[0].filename").value("root.pdf"))
+                .andExpect(jsonPath("$.attachments[0].status").value("NOT_DOWNLOADED"));
+
+        List<MailAttachmentRecord> preservedAttachments =
+                mailMessageRepository.findAttachmentsByMessageId(preserved.id());
+        assertThat(preservedAttachments).hasSize(1);
+        MailAttachmentRecord kept = preservedAttachments.get(0);
+        assertThat(kept.partId()).isEqualTo("1.2");
+        assertThat(kept.status()).isEqualTo(MailAttachmentStatus.DOWNLOADED);
+        assertThat(kept.sha256()).isEqualTo("a".repeat(64));
+        assertThat(kept.localPath()).isEqualTo("/tmp/existing.pdf");
+        assertThat(kept.downloadedAt()).isEqualTo(NOW.minusSeconds(120));
+        assertThat(kept.errorReason()).isNull();
+        assertThat(mailMessageRepository.findById(preserved.id()).orElseThrow()
+                .hasAttachments()).isTrue();
+    }
+
+    @Test
+    void reconciliationFailureLeavesMarkUnsetAndRetriesOnNextSync() throws Exception {
+        MailAccount account = saveConnectedAccount(
+                "mail-sync-it-reconcile-retry", scope.id(), REFRESH_TOKEN);
+        MailMessageRecord pending = saveStoredMessage(
+                account, "old-retry", false, List.of());
+        mailSyncStateRepository.save(new MailSyncState(
+                account.id(), EARLIER, NOW.minusSeconds(3600), MailSyncResult.SUCCESS, 1));
+        given(mailboxGateway.getMessage(ACCESS_TOKEN, "old-retry"))
+                .willThrow(new MailboxGatewayException("temporary failure"));
+
+        mockMvc.perform(post("/api/v1/mailbox/accounts/" + account.id() + "/sync")
+                        .with(user(admin.email()))
+                        .with(csrf()))
+                .andExpect(status().isAccepted());
+
+        Map<String, Object> failedRow = jdbcTemplate.queryForMap(
+                "SELECT result, attachments_reconciled_at FROM mail_sync_state "
+                        + "WHERE account_id = ?",
+                account.id());
+        assertThat(failedRow.get("result")).isEqualTo("SUCCESS");
+        assertThat(failedRow.get("attachments_reconciled_at")).isNull();
+        assertThat(mailMessageRepository.findById(pending.id()).orElseThrow()
+                .hasAttachments()).isFalse();
+        assertThat(mailMessageRepository.findAttachmentsByMessageId(pending.id())).isEmpty();
+
+        org.mockito.Mockito.doReturn(new MailMessage(
+                        "old-retry", "thread-old-retry", "Old subject",
+                        "Old Sender <old@example.com>", List.of("to@example.com"),
+                        EARLIER.minusSeconds(60), "old snippet", true, null,
+                        List.of(new MailMessagePart(
+                                "1.2", "application/pdf", "late.pdf", 12L,
+                                "att-late", null))))
+                .when(mailboxGateway).getMessage(ACCESS_TOKEN, "old-retry");
+
+        mockMvc.perform(post("/api/v1/mailbox/accounts/" + account.id() + "/sync")
+                        .with(user(admin.email()))
+                        .with(csrf()))
+                .andExpect(status().isAccepted());
+
+        Map<String, Object> retriedRow = jdbcTemplate.queryForMap(
+                "SELECT attachments_reconciled_at FROM mail_sync_state "
+                        + "WHERE account_id = ?",
+                account.id());
+        assertThat(retriedRow.get("attachments_reconciled_at")).isNotNull();
+        assertThat(mailMessageRepository.findById(pending.id()).orElseThrow()
+                .hasAttachments()).isTrue();
+        assertThat(mailMessageRepository.findAttachmentsByMessageId(pending.id()))
+                .extracting(MailAttachmentRecord::partId)
+                .containsExactly("1.2");
+    }
+
+    private MailMessageRecord saveStoredMessage(
+            MailAccount account,
+            String gmailMessageId,
+            boolean hasAttachments,
+            List<MailAttachmentRecord> attachments) {
+        return mailMessageRepository.saveMessageWithAttachments(
+                new MailMessageRecord(
+                        null, account.id(), gmailMessageId, "thread-" + gmailMessageId,
+                        "Old Sender <old@example.com>", List.of("to@example.com"),
+                        "Old subject " + gmailMessageId, EARLIER.minusSeconds(60), EARLIER,
+                        hasAttachments, "old snippet"),
+                attachments);
     }
 
     private MailAccount saveConnectedAccount(String name, Long groupId, String plainToken) {
