@@ -10,11 +10,11 @@
 | **Verificado (ver Gates)** | 10 de 10 gates aplicables cumplidos · hallazgos abiertos: C/A/M/B = 0/0/0/0 |
 | **Debes mirar tú** | 1) Abrir la PR (falta `push`, requiere tu confirmación; `gh` no disponible) y su revisión técnica por una persona distinta del autor. 2) Decidir G2 y ratificar los riesgos RSK-243/244/245 (ya aceptados en G1; no hay excepciones a estándares). 3) Nota informativa: quality gate de Sonar en ERROR por 1 issue preexistente fuera del diff (`java:S3330`, `SecurityConfiguration.java:121`, ya presente en `master` y coherente con el CSRF `XSRF-TOKEN` legible por JS). 4) Hay ficheros sin seguimiento ajenos a la rama en el árbol de trabajo (`docs/backlog/iberdrola.pdf`, `utils/`): no commitearlos |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | **Aprobado** con la PR creada y actualizada (PR #33: https://github.com/LuisMiguel/app-house-lite/pull/33) · Responsable: persona usuaria (decisión G2) · 2026-12-30 · distinto de quien generó el cambio: Sí · riesgos RSK-243/244/245 ratificados |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-039.md` · Loop: Bugfix (escalado a Completo por cambio de modelo de datos) · DESIGN: `docs/design/DESIGN-039.md` (G1 aprobado) · Rama: `bugfix/HIST-039-deteccion-adjuntos-sync` · PR: no abierta (`gh` no disponible) · Commit verificado: `c8a32b0` (base `54eeb62`) · Iteraciones: dev 2 (tandas 1 y 2), verify 1, devops 0 (no aplica)
+Origen: `docs/backlog/HIST-039.md` · Loop: Bugfix (escalado a Completo por cambio de modelo de datos) · DESIGN: `docs/design/DESIGN-039.md` (G1 aprobado) · Rama: `bugfix/HIST-039-deteccion-adjuntos-sync` · PR: #33 abierta y actualizada (https://github.com/LuisMiguel/app-house-lite/pull/33) · Commit verificado: `c8a32b0` (base `54eeb62`) · Iteraciones: dev 2 (tandas 1 y 2), verify 1, devops 0 (no aplica)
 
 ## Gates
 
@@ -32,7 +32,7 @@ Origen: `docs/backlog/HIST-039.md` · Loop: Bugfix (escalado a Completo por camb
 | 10 | Tests intactos (Refactor) | n.a. | Loop Bugfix | — |
 | 11 | Documentación | ✅ | `git diff --stat 54eeb62..HEAD -- backend/README.md`: +42/-11; documenta `format=full`, parte raíz `root`, reconciliación y marca `attachments_reconciled_at`, V14, cuota y logs redactados. Sin cambios de OpenAPI/endpoints/frontend | `c8a32b0` |
 | 12 | Operación | n.a. | No aplica: sin cambios de config, Docker, scripts, dependencias ni variables de entorno (DESIGN-039) | — |
-| 13 | Trazabilidad | n.a. | Etapa review; origen→DESIGN→código→tests→REPORT enlazados; PR pendiente de apertura | — |
+| 13 | Trazabilidad | n.a. | Etapa review; origen→DESIGN→código→tests→REPORT enlazados; PR #33 abierta y actualizada, revisión técnica pendiente | — |
 
 ## Hallazgos abiertos
 
@@ -44,9 +44,9 @@ Comprobado por lectura (sin repetir mediciones): coherencia diseño ↔ código 
 
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
-| RSK-243 | `format=full` consume el triple de cuota de Gmail por mensaje (60 frente a 20). | Media | Requerido por CA2; paginación de 500, fecha de inicio configurable y reconciliación única por cuenta; documentado en README. | Aceptado en G1 (persona usuaria, 2026-12-30); pendiente de ratificación en G2 |
-| RSK-244 | Si la reconciliación falla parcialmente, los syncs posteriores vuelven a consultar todos los correos sin adjuntos. | Media | Fallo aislado por mensaje, lotes keyset, marca solo al completar todo y contadores en log; se resuelve en el siguiente sync correcto. | Aceptado en G1 (persona usuaria, 2026-12-30); pendiente de ratificación en G2 |
-| RSK-245 | El `partId` sintético `root` podría colisionar con partIds reales o impedir la descarga de la parte raíz. | Baja | Se reserva `root` explícitamente, `findPart` lo resuelve y hay pruebas de gateway y descarga. | Aceptado en G1 (persona usuaria, 2026-12-30); pendiente de ratificación en G2 |
+| RSK-243 | `format=full` consume el triple de cuota de Gmail por mensaje (60 frente a 20). | Media | Requerido por CA2; paginación de 500, fecha de inicio configurable y reconciliación única por cuenta; documentado en README. | Aceptado en G1 y ratificado en G2 (persona usuaria, 2026-12-30) |
+| RSK-244 | Si la reconciliación falla parcialmente, los syncs posteriores vuelven a consultar todos los correos sin adjuntos. | Media | Fallo aislado por mensaje, lotes keyset, marca solo al completar todo y contadores en log; se resuelve en el siguiente sync correcto. | Aceptado en G1 y ratificado en G2 (persona usuaria, 2026-12-30) |
+| RSK-245 | El `partId` sintético `root` podría colisionar con partIds reales o impedir la descarga de la parte raíz. | Baja | Se reserva `root` explícitamente, `findPart` lo resuelve y hay pruebas de gateway y descarga. | Aceptado en G1 y ratificado en G2 (persona usuaria, 2026-12-30) |
 
 Excepciones a estándares (`EXC-`): ninguna. Los tres riesgos tienen mitigación implementada y verificada; se listan aquí para su ratificación junto con G2.
 
@@ -67,7 +67,7 @@ Gate 13 (trazabilidad) revisado en `review`:
 
 PR y estado verificado:
 
-- **PR**: no abierta (`gh` no disponible; la apertura requiere `push` con confirmación de persona). **Revisor técnico distinto del autor**: no consta ninguno; al no existir PR no hay revisiones registradas (no se presupone). La cadena origen → DESIGN → código → tests → REPORT está completa; el eslabón PR queda pendiente y debe cerrarse antes del merge (git.md).
+- **PR**: #33 abierta y actualizada (https://github.com/LuisMiguel/app-house-lite/pull/33, estado OPEN). **Revisor técnico distinto del autor**: no consta ninguno todavía en las revisiones registradas; debe completarse antes del merge (git.md). La cadena origen → DESIGN → código → tests → REPORT está completa y la PR está creada y actualizada; el merge lo decide la persona tras la revisión técnica.
 - **Estado verificado**: HEAD = `c8a32b0` = commit verificado; `git diff --stat c8a32b0..HEAD` vacío. Único cambio sin commit: este REPORT (secciones de `review`). Ficheros sin seguimiento ajenos a la rama (`docs/backlog/iberdrola.pdf`, `utils/`): no forman parte del diff ni deben commitearse.
 - **Commits**: los 5 cumplen `tipo: descripción` (docs, feat, fix, fix, docs), en inglés; ninguno ajeno al origen (`0e7000e` referencia `DESIGN-039`). Sin hallazgos de severidad.
 
