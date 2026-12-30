@@ -1,6 +1,8 @@
 package com.apphouse.invoices.infrastructure.config;
 
 import com.apphouse.invoices.domain.port.out.InvoiceRepository;
+import com.apphouse.invoices.domain.port.out.PdfDocumentReader;
+import com.apphouse.invoices.infrastructure.pdf.PdfBoxDocumentReader;
 import com.apphouse.invoices.infrastructure.persistence.InvoiceLineSpringDataRepository;
 import com.apphouse.invoices.infrastructure.persistence.InvoiceMapper;
 import com.apphouse.invoices.infrastructure.persistence.InvoicePersistenceAdapter;
@@ -18,6 +20,11 @@ public class InvoicesConfiguration {
     @Bean
     public InvoiceMapper invoiceMapper() {
         return new InvoiceMapper();
+    }
+
+    @Bean
+    public PdfDocumentReader pdfDocumentReader() {
+        return new PdfBoxDocumentReader();
     }
 
     @Bean
