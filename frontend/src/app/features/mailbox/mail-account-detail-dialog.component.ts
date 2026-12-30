@@ -73,6 +73,16 @@ export interface MailAccountDetailDialogData {
             </dd>
           </div>
           <div class="app-mail-account-detail__item">
+            <dt>{{ 'mailbox.detail.description' | transloco }}</dt>
+            <dd>
+              @if (current.description) {
+                {{ current.description }}
+              } @else {
+                {{ 'mailbox.values.empty' | transloco }}
+              }
+            </dd>
+          </div>
+          <div class="app-mail-account-detail__item">
             <dt>{{ 'mailbox.detail.group' | transloco }}</dt>
             <dd>
               @if (groupName(); as name) {

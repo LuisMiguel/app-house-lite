@@ -42,6 +42,8 @@ import {
 import { MailboxApiService } from './mailbox-api.service';
 
 const NAME_MAX_LENGTH = 120;
+const EMAIL_MAX_LENGTH = 320;
+const DESCRIPTION_MAX_LENGTH = 500;
 
 export type MailAccountFormDialogData =
   | { readonly mode: 'create'; readonly groups: readonly GroupTreeNodeResponse[] }
@@ -50,6 +52,62 @@ export type MailAccountFormDialogData =
 function nonBlankValidator(control: AbstractControl<string>): ValidationErrors | null {
   const value = control.value;
   return typeof value === 'string' && value.trim().length > 0 ? null : { required: true };
+}
+
+function isEmailWhitespace(char: string): boolean {
+  return (
+    char === ' ' ||
+    char === '\t' ||
+    char === '\n' ||
+    char === '\u000B' ||
+    char === '\f' ||
+    char === '\r'
+  );
+}
+
+function hasSurroundedDot(value: string, start: number, end: number): boolean {
+  if (end - start < 3) {
+    return false;
+  }
+  for (let index = start + 1; index < end - 1; index += 1) {
+    if (value.charAt(index) === '.') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isValidEmailFormat(value: string): boolean {
+  const trimmed = value.trim();
+  const length = trimmed.length;
+  if (length === 0) {
+    return false;
+  }
+  let atIndex = -1;
+  for (let index = 0; index < length; index += 1) {
+    const char = trimmed.charAt(index);
+    if (isEmailWhitespace(char)) {
+      return false;
+    }
+    if (char === '@') {
+      if (atIndex !== -1) {
+        return false;
+      }
+      atIndex = index;
+    }
+  }
+  if (atIndex <= 0 || atIndex === length - 1) {
+    return false;
+  }
+  return hasSurroundedDot(trimmed, atIndex + 1, length);
+}
+
+function emailFormatValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const value = control.value;
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    return null;
+  }
+  return isValidEmailFormat(value) ? null : { pattern: true };
 }
 
 function groupValidator(control: AbstractControl<number | null>): ValidationErrors | null {
@@ -94,6 +152,31 @@ function initialEditStatus(account: MailAccount): MailAccountStatus {
             <input matInput type="text" formControlName="name" autocomplete="off" />
           </mat-form-field>
           <app-field-error [control]="form.controls.name" />
+        </div>
+        <div class="app-mail-account-form__field">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'mailbox.form.email' | transloco }}</mat-label>
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              autocomplete="email"
+              [readonly]="!isCreate"
+            />
+            @if (!isCreate) {
+              <mat-hint>{{ 'mailbox.form.emailReadonly' | transloco }}</mat-hint>
+            }
+          </mat-form-field>
+          @if (isCreate) {
+            <app-field-error [control]="form.controls.email" />
+          }
+        </div>
+        <div class="app-mail-account-form__field">
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'mailbox.form.description' | transloco }}</mat-label>
+            <textarea matInput formControlName="description" rows="3"></textarea>
+          </mat-form-field>
+          <app-field-error [control]="form.controls.description" />
         </div>
         @if (isCreate) {
           <div class="app-mail-account-form__field">
@@ -179,6 +262,20 @@ export class MailAccountFormDialogComponent {
       nonNullable: true,
       validators: [nonBlankValidator, Validators.maxLength(NAME_MAX_LENGTH)],
     }),
+    email: new FormControl(this.data.mode === 'edit' ? (this.data.account.email ?? '') : '', {
+      nonNullable: true,
+      validators:
+        this.data.mode === 'create'
+          ? [nonBlankValidator, Validators.maxLength(EMAIL_MAX_LENGTH), emailFormatValidator]
+          : [],
+    }),
+    description: new FormControl(
+      this.data.mode === 'edit' ? (this.data.account.description ?? '') : '',
+      {
+        nonNullable: true,
+        validators: [Validators.maxLength(DESCRIPTION_MAX_LENGTH)],
+      },
+    ),
     groupId: new FormControl<number | null>(null, {
       validators: this.data.mode === 'create' ? [groupValidator] : [],
     }),
@@ -230,6 +327,7 @@ export class MailAccountFormDialogComponent {
     }
     const values = this.form.getRawValue();
     const name = values.name.trim();
+    const description = values.description.trim();
     this.saving.set(true);
 
     if (this.data.mode === 'create') {
@@ -238,7 +336,12 @@ export class MailAccountFormDialogComponent {
         this.saving.set(false);
         return;
       }
-      const body: CreateMailAccountRequest = { name, groupId };
+      const body: CreateMailAccountRequest = {
+        name,
+        email: values.email.trim(),
+        ...(description.length > 0 ? { description } : {}),
+        groupId,
+      };
       const context = new HttpContext().set(FIELD_ERRORS_CONTROL, this.form);
       this.mailboxApi
         .create(body, context)
@@ -260,6 +363,7 @@ export class MailAccountFormDialogComponent {
     }
     const payload = this.editVersion.withVersion(key, {
       name,
+      ...(description.length > 0 ? { description } : {}),
       status: values.status,
     });
     const context = new HttpContext()
@@ -310,6 +414,8 @@ export class MailAccountFormDialogComponent {
 
   private clearServerErrors(): void {
     this.serverFieldErrors.clear(this.form.controls.name);
+    this.serverFieldErrors.clear(this.form.controls.email);
+    this.serverFieldErrors.clear(this.form.controls.description);
     this.serverFieldErrors.clear(this.form.controls.groupId);
     this.serverFieldErrors.clear(this.form.controls.status);
   }

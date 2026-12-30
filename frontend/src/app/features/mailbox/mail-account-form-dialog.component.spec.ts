@@ -72,7 +72,7 @@ function normalizedAccount(overrides: Partial<MailAccountResponse> = {}): MailAc
   return account;
 }
 
-function setInputValue(element: HTMLInputElement, value: string): void {
+function setInputValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
   element.value = value;
   element.dispatchEvent(new Event('input'));
 }
@@ -124,6 +124,14 @@ describe('MailAccountFormDialogComponent', () => {
     return element.querySelector('input[formcontrolname="name"]') as HTMLInputElement;
   }
 
+  function emailInput(element: HTMLElement): HTMLInputElement {
+    return element.querySelector('input[formcontrolname="email"]') as HTMLInputElement;
+  }
+
+  function descriptionInput(element: HTMLElement): HTMLTextAreaElement {
+    return element.querySelector('textarea[formcontrolname="description"]') as HTMLTextAreaElement;
+  }
+
   function submitButton(element: HTMLElement): HTMLButtonElement {
     return element.querySelector('button[type="submit"]') as HTMLButtonElement;
   }
@@ -159,12 +167,14 @@ describe('MailAccountFormDialogComponent', () => {
     return select.options.map((option) => option.viewValue);
   }
 
-  it('validates required non-blank name, max length and group on create without sending', () => {
+  it('validates required non-blank name, email, description max length and group on create without sending', () => {
     const { fixture } = setup({ mode: 'create', groups: TREE });
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.querySelector('h2')?.textContent?.trim()).toBe('New mail account');
     expect(nameInput(element).value).toBe('');
+    expect(emailInput(element).value).toBe('');
+    expect(descriptionInput(element).value).toBe('');
     expect(submitButton(element).textContent?.trim()).toBe('Create account');
     expect(element.querySelector('app-user-group-select')).not.toBeNull();
 
@@ -174,22 +184,49 @@ describe('MailAccountFormDialogComponent', () => {
     fixture.detectChanges();
 
     httpMock.expectNone('/api/v1/mailbox/accounts');
-    expect(alerts(element)).toEqual(['Required field', 'Required field']);
+    expect(alerts(element)).toEqual(['Required field', 'Required field', 'Required field']);
 
     setInputValue(nameInput(element), 'a'.repeat(121));
+    setInputValue(emailInput(element), 'invalid-email');
+    setInputValue(descriptionInput(element), 'd'.repeat(501));
+    fixture.detectChanges();
+    submitButton(element).click();
+    fixture.detectChanges();
+
+    httpMock.expectNone('/api/v1/mailbox/accounts');
+    expect(alerts(element)).toEqual([
+      'Out of range',
+      'Invalid format',
+      'Out of range',
+      'Required field',
+    ]);
+
+    setInputValue(nameInput(element), 'Support');
+    setInputValue(emailInput(element), 'a'.repeat(321));
+    setInputValue(descriptionInput(element), 'Descripción válida');
     fixture.detectChanges();
     submitButton(element).click();
     fixture.detectChanges();
 
     httpMock.expectNone('/api/v1/mailbox/accounts');
     expect(alerts(element)).toEqual(['Out of range', 'Required field']);
+
+    setInputValue(emailInput(element), 'support@example.com');
+    fixture.detectChanges();
+    submitButton(element).click();
+    fixture.detectChanges();
+
+    httpMock.expectNone('/api/v1/mailbox/accounts');
+    expect(alerts(element)).toEqual(['Required field']);
   });
 
-  it('creates an account with trimmed name, selected visible group, CSRF, context and closes with the response', async () => {
+  it('creates an account with trimmed name, email and description, selected visible group, CSRF, context and closes with the response', async () => {
     const { fixture, dialogRef } = setup({ mode: 'create', groups: TREE });
     const element = fixture.nativeElement as HTMLElement;
 
     setInputValue(nameInput(element), '  Support  ');
+    setInputValue(emailInput(element), '  support@example.com  ');
+    setInputValue(descriptionInput(element), '  Support mailbox  ');
     await chooseOption(fixture, 'Operaciones');
     fixture.detectChanges();
     submitButton(element).click();
@@ -198,7 +235,12 @@ describe('MailAccountFormDialogComponent', () => {
     const request = httpMock.expectOne('/api/v1/mailbox/accounts');
     expect(request.request.method).toBe('POST');
     expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
-    expect(request.request.body).toEqual({ name: 'Support', groupId: 2 });
+    expect(request.request.body).toEqual({
+      name: 'Support',
+      email: 'support@example.com',
+      description: 'Support mailbox',
+      groupId: 2,
+    });
     expect(request.request.context.get(FIELD_ERRORS_CONTROL)).toBeInstanceOf(FormGroup);
     expect(request.request.context.get(OPTIMISTIC_LOCK_RELOAD)).toBeNull();
 
@@ -207,11 +249,34 @@ describe('MailAccountFormDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(saved);
   });
 
-  it('shows 400 field errors next to the field and keeps the dialog open', async () => {
+  it('omits an empty description when creating an account', async () => {
     const { fixture, dialogRef } = setup({ mode: 'create', groups: TREE });
     const element = fixture.nativeElement as HTMLElement;
 
     setInputValue(nameInput(element), 'Support');
+    setInputValue(emailInput(element), 'support@example.com');
+    setInputValue(descriptionInput(element), '   ');
+    await chooseOption(fixture, 'Operaciones');
+    fixture.detectChanges();
+    submitButton(element).click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mailbox/accounts');
+    expect(request.request.body).toEqual({
+      name: 'Support',
+      email: 'support@example.com',
+      groupId: 2,
+    });
+    request.flush(accountResponse({ id: 11, status: 'PENDING_AUTH', version: 1 }));
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('shows 400 field errors next to name, email and description and keeps the dialog open', async () => {
+    const { fixture, dialogRef } = setup({ mode: 'create', groups: TREE });
+    const element = fixture.nativeElement as HTMLElement;
+
+    setInputValue(nameInput(element), 'Support');
+    setInputValue(emailInput(element), 'support@example.com');
     await chooseOption(fixture, 'Dirección');
     fixture.detectChanges();
     submitButton(element).click();
@@ -220,14 +285,44 @@ describe('MailAccountFormDialogComponent', () => {
     httpMock.expectOne('/api/v1/mailbox/accounts').flush(
       {
         code: 'VALIDATION_ERROR',
-        fieldErrors: [{ field: 'name', code: 'REQUIRED' }],
+        fieldErrors: [
+          { field: 'name', code: 'REQUIRED' },
+          { field: 'email', code: 'PATTERN' },
+          { field: 'description', code: 'SIZE' },
+        ],
       },
       { status: 400, statusText: 'Bad Request' },
     );
     fixture.detectChanges();
 
-    expect(alerts(element)).toContain('Required field');
+    expect(alerts(element)).toEqual(['Required field', 'Invalid format', 'Out of range']);
     expect(dialogRef.close).not.toHaveBeenCalled();
+  });
+
+  it('shows 409 MAIL_ACCOUNT_EMAIL_DUPLICATED through the central interceptor, keeps values and the dialog open', async () => {
+    const { fixture, dialogRef } = setup({ mode: 'create', groups: TREE });
+    const element = fixture.nativeElement as HTMLElement;
+
+    setInputValue(nameInput(element), 'Support');
+    setInputValue(emailInput(element), 'support@example.com');
+    setInputValue(descriptionInput(element), 'Support mailbox');
+    await chooseOption(fixture, 'Operaciones');
+    fixture.detectChanges();
+    submitButton(element).click();
+    fixture.detectChanges();
+    httpMock
+      .expectOne('/api/v1/mailbox/accounts')
+      .flush(
+        { code: 'MAIL_ACCOUNT_EMAIL_DUPLICATED' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    fixture.detectChanges();
+
+    expect(notifications.showErrorCode).toHaveBeenCalledWith('MAIL_ACCOUNT_EMAIL_DUPLICATED');
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    expect(nameInput(element).value).toBe('Support');
+    expect(emailInput(element).value).toBe('support@example.com');
+    expect(descriptionInput(element).value).toBe('Support mailbox');
   });
 
   it('closes the dialog when the create request fails with 404', async () => {
@@ -235,6 +330,7 @@ describe('MailAccountFormDialogComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
 
     setInputValue(nameInput(element), 'Support');
+    setInputValue(emailInput(element), 'support@example.com');
     await chooseOption(fixture, 'Operaciones');
     fixture.detectChanges();
     submitButton(element).click();
@@ -250,18 +346,25 @@ describe('MailAccountFormDialogComponent', () => {
     });
   });
 
-  it('edits name and status with the stored version and closes with the saved account', async () => {
-    const data: MailAccountFormDialogData = { mode: 'edit', account: normalizedAccount() };
+  it('edits name, description and status with the stored version, readonly email and closes with the saved account', async () => {
+    const data: MailAccountFormDialogData = {
+      mode: 'edit',
+      account: normalizedAccount({ description: '  Initial description  ' }),
+    };
     const { fixture, dialogRef } = setup(data);
     const element = fixture.nativeElement as HTMLElement;
     const editVersion = TestBed.inject(EditVersionService);
 
     expect(element.querySelector('h2')?.textContent?.trim()).toBe('Edit mail account');
     expect(nameInput(element).value).toBe('Support');
+    expect(emailInput(element).value).toBe('support@example.com');
+    expect(emailInput(element).readOnly).toBe(true);
+    expect(descriptionInput(element).value).toBe('Initial description');
     expect(editVersion.get('mail-account:5')).toBe(3);
     expect(element.querySelector('app-user-group-select')).toBeNull();
 
     setInputValue(nameInput(element), '  Renamed  ');
+    setInputValue(descriptionInput(element), '  Edited description  ');
     await chooseOption(fixture, 'Disabled');
     fixture.detectChanges();
     submitButton(element).click();
@@ -272,9 +375,11 @@ describe('MailAccountFormDialogComponent', () => {
     expect(request.request.headers.get('X-XSRF-TOKEN')).toBe('csrf-token');
     expect(request.request.body).toEqual({
       name: 'Renamed',
+      description: 'Edited description',
       status: 'DISABLED',
       version: 3,
     });
+    expect(request.request.body).not.toHaveProperty('email');
     expect(request.request.context.get(FIELD_ERRORS_CONTROL)).toBeInstanceOf(FormGroup);
     expect(typeof request.request.context.get(OPTIMISTIC_LOCK_RELOAD)).toBe('function');
 
@@ -284,12 +389,35 @@ describe('MailAccountFormDialogComponent', () => {
     expect(editVersion.get('mail-account:5')).toBe(4);
   });
 
-  it('offers DISABLED and PENDING_AUTH for a DISABLED account without previous connection', () => {
+  it('omits the description when emptied on edit and never sends the email', async () => {
+    const { fixture, dialogRef } = setup({
+      mode: 'edit',
+      account: normalizedAccount({ description: 'Initial description' }),
+    });
+    const element = fixture.nativeElement as HTMLElement;
+
+    setInputValue(descriptionInput(element), '   ');
+    fixture.detectChanges();
+    submitButton(element).click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mailbox/accounts/5');
+    expect(request.request.body).toEqual({
+      name: 'Support',
+      status: 'CONNECTED',
+      version: 3,
+    });
+    expect(request.request.body).not.toHaveProperty('email');
+    request.flush(accountResponse({ description: undefined, version: 4 }));
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('offers DISABLED and PENDING_AUTH for a DISABLED account without previous connection even when it has email', () => {
     const { fixture } = setup({
       mode: 'edit',
       account: normalizedAccount({
         status: 'DISABLED',
-        email: undefined,
+        email: 'support@example.com',
         connectedAt: undefined,
       }),
     });
@@ -300,7 +428,7 @@ describe('MailAccountFormDialogComponent', () => {
   it('offers DISABLED and CONNECTED for a DISABLED account with previous connection', () => {
     const { fixture } = setup({
       mode: 'edit',
-      account: normalizedAccount({ status: 'DISABLED', connectedAt: undefined }),
+      account: normalizedAccount({ status: 'DISABLED' }),
     });
 
     expect(selectOptions(fixture)).toEqual(['Disabled', 'Connected']);
