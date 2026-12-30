@@ -44,6 +44,7 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `SELF_ROLE_REDUCTION_FORBIDDEN` | 409 | Un administrador no puede reducir su propio rol en el módulo `users`. |
 | `LAST_ADMIN_PROTECTED` | 409 | La operación dejaría el módulo `users` sin ningún administrador aprobado. |
 | `MAIL_ACCOUNT_HAS_DATA` | 409 | La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar; hay que deshabilitarla. |
+| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | 409 | Ya existe una cuenta de correo con ese email (sin distinguir mayúsculas). |
 | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`), o se intenta sincronizar una cuenta que no está `CONNECTED`. |
 | `SYNC_IN_PROGRESS` | 409 | Ya hay una sincronización en curso para la cuenta de correo solicitada; el cliente debe esperar a que termine y consultar `GET /api/v1/mailbox/accounts/{id}/sync-state`. |
 | `FILTER_RUN_IN_PROGRESS` | 409 | Ya hay una ejecución en curso para el filtro de correo solicitado; el cliente debe esperar a que termine o consultar `GET /api/v1/mail-filters/{id}/summary`. |
@@ -94,8 +95,8 @@ incluir nunca el token ni el email en los motivos.
 
 | Código (`lastErrorMessage`) | Significado |
 |---|---|
-| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | El email obtenido de Gmail ya está registrado en otra cuenta; la otra cuenta no cambia y la cuenta objetivo conserva su estado, email, token y fecha de conexión. |
-| `MAIL_ACCOUNT_EMAIL_MISMATCH` | Al reconectar una cuenta con email ya registrado, el email obtenido de Gmail no coincide (sin distinguir mayúsculas); se conservan los datos de conexión y solo se registra el último error (RSK-136). |
+| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | Motivo residual de una carrera al guardar la conexión contra el índice único de email; la cuenta objetivo conserva su estado, email, token y fecha de conexión y solo se registra el último error. |
+| `MAIL_ACCOUNT_EMAIL_MISMATCH` | El email obtenido de Gmail no coincide (sin distinguir mayúsculas) con el email registrado en la cuenta; se conservan estado, email, token y fecha de conexión y solo se registra el último error (RSK-136). |
 | `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` | Google rechazó la autenticación o el consentimiento (`invalid_grant` o 401/403); la cuenta pasa a `ERROR` conservando email y token. |
 | `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` | Otro fallo del flujo OAuth2/Google (red, HTTP, respuesta sin `refresh_token` o sin el scope `gmail.readonly`, etc.); la cuenta pasa a `ERROR` conservando email y token. |
 

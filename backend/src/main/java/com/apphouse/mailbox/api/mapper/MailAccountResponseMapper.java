@@ -17,6 +17,7 @@ public class MailAccountResponseMapper {
                 account.id(),
                 account.name(),
                 account.email(),
+                account.description(),
                 account.groupId(),
                 account.status(),
                 account.connectedAt(),

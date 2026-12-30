@@ -68,7 +68,8 @@ public class MailAccountService implements MailAccountUseCase {
         MailAccount account = new MailAccount(
                 null,
                 command.name(),
-                null,
+                command.email(),
+                command.description(),
                 command.groupId(),
                 MailAccountStatus.PENDING_AUTH,
                 null,
@@ -121,8 +122,8 @@ public class MailAccountService implements MailAccountUseCase {
         MailAccount target = requireAccount(accountId);
         authorization.requireElementInScope(context, target.groupId());
         authorization.requireWrite(context);
-        MailAccount updated =
-                target.withDetails(command.name(), command.status(), command.version());
+        MailAccount updated = target.withDetails(
+                command.name(), command.description(), command.status(), command.version());
         MailAccount saved = mailAccountRepository.save(updated);
         recordAudit(
                 context.actor().id(),

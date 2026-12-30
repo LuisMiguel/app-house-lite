@@ -27,6 +27,7 @@ public enum ErrorCode {
     SELF_ROLE_REDUCTION_FORBIDDEN(409, "Un administrador no puede reducir su propio rol en el módulo users"),
     LAST_ADMIN_PROTECTED(409, "No se puede dejar el módulo users sin ningún administrador aprobado"),
     MAIL_ACCOUNT_HAS_DATA(409, "La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar"),
+    MAIL_ACCOUNT_EMAIL_DUPLICATED(409, "Ya existe una cuenta de correo con ese correo electrónico"),
     MAIL_ACCOUNT_INVALID_STATE_TRANSITION(409, "Transición de estado de la cuenta de correo no permitida"),
     SYNC_IN_PROGRESS(409, "Ya hay una sincronización en curso para la cuenta de correo"),
     FILTER_RUN_IN_PROGRESS(409, "Ya hay una ejecución en curso para el filtro de correo"),
