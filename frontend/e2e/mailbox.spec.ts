@@ -35,6 +35,7 @@ interface MockMailAccount {
   id: number;
   name: string;
   email: string | null;
+  description: string | null;
   groupId: number | null;
   status: MailStatus;
   connectedAt: string | null;
@@ -58,6 +59,7 @@ interface ForcedError {
   pathPattern: RegExp;
   status: number;
   code: string;
+  fieldErrors?: readonly { field: string; code: string }[];
 }
 
 interface ApiState {
@@ -104,6 +106,7 @@ function makeAccount(
     id,
     name,
     email: null,
+    description: null,
     groupId: 1,
     status,
     connectedAt: null,
@@ -119,13 +122,15 @@ function initialAccounts(): MockMailAccount[] {
   return [
     makeAccount(1, 'Soporte', 'CONNECTED', {
       email: 'soporte@example.com',
+      description: 'Cuenta de soporte',
       groupId: 2,
       connectedAt: '2026-05-01T10:00:00Z',
       version: 2,
     }),
-    makeAccount(2, 'Pendiente', 'PENDING_AUTH', { groupId: 2 }),
+    makeAccount(2, 'Pendiente', 'PENDING_AUTH', { email: 'pendiente@example.com', groupId: 2 }),
     makeAccount(3, 'Borrable', 'CONNECTED', {
       email: 'borrable@example.com',
+      description: 'Cuenta temporal',
       connectedAt: '2026-05-02T10:00:00Z',
     }),
     makeAccount(4, 'Error OAuth', 'ERROR', {
@@ -136,6 +141,7 @@ function initialAccounts(): MockMailAccount[] {
     }),
     makeAccount(5, 'Con datos', 'CONNECTED', {
       email: 'condatos@example.com',
+      description: 'Cuenta con correos',
       groupId: 2,
       connectedAt: '2026-05-03T10:00:00Z',
       version: 2,
@@ -190,6 +196,7 @@ function accountResponse(account: MockMailAccount): Record<string, unknown> {
     id: account.id,
     name: account.name,
     email: account.email,
+    description: account.description,
     groupId: account.groupId,
     status: account.status,
     connectedAt: account.connectedAt,
@@ -267,7 +274,7 @@ async function setupApi(
       state.forcedError = null;
       await route.fulfill({
         status: forced.status,
-        json: errorPayload(forced.status, forced.code, path),
+        json: errorPayload(forced.status, forced.code, path, forced.fieldErrors),
       });
       return;
     }
@@ -293,23 +300,53 @@ async function setupApi(
     }
 
     if (path === '/api/v1/mailbox/accounts' && method === 'POST') {
-      if (
-        typeof body?.['name'] !== 'string' ||
-        body['name'].trim().length === 0 ||
-        typeof body['groupId'] !== 'number'
-      ) {
+      const rawName = body?.['name'];
+      const rawEmail = body?.['email'];
+      const rawDescription = body?.['description'];
+      const fieldErrors: { field: string; code: string }[] = [];
+      if (typeof rawName !== 'string' || rawName.trim().length === 0) {
+        fieldErrors.push({ field: 'name', code: 'REQUIRED' });
+      } else if (rawName.trim().length > 120) {
+        fieldErrors.push({ field: 'name', code: 'SIZE' });
+      }
+      const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : '';
+      if (email.length === 0) {
+        fieldErrors.push({ field: 'email', code: 'REQUIRED' });
+      } else if (email.length > 320) {
+        fieldErrors.push({ field: 'email', code: 'SIZE' });
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        fieldErrors.push({ field: 'email', code: 'PATTERN' });
+      }
+      if (typeof rawDescription === 'string' && rawDescription.trim().length > 500) {
+        fieldErrors.push({ field: 'description', code: 'SIZE' });
+      }
+      if (typeof body?.['groupId'] !== 'number') {
+        fieldErrors.push({ field: 'groupId', code: 'REQUIRED' });
+      }
+      if (fieldErrors.length > 0) {
         await route.fulfill({
           status: 400,
-          json: errorPayload(400, 'VALIDATION_ERROR', path, [
-            { field: 'name', code: 'REQUIRED' },
-          ]),
+          json: errorPayload(400, 'VALIDATION_ERROR', path, fieldErrors),
+        });
+        return;
+      }
+      if (state.accounts.some((account) => (account.email ?? '').toLowerCase() === email)) {
+        await route.fulfill({
+          status: 409,
+          json: errorPayload(409, 'MAIL_ACCOUNT_EMAIL_DUPLICATED', path),
         });
         return;
       }
       const nextId =
         state.accounts.reduce((max, account) => Math.max(max, account.id), 0) + 1;
-      const created = makeAccount(nextId, body['name'].trim(), 'PENDING_AUTH', {
-        groupId: body['groupId'],
+      const description =
+        typeof rawDescription === 'string' && rawDescription.trim().length > 0
+          ? rawDescription.trim()
+          : null;
+      const created = makeAccount(nextId, (rawName as string).trim(), 'PENDING_AUTH', {
+        email,
+        description,
+        groupId: body?.['groupId'] as number,
         createdAt: '2026-12-27T10:00:00Z',
       });
       state.accounts.push(created);
@@ -340,6 +377,7 @@ async function setupApi(
       if (state.googleResult === 'CONNECTED') {
         account.status = 'CONNECTED';
         account.email = account.email ?? `cuenta${account.id}@example.com`;
+        account.description = account.description ?? null;
         account.connectedAt = '2026-12-27T10:00:00Z';
         account.lastErrorAt = null;
         account.lastErrorMessage = null;
@@ -395,6 +433,10 @@ async function setupApi(
         if (typeof body['name'] === 'string') {
           account.name = body['name'];
         }
+        account.description =
+          typeof body['description'] === 'string' && body['description'].trim().length > 0
+            ? body['description'].trim()
+            : null;
         if (typeof body['status'] === 'string') {
           account.status = body['status'] as MailStatus;
         }
@@ -510,7 +552,7 @@ test('lists mail accounts from the menu with notice, actions, messages link and 
   await expectNoSeriousAxeViolations(page);
 });
 
-test('creates a mail account with validation, visible group selector and keyboard focus in the dialog', async ({
+test('creates a mail account with validation, email and description, visible group selector and keyboard focus in the dialog', async ({
   page,
   context,
   baseURL,
@@ -536,19 +578,32 @@ test('creates a mail account with validation, visible group selector and keyboar
   expect(focusVisible).toBe(true);
 
   await dialog.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
-  await expect(dialog.getByText('Este campo es obligatorio.')).toHaveCount(2);
+  await expect(dialog.getByText('Este campo es obligatorio.')).toHaveCount(3);
+
+  const emailInput = dialog.getByRole('textbox', { name: 'Correo electrónico' });
+  await emailInput.fill('correo-invalido');
+  await expect(dialog.getByText('El formato del valor no es válido.')).toBeVisible();
+  await expect(accountEntry(page, 'Nueva cuenta')).toHaveCount(0);
 
   await nameInput.fill('Nueva cuenta');
+  await emailInput.fill('nueva@example.com');
+  await dialog.getByRole('textbox', { name: 'Descripción' }).fill('Descripción de la cuenta');
   await dialog.getByRole('combobox', { name: 'Seleccionar grupo' }).click();
   await page.getByRole('option', { name: 'Operaciones', exact: true }).click();
   await dialog.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
 
   await expect(dialog).toHaveCount(0);
   await expect(accountEntry(page, 'Nueva cuenta')).toContainText('Pendiente de conexión');
+  await expect(accountEntry(page, 'Nueva cuenta')).toContainText('nueva@example.com');
   const createRequest = state.requests.find(
     (request) => request.method === 'POST' && request.path === '/api/v1/mailbox/accounts',
   );
-  expect(createRequest?.body).toEqual({ name: 'Nueva cuenta', groupId: 2 });
+  expect(createRequest?.body).toEqual({
+    name: 'Nueva cuenta',
+    email: 'nueva@example.com',
+    description: 'Descripción de la cuenta',
+    groupId: 2,
+  });
   expect(createRequest?.headers['x-xsrf-token']).toBe(CSRF_TOKEN);
 
   await createButton.focus();
@@ -557,6 +612,80 @@ test('creates a mail account with validation, visible group selector and keyboar
   await page.keyboard.press('Escape');
   await expect(dialogByTitle(page, 'Nueva cuenta de correo')).toHaveCount(0);
   await expect(createButton).toBeFocused();
+});
+
+test('shows server 400 field errors by field in the create dialog and keeps the values', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  await openMailboxFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Nueva cuenta', exact: true }).click();
+  const dialog = dialogByTitle(page, 'Nueva cuenta de correo');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Nombre' }).fill('Cuenta servidor');
+  await dialog.getByRole('textbox', { name: 'Correo electrónico' }).fill('servidor@example.com');
+  await dialog.getByRole('textbox', { name: 'Descripción' }).fill('Descripción servidor');
+  await dialog.getByRole('combobox', { name: 'Seleccionar grupo' }).click();
+  await page.getByRole('option', { name: 'Operaciones', exact: true }).click();
+
+  state.forcedError = {
+    method: 'POST',
+    pathPattern: /^\/api\/v1\/mailbox\/accounts$/,
+    status: 400,
+    code: 'VALIDATION_ERROR',
+    fieldErrors: [
+      { field: 'name', code: 'REQUIRED' },
+      { field: 'email', code: 'PATTERN' },
+      { field: 'description', code: 'SIZE' },
+    ],
+  };
+  await dialog.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('Este campo es obligatorio.')).toBeVisible();
+  await expect(dialog.getByText('El formato del valor no es válido.')).toBeVisible();
+  await expect(dialog.getByText('El valor está fuera de los límites permitidos.')).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Cuenta servidor');
+  await expect(dialog.getByRole('textbox', { name: 'Correo electrónico' })).toHaveValue(
+    'servidor@example.com',
+  );
+  await expect(dialog.getByRole('textbox', { name: 'Descripción' })).toHaveValue(
+    'Descripción servidor',
+  );
+});
+
+test('shows 409 duplicate email through the central notice and keeps the create dialog open', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  await setupApi(page, context, baseURL, 'ADMIN');
+  await openMailboxFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Nueva cuenta', exact: true }).click();
+  const dialog = dialogByTitle(page, 'Nueva cuenta de correo');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Nombre' }).fill('Duplicada');
+  await dialog.getByRole('textbox', { name: 'Correo electrónico' }).fill('SOPORTE@example.com');
+  await dialog.getByRole('textbox', { name: 'Descripción' }).fill('Correo repetido');
+  await dialog.getByRole('combobox', { name: 'Seleccionar grupo' }).click();
+  await page.getByRole('option', { name: 'Operaciones', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+
+  await expect(
+    page
+      .locator('mat-snack-bar-container')
+      .filter({ hasText: 'Ya existe otra cuenta de correo con ese correo electrónico.' }),
+  ).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Duplicada');
+  await expect(dialog.getByRole('textbox', { name: 'Correo electrónico' })).toHaveValue(
+    'SOPORTE@example.com',
+  );
+  await expect(dialog.getByRole('textbox', { name: 'Descripción' })).toHaveValue('Correo repetido');
 });
 
 test('connects an account through simulated Google and returns with CONNECTED, cleaned URL and refreshed list', async ({
@@ -655,6 +784,28 @@ test('shows ERROR reasons and dates in the list with a reconnect action', async 
   await expect(page.getByRole('button', { name: 'Editar la cuenta Error OAuth' })).toBeVisible();
 });
 
+test('shows account detail with email, description, group and status', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  await setupApi(page, context, baseURL, 'ADMIN');
+  await openMailboxFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Ver detalle de la cuenta Soporte' }).click();
+  const dialog = dialogByTitle(page, 'Detalle de la cuenta de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('soporte@example.com');
+  await expect(dialog).toContainText('Cuenta de soporte');
+  await expect(dialog).toContainText('Operaciones');
+  await expect(dialog).toContainText('Conectada');
+  await expect(
+    dialog.getByRole('link', { name: 'Ver correos de la cuenta Soporte' }),
+  ).toHaveAttribute('href', '/mantenimiento/correo/mensajes?account=1');
+  await expect(dialog.getByText('Descripción')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
 test('edits an account with version and reloads on optimistic conflict without losing values', async ({
   page,
   context,
@@ -669,7 +820,13 @@ test('edits an account with version and reloads on optimistic conflict without l
   await expect(dialog).toBeVisible();
   const nameInput = dialog.getByRole('textbox', { name: 'Nombre' });
   await expect(nameInput).toHaveValue('Soporte');
+  const emailInput = dialog.getByRole('textbox', { name: 'Correo electrónico' });
+  await expect(emailInput).toHaveValue('soporte@example.com');
+  await expect(emailInput).not.toBeEditable();
+  const descriptionInput = dialog.getByRole('textbox', { name: 'Descripción' });
+  await expect(descriptionInput).toHaveValue('Cuenta de soporte');
   await nameInput.fill('Soporte editado');
+  await descriptionInput.fill('Descripción editada');
   await dialog.getByRole('combobox', { name: 'Estado' }).click();
   await page.getByRole('option', { name: 'Deshabilitada', exact: true }).click();
 
@@ -698,14 +855,19 @@ test('edits an account with version and reloads on optimistic conflict without l
   expect(putRequests).toHaveLength(2);
   expect(putRequests[0]?.body).toEqual({
     name: 'Soporte editado',
+    description: 'Descripción editada',
     status: 'DISABLED',
     version: 2,
   });
   expect(putRequests[1]?.body).toEqual({
     name: 'Soporte editado',
+    description: 'Descripción editada',
     status: 'DISABLED',
     version: 5,
   });
+  for (const request of putRequests) {
+    expect(request.body).not.toHaveProperty('email');
+  }
   await expectPageNotReloaded(page);
 });
 
