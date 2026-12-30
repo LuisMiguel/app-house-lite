@@ -50,7 +50,7 @@ class GmailMailboxGatewayTest {
     }
 
     @Test
-    void listMessagesRequestsMetadataForEachIdAndMapsSummaries() {
+    void listMessagesRequestsFullFormatForEachIdAndMapsSummaries() {
         server.expect(requestTo(allOf(
                         containsString(GMAIL_BASE + "/users/me/messages?"),
                         containsString("maxResults=2"),
@@ -66,13 +66,11 @@ class GmailMailboxGatewayTest {
                         """, MediaType.APPLICATION_JSON));
         server.expect(requestTo(allOf(
                         containsString(GMAIL_BASE + "/users/me/messages/m1?"),
-                        containsString("format=metadata"),
-                        containsString("metadataHeaders=Subject"),
-                        containsString("metadataHeaders=From"),
-                        containsString("metadataHeaders=To"),
-                        containsString("metadataHeaders=Date"))))
+                        containsString("format=full"),
+                        not(containsString("format=metadata")),
+                        not(containsString("metadataHeaders=")))))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess(metadataJson(), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(fullSummaryJson(), MediaType.APPLICATION_JSON));
 
         MailboxMessagePage page = gateway.listMessages(
                 "access-1", new MailMessageQuery("from:user@example.com", 2, "page-1"));
@@ -96,6 +94,60 @@ class GmailMailboxGatewayTest {
         assertThat(attachment.sizeBytes()).isEqualTo(3L);
         assertThat(attachment.attachmentId()).isEqualTo("att-1");
         assertThat(attachment.children()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void listMessagesRequestsFullFormatSoAttachmentsAreDetectedAsRegression() {
+        server.expect(requestTo(allOf(
+                        containsString(GMAIL_BASE + "/users/me/messages?"),
+                        containsString("maxResults=1"))))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"messages\":[{\"id\":\"m4\",\"threadId\":\"t4\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(allOf(
+                        containsString(GMAIL_BASE + "/users/me/messages/m4?"),
+                        containsString("format=full"),
+                        not(containsString("format=metadata")),
+                        not(containsString("metadataHeaders")))))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(rootAttachmentJson("m4", ""),
+                        MediaType.APPLICATION_JSON));
+
+        MailboxMessagePage page = gateway.listMessages(
+                "access-1", new MailMessageQuery(null, 1, null));
+
+        assertThat(page.messages()).hasSize(1);
+        MailMessageSummary summary = page.messages().get(0);
+        assertThat(summary.hasAttachments()).isTrue();
+        assertThat(summary.parts()).hasSize(1);
+        MailMessagePart rootPart = summary.parts().get(0);
+        assertThat(rootPart.partId()).isEqualTo("root");
+        assertThat(rootPart.filename()).isEqualTo("root.pdf");
+        assertThat(rootPart.mimeType()).isEqualTo("application/pdf");
+        assertThat(rootPart.sizeBytes()).isEqualTo(7L);
+        assertThat(rootPart.attachmentId()).isEqualTo("att-root");
+        assertThat(rootPart.children()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void listMessagesKeepsRootPartIdWhenRootAttachmentHasNonBlankPartId() {
+        server.expect(requestTo(containsString(GMAIL_BASE + "/users/me/messages?")))
+                .andRespond(withSuccess("{\"messages\":[{\"id\":\"m5\",\"threadId\":\"t5\"}]}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(allOf(
+                        containsString(GMAIL_BASE + "/users/me/messages/m5?"),
+                        containsString("format=full"))))
+                .andRespond(withSuccess(rootAttachmentJson("m5", "0"),
+                        MediaType.APPLICATION_JSON));
+
+        MailMessageSummary summary = gateway.listMessages(
+                "access-1", new MailMessageQuery(null, 1, null)).messages().get(0);
+
+        assertThat(summary.hasAttachments()).isTrue();
+        assertThat(summary.parts()).hasSize(1);
+        assertThat(summary.parts().get(0).partId()).isEqualTo("0");
         server.verify();
     }
 
@@ -242,6 +294,28 @@ class GmailMailboxGatewayTest {
     }
 
     @Test
+    void downloadAttachmentResolvesReservedRootPartIdToRootPayload() {
+        server.expect(requestTo(allOf(
+                        containsString(GMAIL_BASE + "/users/me/messages/m4?"),
+                        containsString("format=full"))))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(rootAttachmentJson("m4", ""),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(
+                        GMAIL_BASE + "/users/me/messages/m4/attachments/att-root"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("{\"data\":\"SGVsbG8\",\"size\":5}",
+                        MediaType.APPLICATION_JSON));
+
+        MailAttachment attachment = gateway.downloadAttachment("access-1", "m4", "root");
+
+        assertThat(attachment.filename()).isEqualTo("root.pdf");
+        assertThat(attachment.mimeType()).isEqualTo("application/pdf");
+        assertThat(attachment.content()).isEqualTo("Hello".getBytes(StandardCharsets.UTF_8));
+        server.verify();
+    }
+
+    @Test
     void downloadAttachmentRejectsMissingPartOrAttachmentData() {
         server.expect(requestTo(allOf(
                         containsString(GMAIL_BASE + "/users/me/messages/m3?"),
@@ -317,7 +391,7 @@ class GmailMailboxGatewayTest {
                 .doesNotContain("deleteMessage");
     }
 
-    private static String metadataJson() {
+    private static String fullSummaryJson() {
         return """
                 {
                   "id": "m1",
@@ -393,6 +467,28 @@ class GmailMailboxGatewayTest {
                   }
                 }
                 """;
+    }
+
+    private static String rootAttachmentJson(String messageId, String partIdValue) {
+        return """
+                {
+                  "id": "%s",
+                  "threadId": "t-root",
+                  "snippet": "root-attachment",
+                  "internalDate": "%d",
+                  "payload": {
+                    "partId": "%s",
+                    "mimeType": "application/pdf",
+                    "filename": "root.pdf",
+                    "headers": [
+                      {"name": "Subject", "value": "Root attachment"},
+                      {"name": "From", "value": "sender4@example.com"},
+                      {"name": "To", "value": "d@example.com"}
+                    ],
+                    "body": {"size": 7, "attachmentId": "att-root"}
+                  }
+                }
+                """.formatted(messageId, INTERNAL_DATE_MS, partIdValue);
     }
 
     private static String attachmentMessageJson() {
