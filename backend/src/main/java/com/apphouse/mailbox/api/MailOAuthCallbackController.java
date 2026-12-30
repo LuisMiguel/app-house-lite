@@ -31,8 +31,11 @@ public class MailOAuthCallbackController {
     @Operation(
             summary = "Callback OAuth2 de Google para una cuenta de correo",
             description = "Endpoint público que valida el state de un solo uso contra la sesión, "
-                    + "intercambia el código, cifra el refresh token, obtiene el email y pasa la "
-                    + "cuenta a CONNECTED (o DENIED/ERROR). Responde siempre 302 a "
+                    + "intercambia el código, obtiene el email del perfil de Gmail y exige que "
+                    + "coincida sin distinguir mayúsculas con el email registrado de la cuenta "
+                    + "(si no coincide registra MAIL_ACCOUNT_EMAIL_MISMATCH y responde ERROR); si "
+                    + "coincide, cifra el refresh token y pasa la cuenta a CONNECTED (o "
+                    + "DENIED/ERROR). Responde siempre 302 a "
                     + "${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>"
                     + "&account=<id o vacío>.")
     @ApiResponse(

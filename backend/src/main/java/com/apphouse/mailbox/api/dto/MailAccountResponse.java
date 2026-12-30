@@ -10,6 +10,7 @@ public record MailAccountResponse(
         Long id,
         String name,
         String email,
+        String description,
         Long groupId,
         MailAccountStatus status,
         Instant connectedAt,

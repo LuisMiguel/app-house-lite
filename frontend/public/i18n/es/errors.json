@@ -37,7 +37,7 @@
     "SIZE": "El valor está fuera de los límites permitidos.",
     "PATTERN": "El formato del valor no es válido.",
     "INVALID_VALUE": "El valor no es válido.",
-    "MAIL_ACCOUNT_EMAIL_DUPLICATED": "El correo de Gmail ya está asociado a otra cuenta.",
+    "MAIL_ACCOUNT_EMAIL_DUPLICATED": "Ya existe otra cuenta de correo con ese correo electrónico.",
     "MAIL_ACCOUNT_EMAIL_MISMATCH": "El correo devuelto por Gmail no coincide con el registrado para la cuenta.",
     "MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED": "Google rechazó la autenticación o el consentimiento.",
     "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR": "Se produjo un error en la conexión con Google.",

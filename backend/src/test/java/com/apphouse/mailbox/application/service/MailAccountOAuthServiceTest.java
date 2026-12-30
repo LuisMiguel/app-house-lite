@@ -101,7 +101,7 @@ class MailAccountOAuthServiceTest {
         MailAccount account = account(10L, MailAccountStatus.PENDING_AUTH, null, null);
         given(repository.findById(10L)).willReturn(Optional.of(account));
         given(stateSession.createState(10L, 20L)).willReturn("generated-state");
-        given(google.authorizationUrl("generated-state"))
+        given(google.authorizationUrl("generated-state", "user@gmail.com"))
                 .willReturn("https://accounts.google.com/o/oauth2/v2/auth?state=generated-state");
 
         AuthorizeResult result = service.authorize(actor.email(), 10L);
@@ -110,7 +110,7 @@ class MailAccountOAuthServiceTest {
                 .isEqualTo("https://accounts.google.com/o/oauth2/v2/auth?state=generated-state");
         verify(authorization).authorizeModule(actor.email(), "mailbox");
         verify(stateSession).createState(10L, 20L);
-        verify(google).authorizationUrl("generated-state");
+        verify(google).authorizationUrl("generated-state", "user@gmail.com");
     }
 
     @Test
@@ -145,7 +145,6 @@ class MailAccountOAuthServiceTest {
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access-1", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access-1")).willReturn("  User@Gmail.com ");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.empty());
         given(cipher.encrypt(REFRESH)).willReturn("encrypted-refresh");
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
@@ -158,6 +157,7 @@ class MailAccountOAuthServiceTest {
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(saved.getValue().email()).isEqualTo("user@gmail.com");
+        assertThat(saved.getValue().description()).isEqualTo("Desc");
         assertThat(saved.getValue().refreshTokenEncrypted()).isEqualTo("encrypted-refresh");
         assertThat(saved.getValue().connectedAt()).isEqualTo(NOW);
         assertThat(saved.getValue().lastErrorAt()).isNull();
@@ -180,15 +180,13 @@ class MailAccountOAuthServiceTest {
     @Test
     void handleCallbackReconnectReplacesTokenForConnectedAndErrorAccounts() {
         MailAccount connected = new MailAccount(
-                10L, "Mail", "user@gmail.com", 2L, MailAccountStatus.CONNECTED, "old-encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
+                10L, "Mail", "user@gmail.com", "Desc", 2L, MailAccountStatus.CONNECTED,
+                "old-encrypted", CONNECTED_AT, null, null, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(connected));
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access-1", "new-refresh", GMAIL_READONLY));
         given(google.fetchProfileEmail("access-1")).willReturn("USER@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com"))
-                .willReturn(Optional.of(connected));
         given(cipher.encrypt("new-refresh")).willReturn("new-encrypted");
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
@@ -203,15 +201,14 @@ class MailAccountOAuthServiceTest {
 
         resetFlow();
         MailAccount error = new MailAccount(
-                10L, "Mail", "user@gmail.com", 2L, MailAccountStatus.ERROR, "old-encrypted",
-                CONNECTED_AT, CONNECTED_AT, MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR,
-                NOW, 0);
+                10L, "Mail", "user@gmail.com", "Desc", 2L, MailAccountStatus.ERROR,
+                "old-encrypted", CONNECTED_AT, CONNECTED_AT,
+                MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(error));
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access-1", "new-refresh", GMAIL_READONLY));
         given(google.fetchProfileEmail("access-1")).willReturn("user@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.of(error));
         given(cipher.encrypt("new-refresh")).willReturn("new-encrypted");
 
         OAuthCallbackResult second = service.handleCallback(STATE, CODE, null);
@@ -279,8 +276,8 @@ class MailAccountOAuthServiceTest {
     @Test
     void handleCallbackGoogleErrorMarksAccountErrorKeepingConnectionData() {
         MailAccount connected = new MailAccount(
-                10L, "Mail", "user@gmail.com", 2L, MailAccountStatus.CONNECTED, "encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
+                10L, "Mail", "user@gmail.com", "Desc", 2L, MailAccountStatus.CONNECTED,
+                "encrypted", CONNECTED_AT, null, null, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(connected));
 
@@ -292,6 +289,7 @@ class MailAccountOAuthServiceTest {
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().status()).isEqualTo(MailAccountStatus.ERROR);
         assertThat(saved.getValue().email()).isEqualTo("user@gmail.com");
+        assertThat(saved.getValue().description()).isEqualTo("Desc");
         assertThat(saved.getValue().refreshTokenEncrypted()).isEqualTo("encrypted");
         assertThat(saved.getValue().connectedAt()).isEqualTo(CONNECTED_AT);
         assertThat(saved.getValue().lastErrorAt()).isEqualTo(NOW);
@@ -355,8 +353,8 @@ class MailAccountOAuthServiceTest {
     @Test
     void handleCallbackExchangeAuthRejectedMarksErrorAndLogsWithoutTokens() {
         MailAccount connected = new MailAccount(
-                10L, "Mail", "user@gmail.com", 2L, MailAccountStatus.CONNECTED, "encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
+                10L, "Mail", "user@gmail.com", "Desc", 2L, MailAccountStatus.CONNECTED,
+                "encrypted", CONNECTED_AT, null, null, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(connected));
         given(google.exchangeAuthorizationCode(CODE))
@@ -427,7 +425,6 @@ class MailAccountOAuthServiceTest {
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, "openid " + GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("user@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.empty());
         given(cipher.encrypt(REFRESH)).willReturn("encrypted");
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
@@ -482,53 +479,49 @@ class MailAccountOAuthServiceTest {
     }
 
     @Test
-    void handleCallbackDuplicatedEmailKeepsConnectionDataAndRecordsReason() {
+    void handleCallbackDifferentProfileEmailIsMismatchAndDoesNotQueryOtherAccounts() {
         MailAccount connected = new MailAccount(
-                10L, "Mail", "mine@gmail.com", 2L, MailAccountStatus.CONNECTED, "encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
-        MailAccount other = new MailAccount(
-                99L, "Other", "user@gmail.com", 3L, MailAccountStatus.CONNECTED, "other-encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
+                10L, "Mail", "mine@gmail.com", "Desc", 2L, MailAccountStatus.CONNECTED,
+                "encrypted", CONNECTED_AT, null, null, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(connected));
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("User@Gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com"))
-                .willReturn(Optional.of(other));
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
 
         assertThat(result.result()).isEqualTo(OAuthResult.ERROR);
         assertThat(result.accountId()).isEqualTo(10L);
         verify(cipher, never()).encrypt(anyString());
+        verify(repository, never()).findByEmailIgnoreCase(anyString());
         ArgumentCaptor<MailAccount> saved = ArgumentCaptor.forClass(MailAccount.class);
         verify(repository).save(saved.capture());
         assertThat(saved.getValue().status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(saved.getValue().email()).isEqualTo("mine@gmail.com");
+        assertThat(saved.getValue().description()).isEqualTo("Desc");
         assertThat(saved.getValue().refreshTokenEncrypted()).isEqualTo("encrypted");
         assertThat(saved.getValue().connectedAt()).isEqualTo(CONNECTED_AT);
         assertThat(saved.getValue().lastErrorMessage())
-                .isEqualTo(MailAccountErrorReasons.MAIL_ACCOUNT_EMAIL_DUPLICATED);
+                .isEqualTo(MailAccountErrorReasons.MAIL_ACCOUNT_EMAIL_MISMATCH);
         assertThat(saved.getValue().lastErrorAt()).isEqualTo(NOW);
         AuditEvent event = capturedSingleAudit();
         assertThat(event.previousValue()).containsEntry("status", "CONNECTED");
         assertThat(event.newValue())
                 .containsEntry("status", "CONNECTED")
-                .containsEntry("reason", "MAIL_ACCOUNT_EMAIL_DUPLICATED");
+                .containsEntry("reason", "MAIL_ACCOUNT_EMAIL_MISMATCH");
     }
 
     @Test
     void handleCallbackEmailMismatchKeepsConnectionDataAndRecordsReason() {
         MailAccount connected = new MailAccount(
-                10L, "Mail", "mine@gmail.com", 2L, MailAccountStatus.CONNECTED, "encrypted",
-                CONNECTED_AT, null, null, NOW, 0);
+                10L, "Mail", "mine@gmail.com", "Desc", 2L, MailAccountStatus.CONNECTED,
+                "encrypted", CONNECTED_AT, null, null, NOW, 0);
         given(stateSession.consumeState(STATE)).willReturn(Optional.of(new OAuthState(10L, 20L)));
         given(repository.findById(10L)).willReturn(Optional.of(connected));
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("other@gmail.com");
-        given(repository.findByEmailIgnoreCase("other@gmail.com")).willReturn(Optional.empty());
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
 
@@ -553,7 +546,6 @@ class MailAccountOAuthServiceTest {
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("user@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.empty());
         given(cipher.encrypt(REFRESH)).willReturn("encrypted");
         given(repository.save(any(MailAccount.class)))
                 .willThrow(new MailAccountEmailDuplicatedException("race"))
@@ -566,7 +558,7 @@ class MailAccountOAuthServiceTest {
         verify(repository, org.mockito.Mockito.times(2)).save(saved.capture());
         MailAccount finalSave = saved.getAllValues().get(1);
         assertThat(finalSave.status()).isEqualTo(MailAccountStatus.PENDING_AUTH);
-        assertThat(finalSave.email()).isNull();
+        assertThat(finalSave.email()).isEqualTo("user@gmail.com");
         assertThat(finalSave.refreshTokenEncrypted()).isNull();
         assertThat(finalSave.lastErrorMessage())
                 .isEqualTo(MailAccountErrorReasons.MAIL_ACCOUNT_EMAIL_DUPLICATED);
@@ -580,7 +572,6 @@ class MailAccountOAuthServiceTest {
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("user@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.empty());
         given(cipher.encrypt(REFRESH)).willThrow(new IllegalStateException("crypto"));
 
         OAuthCallbackResult result = service.handleCallback(STATE, CODE, null);
@@ -601,7 +592,6 @@ class MailAccountOAuthServiceTest {
         given(google.exchangeAuthorizationCode(CODE))
                 .willReturn(new OAuthTokens("access", REFRESH, GMAIL_READONLY));
         given(google.fetchProfileEmail("access")).willReturn("user@gmail.com");
-        given(repository.findByEmailIgnoreCase("user@gmail.com")).willReturn(Optional.empty());
         given(cipher.encrypt(REFRESH)).willReturn("encrypted");
         doThrow(new IllegalStateException("audit down"))
                 .when(audit).record(any(AuditEvent.class));
@@ -653,7 +643,7 @@ class MailAccountOAuthServiceTest {
     private static MailAccount account(
             Long id, MailAccountStatus status, String email, String token) {
         return new MailAccount(
-                id, "Mail", email, 2L, status, token,
+                id, "Mail", email == null ? "user@gmail.com" : email, "Desc", 2L, status, token,
                 status == MailAccountStatus.CONNECTED ? CONNECTED_AT : null,
                 null, null, NOW, 0);
     }

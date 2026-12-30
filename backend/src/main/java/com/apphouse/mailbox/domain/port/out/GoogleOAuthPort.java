@@ -7,7 +7,7 @@ import com.apphouse.mailbox.domain.model.OAuthTokens;
  */
 public interface GoogleOAuthPort {
 
-    String authorizationUrl(String state);
+    String authorizationUrl(String state, String loginHint);
 
     OAuthTokens exchangeAuthorizationCode(String code);
 

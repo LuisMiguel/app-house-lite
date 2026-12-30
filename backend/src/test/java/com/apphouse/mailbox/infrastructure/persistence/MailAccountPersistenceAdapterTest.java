@@ -47,6 +47,7 @@ class MailAccountPersistenceAdapterTest {
                     5L,
                     entity.getName(),
                     entity.getEmail(),
+                    entity.getDescription(),
                     entity.getGroupId(),
                     entity.getStatus(),
                     entity.getRefreshTokenEncrypted(),
@@ -64,6 +65,7 @@ class MailAccountPersistenceAdapterTest {
         verify(repository).saveAndFlush(captor.capture());
         assertThat(captor.getValue().getId()).isNull();
         assertThat(captor.getValue().getName()).isEqualTo("Mail");
+        assertThat(captor.getValue().getDescription()).isEqualTo("Desc");
         assertThat(captor.getValue().getGroupId()).isEqualTo(3L);
         assertThat(saved.id()).isEqualTo(5L);
         assertThat(saved.version()).isEqualTo(1);
@@ -194,11 +196,13 @@ class MailAccountPersistenceAdapterTest {
 
         assertThat(domain.id()).isEqualTo(11L);
         assertThat(domain.email()).isEqualTo("user@gmail.com");
+        assertThat(domain.description()).isEqualTo("Desc");
         assertThat(domain.refreshTokenEncrypted()).isEqualTo("encrypted-token");
         assertThat(domain.connectedAt()).isEqualTo(CONNECTED_AT);
         assertThat(domain.lastErrorAt()).isEqualTo(NOW);
         assertThat(domain.lastErrorMessage()).isEqualTo("MAIL_ACCOUNT_EMAIL_MISMATCH");
         assertThat(back.getId()).isEqualTo(11L);
+        assertThat(back.getDescription()).isEqualTo("Desc");
         assertThat(back.getGroupId()).isEqualTo(3L);
         assertThat(back.getStatus()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(back.getVersion()).isEqualTo(2);
@@ -207,13 +211,13 @@ class MailAccountPersistenceAdapterTest {
 
     private static MailAccount account() {
         return new MailAccount(
-                null, "Mail", "user@gmail.com", 3L, MailAccountStatus.PENDING_AUTH, null,
+                null, "Mail", "user@gmail.com", "Desc", 3L, MailAccountStatus.PENDING_AUTH, null,
                 null, null, null, NOW, 0);
     }
 
     private static MailAccountJpaEntity entity(Long id) {
         return new MailAccountJpaEntity(
-                id, "Mail", "user@gmail.com", 3L, MailAccountStatus.CONNECTED, "encrypted-token",
-                CONNECTED_AT, NOW, "MAIL_ACCOUNT_EMAIL_MISMATCH", NOW, 2);
+                id, "Mail", "user@gmail.com", "Desc", 3L, MailAccountStatus.CONNECTED,
+                "encrypted-token", CONNECTED_AT, NOW, "MAIL_ACCOUNT_EMAIL_MISMATCH", NOW, 2);
     }
 }

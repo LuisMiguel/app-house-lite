@@ -167,6 +167,7 @@ class MailFilterScheduledExecutionServiceTest {
 
     private static MailAccount account(Long id, MailAccountStatus status) {
         return new MailAccount(
-                id, "Cuenta " + id, null, 99L, status, null, null, null, null, NOW, 0);
+                id, "Cuenta " + id, "account" + id + "@example.com", null, 99L, status, null,
+                null, null, null, NOW, 0);
     }
 }

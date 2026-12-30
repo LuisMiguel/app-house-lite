@@ -591,7 +591,7 @@ class MailAttachmentDownloadServiceTest {
 
     private static MailAccount account(MailAccountStatus status) {
         return new MailAccount(
-                ACCOUNT_ID, "Mail", "user@example.com", GROUP_ID, status, "encrypted",
+                ACCOUNT_ID, "Mail", "user@example.com", null, GROUP_ID, status, "encrypted",
                 NOW.minusSeconds(100), null, null, NOW.minusSeconds(200), 1);
     }
 

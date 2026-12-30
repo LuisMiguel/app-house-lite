@@ -25,6 +25,7 @@ export interface MailAccount {
   readonly id: number;
   readonly name: string;
   readonly email: string | null;
+  readonly description: string | null;
   readonly groupId: number | null;
   readonly status: NormalizedMailAccountStatus;
   readonly connectedAt: string | null;
@@ -84,6 +85,7 @@ export function normalizeMailAccount(
     id,
     name: normalizeString(raw.name) ?? '',
     email: normalizeString(raw.email),
+    description: normalizeString(raw.description),
     groupId: isPositiveInteger(raw.groupId) ? raw.groupId : null,
     status: normalizeMailAccountStatus(raw.status),
     connectedAt: normalizeString(raw.connectedAt),
@@ -151,13 +153,13 @@ export function mailLastErrorHintKey(message: string | null | undefined): string
 }
 
 export function hasPreviousConnection(
-  account: Pick<MailAccount, 'email' | 'connectedAt'>,
+  account: Pick<MailAccount, 'connectedAt'>,
 ): boolean {
-  return account.email !== null || account.connectedAt !== null;
+  return account.connectedAt !== null;
 }
 
 export function editStatusOptions(
-  account: Pick<MailAccount, 'status' | 'email' | 'connectedAt'>,
+  account: Pick<MailAccount, 'status' | 'connectedAt'>,
 ): readonly MailAccountStatus[] {
   if (account.status === 'DISABLED') {
     return hasPreviousConnection(account)

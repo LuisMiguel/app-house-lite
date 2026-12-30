@@ -462,7 +462,7 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
                         + "FROM mail_account WHERE id = ?",
                 account.id());
         assertThat(row.get("status")).isEqualTo("ERROR");
-        assertThat(row.get("email")).isNull();
+        assertThat(row.get("email")).isEqualTo("mail-sync-it-rejected@example.com");
         assertThat(row.get("refresh_token_encrypted")).isEqualTo(encryptedBefore);
         assertThat(row.get("last_error_at")).isNotNull();
         assertThat(row.get("last_error_message"))
@@ -558,7 +558,7 @@ class MailSyncApiIntegrationTest extends PostgresTestSupport {
     private MailAccount saveAccount(
             String name, Long groupId, MailAccountStatus status, String encryptedToken) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, status, encryptedToken,
+                null, name, name + "@example.com", null, groupId, status, encryptedToken,
                 status == MailAccountStatus.CONNECTED ? NOW : null, null, null, NOW, 0));
     }
 

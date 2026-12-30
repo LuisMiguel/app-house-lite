@@ -155,7 +155,7 @@ public class GlobalExceptionHandler {
         return switch (constraintCode) {
             case "NotNull", "NotBlank", "NotEmpty" -> FieldErrorCode.REQUIRED;
             case "Size", "Min", "Max", "Length" -> FieldErrorCode.SIZE;
-            case "Pattern", "Email" -> FieldErrorCode.PATTERN;
+            case "Pattern", "Email", "ValidEmail" -> FieldErrorCode.PATTERN;
             default -> FieldErrorCode.INVALID_VALUE;
         };
     }

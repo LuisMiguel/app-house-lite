@@ -94,8 +94,8 @@ class MailFilterExecutionServiceTest {
                 .willReturn(context);
         filter = filter(1L, 10L, false);
         account = new MailAccount(
-                10L, "Factura luz", null, 99L, MailAccountStatus.CONNECTED, null, null, null,
-                null, NOW, 0);
+                10L, "Factura luz", "factura@example.com", null, 99L,
+                MailAccountStatus.CONNECTED, null, null, null, null, NOW, 0);
         given(filterRepository.findActiveById(1L)).willReturn(Optional.of(filter));
         given(accountRepository.findById(10L)).willReturn(Optional.of(account));
         manualRun = new MailFilterRun(

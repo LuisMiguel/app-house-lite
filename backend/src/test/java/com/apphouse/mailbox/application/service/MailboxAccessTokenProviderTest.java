@@ -113,7 +113,7 @@ class MailboxAccessTokenProviderTest {
 
     private static MailAccount account(String encryptedToken) {
         return new MailAccount(
-                7L, "Mail", "user@example.com", 3L, MailAccountStatus.CONNECTED,
+                7L, "Mail", "user@example.com", null, 3L, MailAccountStatus.CONNECTED,
                 encryptedToken, NOW.minusSeconds(10), null, null, NOW.minusSeconds(20), 1);
     }
 }

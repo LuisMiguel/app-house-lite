@@ -233,8 +233,8 @@ class MailAttachmentAutoDownloadServiceTest {
 
     private static MailAccount account(long id) {
         return new MailAccount(
-                id, "Mail", "user@example.com", 3L, MailAccountStatus.CONNECTED, "encrypted",
-                NOW.minusSeconds(100), null, null, NOW.minusSeconds(200), 1);
+                id, "Mail", "user@example.com", null, 3L, MailAccountStatus.CONNECTED,
+                "encrypted", NOW.minusSeconds(100), null, null, NOW.minusSeconds(200), 1);
     }
 
     private static MailFilter filter(long id, long accountId) {

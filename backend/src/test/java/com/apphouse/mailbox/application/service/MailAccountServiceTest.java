@@ -144,19 +144,23 @@ class MailAccountServiceTest {
         given(repository.save(any(MailAccount.class))).willAnswer(invocation -> {
             MailAccount input = invocation.getArgument(0);
             return new MailAccount(
-                    100L, input.name(), input.email(), input.groupId(), input.status(),
-                    input.refreshTokenEncrypted(), input.connectedAt(), input.lastErrorAt(),
-                    input.lastErrorMessage(), input.createdAt(), input.version());
+                    100L, input.name(), input.email(), input.description(), input.groupId(),
+                    input.status(), input.refreshTokenEncrypted(), input.connectedAt(),
+                    input.lastErrorAt(), input.lastErrorMessage(), input.createdAt(),
+                    input.version());
         });
 
         MailAccount created = service.createAccount(
-                admin.email(), new CreateMailAccountCommand("Team mail", CHILD.id()));
+                admin.email(),
+                new CreateMailAccountCommand(
+                        "Team mail", " Team@Example.com ", " Team description ", CHILD.id()));
 
         assertThat(created.id()).isEqualTo(100L);
         assertThat(created.name()).isEqualTo("Team mail");
         assertThat(created.groupId()).isEqualTo(CHILD.id());
         assertThat(created.status()).isEqualTo(MailAccountStatus.PENDING_AUTH);
-        assertThat(created.email()).isNull();
+        assertThat(created.email()).isEqualTo("team@example.com");
+        assertThat(created.description()).isEqualTo("Team description");
         assertThat(created.refreshTokenEncrypted()).isNull();
         assertThat(created.createdAt()).isEqualTo(NOW);
         assertThat(created.version()).isZero();
@@ -172,13 +176,14 @@ class MailAccountServiceTest {
                 .containsEntry("name", "Team mail")
                 .containsEntry("groupId", CHILD.id())
                 .containsEntry("status", "PENDING_AUTH")
-                .doesNotContainKeys("email", "refreshTokenEncrypted", "token");
+                .doesNotContainKeys("email", "description", "refreshTokenEncrypted", "token");
         assertThat(event.occurredAt()).isEqualTo(NOW);
     }
 
     @Test
     void createAccountEnforcesRoleScopeAndPrecedence() {
-        CreateMailAccountCommand command = new CreateMailAccountCommand("Mail", CHILD.id());
+        CreateMailAccountCommand command =
+                new CreateMailAccountCommand("Mail", "mail@example.com", null, CHILD.id());
 
         assertThatThrownBy(() -> service.createAccount(pending.email(), command))
                 .isInstanceOf(AuthenticationRequiredException.class);
@@ -187,17 +192,22 @@ class MailAccountServiceTest {
         assertThatThrownBy(() -> service.createAccount(noAccess.email(), command))
                 .isInstanceOf(ModuleInaccessibleException.class);
         assertThatThrownBy(() -> service.createAccount(
-                admin.email(), new CreateMailAccountCommand("Mail", OUTSIDE.id())))
+                admin.email(),
+                new CreateMailAccountCommand("Mail", "mail@example.com", null, OUTSIDE.id())))
                 .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.createAccount(
-                admin.email(), new CreateMailAccountCommand("Mail", 999L)))
+                admin.email(),
+                new CreateMailAccountCommand("Mail", "mail@example.com", null, 999L)))
                 .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.createAccount(reader.email(), command))
                 .isInstanceOf(WriteOperationForbiddenException.class);
         assertThatThrownBy(() -> service.createAccount(noGroupAdmin.email(), command))
                 .isInstanceOf(ScopeViolationException.class);
         assertThatThrownBy(() -> service.createAccount(rootAdmin.email(),
-                new CreateMailAccountCommand(" ", CHILD.id())))
+                new CreateMailAccountCommand(" ", "mail@example.com", null, CHILD.id())))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.createAccount(rootAdmin.email(),
+                new CreateMailAccountCommand("Mail", "not-an-email", null, CHILD.id())))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(repository, auditLogRecorder);
@@ -261,16 +271,20 @@ class MailAccountServiceTest {
         given(repository.save(any(MailAccount.class))).willAnswer(invocation -> {
             MailAccount input = invocation.getArgument(0);
             return new MailAccount(
-                    input.id(), input.name(), input.email(), input.groupId(), input.status(),
-                    input.refreshTokenEncrypted(), input.connectedAt(), input.lastErrorAt(),
-                    input.lastErrorMessage(), input.createdAt(), input.version() + 1);
+                    input.id(), input.name(), input.email(), input.description(), input.groupId(),
+                    input.status(), input.refreshTokenEncrypted(), input.connectedAt(),
+                    input.lastErrorAt(), input.lastErrorMessage(), input.createdAt(),
+                    input.version() + 1);
         });
 
         MailAccount updated = service.updateAccount(
                 admin.email(), 1L,
-                new UpdateMailAccountCommand("New", MailAccountStatus.DISABLED, 3));
+                new UpdateMailAccountCommand(
+                        "New", " New description ", MailAccountStatus.DISABLED, 3));
 
         assertThat(updated.name()).isEqualTo("New");
+        assertThat(updated.email()).isEqualTo(target.email());
+        assertThat(updated.description()).isEqualTo("New description");
         assertThat(updated.status()).isEqualTo(MailAccountStatus.DISABLED);
         assertThat(updated.version()).isEqualTo(4);
         AuditEvent event = capturedSingleAudit();
@@ -292,25 +306,31 @@ class MailAccountServiceTest {
         given(repository.findById(1L)).willReturn(Optional.of(target));
 
         MailAccount renamed = service.updateAccount(
-                admin.email(), 1L, new UpdateMailAccountCommand("Renamed", null, 0));
+                admin.email(), 1L,
+                new UpdateMailAccountCommand("Renamed", null, null, 0));
         assertThat(renamed.status()).isEqualTo(MailAccountStatus.PENDING_AUTH);
         assertThat(renamed.name()).isEqualTo("Renamed");
+        assertThat(renamed.description()).isNull();
+        assertThat(renamed.email()).isEqualTo(target.email());
 
         assertThatThrownBy(() -> service.updateAccount(
                 admin.email(), 1L,
-                new UpdateMailAccountCommand("Renamed", MailAccountStatus.CONNECTED, 1)))
+                new UpdateMailAccountCommand("Renamed", null, MailAccountStatus.CONNECTED, 1)))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> service.updateAccount(
-                reader.email(), 1L, new UpdateMailAccountCommand("Renamed", null, 1)))
+                reader.email(), 1L,
+                new UpdateMailAccountCommand("Renamed", null, null, 1)))
                 .isInstanceOf(WriteOperationForbiddenException.class);
         assertThatThrownBy(() -> service.updateAccount(
-                admin.email(), 999L, new UpdateMailAccountCommand("Renamed", null, 1)))
+                admin.email(), 999L,
+                new UpdateMailAccountCommand("Renamed", null, null, 1)))
                 .isInstanceOf(MailAccountNotFoundException.class);
 
         MailAccount outside = account(2L, "B", OUTSIDE.id(), MailAccountStatus.CONNECTED, "enc");
         given(repository.findById(2L)).willReturn(Optional.of(outside));
         assertThatThrownBy(() -> service.updateAccount(
-                admin.email(), 2L, new UpdateMailAccountCommand("New", null, 1)))
+                admin.email(), 2L,
+                new UpdateMailAccountCommand("New", null, null, 1)))
                 .isInstanceOf(ScopeViolationException.class);
     }
 
@@ -412,7 +432,8 @@ class MailAccountServiceTest {
                 .when(auditLogRecorder).record(any(AuditEvent.class));
 
         MailAccount created = service.createAccount(
-                admin.email(), new CreateMailAccountCommand("Team mail", CHILD.id()));
+                admin.email(),
+                new CreateMailAccountCommand("Team mail", "team@example.com", null, CHILD.id()));
 
         assertThat(created.name()).isEqualTo("Team mail");
         verify(repository).save(any(MailAccount.class));
@@ -421,7 +442,9 @@ class MailAccountServiceTest {
     @Test
     void createAccountUsesConfiguredClockAndGroupScope() {
         MailAccount created = service.createAccount(
-                rootAdmin.email(), new CreateMailAccountCommand("Root mail", OUTSIDE.id()));
+                rootAdmin.email(),
+                new CreateMailAccountCommand("Root mail", "root.mail@example.com", null,
+                        OUTSIDE.id()));
 
         assertThat(created.groupId()).isEqualTo(OUTSIDE.id());
         assertThat(created.createdAt()).isEqualTo(NOW);
@@ -454,6 +477,7 @@ class MailAccountServiceTest {
     private static MailAccount account(
             Long id, String name, Long groupId, MailAccountStatus status, String token) {
         return new MailAccount(
-                id, name, null, groupId, status, token, null, null, null, NOW, 0);
+                id, name, "account" + id + "@example.com", null, groupId, status, token, null,
+                null, null, NOW, 0);
     }
 }

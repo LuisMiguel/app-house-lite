@@ -412,7 +412,7 @@ class MailSyncServiceTest {
                         && !message.contains(REFRESH));
 
         given(mailAccountRepository.findById(ACCOUNT_ID)).willReturn(Optional.of(
-                new MailAccount(ACCOUNT_ID, "Mail", "user@example.com", GROUP_ID,
+                new MailAccount(ACCOUNT_ID, "Mail", "user@example.com", null, GROUP_ID,
                         MailAccountStatus.CONNECTED, null, NOW.minusSeconds(100),
                         null, null, NOW.minusSeconds(200), 1)));
         service.syncConnectedAccounts();
@@ -557,7 +557,7 @@ class MailSyncServiceTest {
     @Test
     void manualSyncRejectsNonConnectedAccountAndLockHeld() {
         given(mailAccountRepository.findById(ACCOUNT_ID)).willReturn(Optional.of(
-                new MailAccount(ACCOUNT_ID, "Mail", null, GROUP_ID,
+                new MailAccount(ACCOUNT_ID, "Mail", "user@example.com", null, GROUP_ID,
                         MailAccountStatus.PENDING_AUTH, null, null, null, null,
                         NOW.minusSeconds(100), 0)));
 
@@ -671,7 +671,7 @@ class MailSyncServiceTest {
 
     private static MailAccount connectedAccount(long id) {
         return new MailAccount(
-                id, "Mail", "user@example.com", GROUP_ID, MailAccountStatus.CONNECTED,
+                id, "Mail", "user@example.com", null, GROUP_ID, MailAccountStatus.CONNECTED,
                 ENCRYPTED, NOW.minusSeconds(1000), null, null, NOW.minusSeconds(2000), 1);
     }
 

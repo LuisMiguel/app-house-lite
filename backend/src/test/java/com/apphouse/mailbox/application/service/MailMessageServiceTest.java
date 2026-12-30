@@ -207,7 +207,7 @@ class MailMessageServiceTest {
 
     private static MailAccount account(Long id) {
         return new MailAccount(
-                id, "Mail", "user@example.com", GROUP_ID, MailAccountStatus.CONNECTED,
+                id, "Mail", "user@example.com", null, GROUP_ID, MailAccountStatus.CONNECTED,
                 "encrypted", NOW, null, null, NOW, 0);
     }
 

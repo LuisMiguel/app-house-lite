@@ -359,8 +359,8 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccount(String name) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, team.id(), MailAccountStatus.PENDING_AUTH, null, null, null,
-                null, NOW, 0));
+                null, name, name + "@example.com", null, team.id(),
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, NOW, 0));
     }
 
     private static MailMessageRecord message(Long accountId, String gmailMessageId, Instant date) {

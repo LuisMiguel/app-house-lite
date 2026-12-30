@@ -594,7 +594,8 @@ class MailFilterRunProcessorTest {
 
     private static MailAccount account(MailAccountStatus status) {
         return new MailAccount(
-                ACCOUNT_ID, "Cuenta", null, 99L, status, null, null, null, null, NOW, 0);
+                ACCOUNT_ID, "Cuenta", "account@example.com", null, 99L, status, null, null, null,
+                null, NOW, 0);
     }
 
     private static MailMessageRecord message(Long id) {

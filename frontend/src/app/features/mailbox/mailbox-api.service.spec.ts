@@ -21,6 +21,7 @@ const ACCOUNT: MailAccountResponse = {
   id: 5,
   name: 'Support',
   email: 'support@example.com',
+  description: 'Support mailbox',
   groupId: 2,
   status: 'CONNECTED',
   version: 3,
@@ -30,6 +31,7 @@ const ACCOUNT_2: MailAccountResponse = {
   id: 6,
   name: 'Billing',
   email: 'billing@example.com',
+  description: 'Billing mailbox',
   groupId: 2,
   status: 'CONNECTED',
   version: 1,
@@ -43,8 +45,18 @@ const PAGE: MailAccountPageResponse = {
   totalPages: 2,
 };
 
-const CREATE_BODY: CreateMailAccountRequest = { name: 'Support', groupId: 2 };
-const UPDATE_BODY: UpdateMailAccountRequest = { name: 'Support 2', status: 'DISABLED', version: 3 };
+const CREATE_BODY: CreateMailAccountRequest = {
+  name: 'Support',
+  email: 'support@example.com',
+  description: 'Support mailbox',
+  groupId: 2,
+};
+const UPDATE_BODY: UpdateMailAccountRequest = {
+  name: 'Support 2',
+  description: 'Updated description',
+  status: 'DISABLED',
+  version: 3,
+};
 const AUTHORIZATION: AuthorizationUrlResponse = {
   authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc',
 };

@@ -114,6 +114,7 @@ class MailFilterExecutionRejectionIntegrationTest extends PostgresTestSupport {
         MailAccount account = mailAccountRepository.save(new MailAccount(
                 null,
                 "mf-exec-reject-it-account",
+                "mf-exec-reject-it-account@example.com",
                 null,
                 scope.id(),
                 MailAccountStatus.CONNECTED,

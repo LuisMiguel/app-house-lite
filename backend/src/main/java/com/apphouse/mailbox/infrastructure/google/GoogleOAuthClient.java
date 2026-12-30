@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -47,20 +48,30 @@ public class GoogleOAuthClient implements GoogleOAuthPort {
     }
 
     @Override
-    public String authorizationUrl(String state) {
+    public String authorizationUrl(String state, String loginHint) {
         if (state == null || state.isBlank()) {
             throw new IllegalArgumentException("OAuth state is required");
         }
+        if (loginHint == null || loginHint.isBlank()) {
+            throw new IllegalArgumentException("OAuth login hint is required");
+        }
         return UriComponentsBuilder.fromUriString(AUTHORIZATION_ENDPOINT)
                 .queryParam("response_type", "code")
-                .queryParam("client_id", settings.clientId())
-                .queryParam("redirect_uri", settings.redirectUri())
-                .queryParam("scope", GMAIL_READONLY_SCOPE)
+                .queryParam("client_id", "{clientId}")
+                .queryParam("redirect_uri", "{redirectUri}")
+                .queryParam("scope", "{scope}")
                 .queryParam("access_type", "offline")
-                .queryParam("prompt", "consent")
-                .queryParam("state", state)
-                .build()
+                .queryParam("prompt", "{prompt}")
+                .queryParam("login_hint", "{loginHint}")
+                .queryParam("state", "{state}")
                 .encode()
+                .buildAndExpand(Map.of(
+                        "clientId", settings.clientId(),
+                        "redirectUri", settings.redirectUri(),
+                        "scope", GMAIL_READONLY_SCOPE,
+                        "prompt", "select_account consent",
+                        "loginHint", loginHint.trim(),
+                        "state", state))
                 .toUriString();
     }
 

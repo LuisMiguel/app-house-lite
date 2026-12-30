@@ -30,6 +30,9 @@ public class MailAccountJpaEntity {
     @Column(name = "email", length = 320)
     private String email;
 
+    @Column(name = "description", length = 500)
+    private String description;
+
     @Column(name = "group_id", nullable = false)
     private Long groupId;
 
@@ -64,6 +67,7 @@ public class MailAccountJpaEntity {
             Long id,
             String name,
             String email,
+            String description,
             Long groupId,
             MailAccountStatus status,
             String refreshTokenEncrypted,
@@ -75,6 +79,7 @@ public class MailAccountJpaEntity {
         this.id = id;
         this.name = name;
         this.email = email;
+        this.description = description;
         this.groupId = groupId;
         this.status = status;
         this.refreshTokenEncrypted = refreshTokenEncrypted;
@@ -95,6 +100,10 @@ public class MailAccountJpaEntity {
 
     public String getEmail() {
         return email;
+    }
+
+    public String getDescription() {
+        return description;
     }
 
     public Long getGroupId() {

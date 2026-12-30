@@ -13,6 +13,7 @@ import com.apphouse.mailbox.api.mapper.MailAccountResponseMapper;
 import com.apphouse.mailbox.domain.model.AuthorizeResult;
 import com.apphouse.mailbox.domain.model.CreateMailAccountCommand;
 import com.apphouse.mailbox.domain.model.MailAccount;
+import com.apphouse.mailbox.domain.model.MailAccountEmailDuplicatedException;
 import com.apphouse.mailbox.domain.model.MailAccountHasDataException;
 import com.apphouse.mailbox.domain.model.MailAccountInvalidStateException;
 import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
@@ -76,7 +77,9 @@ public class MailAccountController {
     @Operation(
             summary = "Crear una cuenta de correo",
             description = "Crea una cuenta de Gmail en estado PENDING_AUTH para un grupo del "
-                    + "subárbol visible del actor. Requiere rol ADMIN sobre el módulo 'mailbox'.",
+                    + "subárbol visible del actor con nombre, email obligatorio (normalizado a "
+                    + "minúsculas y único sin distinguir mayúsculas), descripción opcional y grupo. "
+                    + "Requiere rol ADMIN sobre el módulo 'mailbox'.",
             tags = "mailbox",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -109,6 +112,12 @@ public class MailAccountController {
             content = @Content(
                     mediaType = JSON,
                     schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "Ya existe una cuenta con ese email (MAIL_ACCOUNT_EMAIL_DUPLICATED)",
+            content = @Content(
+                    mediaType = JSON,
+                    schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     public MailAccountResponse create(
@@ -116,7 +125,11 @@ public class MailAccountController {
         try {
             MailAccount created = mailAccountUseCase.createAccount(
                     authentication.getName(),
-                    new CreateMailAccountCommand(request.name(), request.groupId()));
+                    new CreateMailAccountCommand(
+                            request.name(),
+                            request.email(),
+                            request.description(),
+                            request.groupId()));
             return responseMapper.toResponse(created);
         } catch (RuntimeException ex) {
             throw translate(ex);
@@ -204,10 +217,11 @@ public class MailAccountController {
 
     @Operation(
             summary = "Modificar una cuenta de correo",
-            description = "Modifica el nombre y, opcionalmente, el estado enviando la versión leída "
-                    + "previamente. Permite pasar a DISABLED desde cualquier estado y, desde "
-                    + "DISABLED, solo a CONNECTED con token o PENDING_AUTH sin token. Requiere rol "
-                    + "ADMIN sobre el módulo 'mailbox'.",
+            description = "Modifica el nombre, la descripción y, opcionalmente, el estado enviando "
+                    + "la versión leída previamente. El email es inmutable: si se envía se ignora. "
+                    + "Una descripción nula o vacía borra la descripción. Permite pasar a DISABLED "
+                    + "desde cualquier estado y, desde DISABLED, solo a CONNECTED con token o "
+                    + "PENDING_AUTH sin token. Requiere rol ADMIN sobre el módulo 'mailbox'.",
             tags = "mailbox",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -259,7 +273,10 @@ public class MailAccountController {
                     authentication.getName(),
                     id,
                     new UpdateMailAccountCommand(
-                            request.name(), request.status(), request.version()));
+                            request.name(),
+                            request.description(),
+                            request.status(),
+                            request.version()));
             return responseMapper.toResponse(updated);
         } catch (RuntimeException ex) {
             throw translate(ex);
@@ -312,8 +329,9 @@ public class MailAccountController {
     @Operation(
             summary = "Iniciar la autorización OAuth2 de Google",
             description = "Genera un state de un solo uso en la sesión y devuelve la URL de "
-                    + "consentimiento de Google con scope gmail.readonly, access_type=offline y "
-                    + "prompt=consent. Una cuenta DISABLED responde 409 "
+                    + "consentimiento de Google con scope gmail.readonly, access_type=offline, "
+                    + "prompt=select_account consent y login_hint con el email registrado de la "
+                    + "cuenta. Una cuenta DISABLED responde 409 "
                     + "MAIL_ACCOUNT_INVALID_STATE_TRANSITION. Requiere rol ADMIN sobre el módulo "
                     + "'mailbox'.",
             tags = "mailbox",
@@ -376,6 +394,9 @@ public class MailAccountController {
         }
         if (ex instanceof MailAccountInvalidStateException) {
             return new ApiException(ErrorCode.MAIL_ACCOUNT_INVALID_STATE_TRANSITION);
+        }
+        if (ex instanceof MailAccountEmailDuplicatedException) {
+            return new ApiException(ErrorCode.MAIL_ACCOUNT_EMAIL_DUPLICATED);
         }
         if (ex instanceof MailAccountHasDataException) {
             return new ApiException(ErrorCode.MAIL_ACCOUNT_HAS_DATA);

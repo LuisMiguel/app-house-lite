@@ -22,6 +22,7 @@ const ACCOUNT: MailAccountResponse = {
   id: 5,
   name: 'Support',
   email: 'support@example.com',
+  description: 'Support mailbox',
   groupId: 2,
   status: 'ERROR',
   createdAt: '2026-04-01T10:00:00Z',
@@ -84,6 +85,7 @@ describe('MailAccountDetailDialogComponent', () => {
     expect(text).toContain('Mail account details');
     expect(text).toContain('Support');
     expect(text).toContain('support@example.com');
+    expect(text).toContain('Support mailbox');
     expect(text).toContain('Operaciones');
     expect(text).toContain('Error');
     expect(text).toContain('The Gmail address returned does not match the one registered for the account.');
@@ -113,6 +115,7 @@ describe('MailAccountDetailDialogComponent', () => {
     const text = element.textContent ?? '';
     expect(text).toContain('No group');
     expect(text).toContain('Pending connection');
+    expect(element.textContent).toContain('Description');
     const status = element.querySelector('.app-mail-status');
     expect(status?.className).toBe('app-mail-status app-mail-status--neutral');
     const values = Array.from(element.querySelectorAll('dd')).map((dd) =>

@@ -87,7 +87,7 @@ public class MailAccountOAuthService implements MailAccountOAuthUseCase {
                     "A DISABLED mail account cannot start an authorization flow");
         }
         String state = oauthStateSession.createState(account.id(), context.actor().id());
-        return new AuthorizeResult(googleOAuthPort.authorizationUrl(state));
+        return new AuthorizeResult(googleOAuthPort.authorizationUrl(state, account.email()));
     }
 
     @Override
@@ -153,13 +153,7 @@ public class MailAccountOAuthService implements MailAccountOAuthUseCase {
                     MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR, now);
         }
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
-
-        Optional<MailAccount> existing = mailAccountRepository.findByEmailIgnoreCase(normalizedEmail);
-        if (existing.isPresent() && !existing.get().id().equals(account.id())) {
-            return errorKeepingConnection(
-                    actorId, account, MailAccountErrorReasons.MAIL_ACCOUNT_EMAIL_DUPLICATED, now);
-        }
-        if (account.email() != null && !account.email().equalsIgnoreCase(normalizedEmail)) {
+        if (!account.email().equalsIgnoreCase(normalizedEmail)) {
             return errorKeepingConnection(
                     actorId, account, MailAccountErrorReasons.MAIL_ACCOUNT_EMAIL_MISMATCH, now);
         }

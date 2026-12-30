@@ -374,38 +374,48 @@ relativas al mismo origen.
   generado (sin `HttpClient` en componentes), resuelve el token CSRF con `CsrfTokenService`
   (cookie o refresco único `GET /api/v1/ping`), envía `X-XSRF-TOKEN` en `POST`/`PUT`/`DELETE` y
   propaga el `HttpContext`. `mail-account.ts` concentra funciones puras tipadas: normalización
-  de `MailAccountResponse` (descarta cuentas sin id válido y degrada campos opcionales), estados
-  conocidos y tonos accesibles, clave traducida de estado (`mailbox.status.*`), último error
-  conocido (`mailbox.lastError.*` y explicación para duplicado/desajuste; un motivo desconocido
-  cae en mensaje genérico sin mostrar el código crudo), opciones de estado permitidas en edición
-  (`DISABLED` desde cualquier estado; desde `DISABLED`, `CONNECTED` o `PENDING_AUTH` según haya
-  conexión previa), claves `mailbox.status.*` de estados válidos para reconectar y clave de
-  versión `mail-account:<id>`. `MailAccountsPageComponent` (OnPush y signals) carga en paralelo
+  de `MailAccountResponse` (descarta cuentas sin id válido y degrada campos opcionales, incluida
+  `description` normalizada), estados conocidos y tonos accesibles, clave traducida de estado
+  (`mailbox.status.*`), último error conocido (`mailbox.lastError.*` y explicación para
+  duplicado/desajuste; un motivo desconocido cae en mensaje genérico sin mostrar el código
+  crudo), opciones de estado permitidas en edición (`DISABLED` desde cualquier estado; desde
+  `DISABLED`, `CONNECTED` o `PENDING_AUTH` según `hasPreviousConnection`, que depende solo de
+  `connectedAt`), claves `mailbox.status.*` de estados válidos para reconectar y clave de versión
+  `mail-account:<id>`. `MailAccountsPageComponent` (OnPush y signals) carga en paralelo
   `GET /api/v1/groups/tree` (fallo no bloquea: muestra «Grupo no disponible» o «Sin grupo») y
   `GET /api/v1/mailbox/accounts` con paginador de servidor (20 por defecto, opciones 10/20/50),
   estados de carga/vacío/error con reintento, aviso permanente `role="note"` de caducidad a 7 días
   si Google está en modo de pruebas, tabla Material en escritorio y tarjetas `<dl>` en móvil con
-  nombre, email (vacío si no conectada), grupo, estado con texto y color, fecha de conexión
-  (`LocalizedDatePipe`), último error con fecha en `ERROR` y acciones. Los enlaces «Correos»
+  nombre, email (normalizado; vacío si faltara), grupo, estado con texto y color, fecha de
+  conexión (`LocalizedDatePipe`), último error con fecha en `ERROR` y acciones. Los enlaces «Correos»
   apuntan a `/mantenimiento/correo/mensajes?account=<id>` (pantalla de HIST-031).
 - **Roles y acciones**: `canWrite('mailbox')` (solo `ADMIN`) muestra «Nueva cuenta», «Conectar»
   (`PENDING_AUTH`), «Reconectar» (`CONNECTED`/`ERROR`), «Editar» y «Eliminar»; `DISABLED` no
   ofrece conexión y `READER` solo ve «Detalle» y «Correos». El diálogo
   `MailAccountDetailDialogComponent` (`MatDialog`, `autoFocus: 'dialog'`, `restoreFocus: true`)
-  carga `GET /api/v1/mailbox/accounts/{id}` y muestra nombre, email, grupo, estado, fechas,
-  último error con fecha y enlace a correos, con estados de carga/error y reintento; se cierra
-  sin resultado si el error provoca navegación global (401, 403 distinto de CSRF o 404).
-- **Alta y edición**: `MailAccountFormDialogComponent` (Reactive Forms) valida nombre obligatorio
-  no blanco (máx. 120) y, en alta, grupo obligatorio con `UserGroupSelectComponent` y el árbol
-  visible (`GET /api/v1/groups/tree`); crea con `POST /api/v1/mailbox/accounts` (`{ name, groupId }`,
-  resultado `PENDING_AUTH`). En edición muestra selector de estado con las opciones válidas y
-  envía `PUT /api/v1/mailbox/accounts/{id}` con `version` de `EditVersionService` (clave
-  `mail-account:<id>`); un `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` se muestra traducido por el
-  interceptor. Ambos envían `FIELD_ERRORS_CONTROL` para marcar los `400 VALIDATION_ERROR` por
-  campo con `FieldErrorComponent`. Ante `409 OPTIMISTIC_LOCK_CONFLICT`, el callback
-  `OPTIMISTIC_LOCK_RELOAD` consulta `GET /api/v1/mailbox/accounts/{id}`, actualiza la versión en
-  `EditVersionService` y en el formulario, conserva los valores escritos y permite reintentar sin
-  cerrar el diálogo ni recargar la página. Los textos visibles se traducen.
+  carga `GET /api/v1/mailbox/accounts/{id}` y muestra nombre, email, descripción (con
+  `mailbox.values.empty` si es nula), grupo, estado, fechas, último error con fecha y enlace a
+  correos, con estados de carga/error y reintento; se cierra sin resultado si el error provoca
+  navegación global (401, 403 distinto de CSRF o 404).
+- **Alta y edición**: `MailAccountFormDialogComponent` (Reactive Forms) valida en cliente nombre
+  obligatorio no blanco (máx. 120), correo obligatorio (máx. 320 y formato con la misma regla
+  lineal del backend), descripción opcional (máx. 500) y, en alta, grupo obligatorio con
+  `UserGroupSelectComponent` y el árbol visible (`GET /api/v1/groups/tree`); crea con
+  `POST /api/v1/mailbox/accounts` (`{ name, email, description?, groupId }`, resultado
+  `PENDING_AUTH`; omite la descripción si está vacía). En edición precarga nombre, correo y
+  descripción: el correo se muestra como `readonly` con la ayuda `mailbox.form.emailReadonly`, no
+  tiene control de envío y nunca se manda; permite editar nombre, descripción y estado con las
+  opciones válidas y envía `PUT /api/v1/mailbox/accounts/{id}` con `{ name, description?, status,
+  version }` usando `version` de `EditVersionService` (clave `mail-account:<id>`); una descripción
+  vacía se omite para que el backend la borre. Un `409 MAIL_ACCOUNT_EMAIL_DUPLICATED` lo muestra
+  traducido el interceptor central y el diálogo permanece abierto conservando los valores; un
+  `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` se muestra traducido por el interceptor. Ambos envían
+  `FIELD_ERRORS_CONTROL` para marcar los `400 VALIDATION_ERROR` por campo (`name`, `email`,
+  `description`, `groupId`, `status`) con `FieldErrorComponent`. Ante `409
+  OPTIMISTIC_LOCK_CONFLICT`, el callback `OPTIMISTIC_LOCK_RELOAD` consulta
+  `GET /api/v1/mailbox/accounts/{id}`, actualiza la versión en `EditVersionService` y en el
+  formulario, conserva los valores escritos y permite reintentar sin cerrar el diálogo ni recargar
+  la página. Los textos visibles se traducen.
 - **Borrado con datos y refresco**: «Eliminar» pide confirmación con `ConfirmDialogService`
   (tono `warn`) y envía `DELETE /api/v1/mailbox/accounts/{id}` con `SILENCED_ERROR_CODES`
   (`MAIL_ACCOUNT_HAS_DATA`) en el `HttpContext` para evitar el aviso duplicado del interceptor. Si
@@ -431,27 +441,35 @@ relativas al mismo origen.
 - **Seguridad, i18n y pruebas**: no hay campos ni controles de contraseña ni token y no se leen,
   muestran ni almacenan tokens, contraseñas ni credenciales en estado, almacenamiento web, URL o
   logs. Añade `public/i18n/{es,en}/mailbox.json` (títulos, avisos, estados, motivos de error,
-  tabla/tarjetas, paginación, detalle, acciones, formulario, confirmaciones y textos de callback)
-  registrado en `FeatureTranslocoLoader` y `translation-catalog.spec.ts`; los códigos HTTP
-  `MAIL_ACCOUNT_*` siguen en `errors.json`. Las unitarias cubren `MailboxApiService`
-  (operaciones, CSRF y contexto), `mail-account.ts`, `ExternalNavigator`, `errorInterceptor` con
-  `SILENCED_ERROR_CODES`, `MailAccountsPageComponent` (carga, paginación, tabla/tarjetas, roles,
-  aviso permanente, callback con y sin causa, limpieza de URL, conectar/reconectar, URL inválida,
-  borrado con confirmación, `MAIL_ACCOUNT_HAS_DATA` ofreciendo deshabilitar o ya deshabilitada,
-  refresco sin recargar y página vacía), `MailAccountFormDialogComponent` (validaciones, límites,
-  grupo obligatorio, estados válidos, `400` por campo, `version`, conflicto con recarga que
-  conserva valores y cierre al navegar) y `MailAccountDetailDialogComponent`. `e2e/mailbox.spec.ts`
-  simula la API (`auth/me`, `me/modules`, `groups/tree`, `mailbox/accounts*`, cookie
-  `XSRF-TOKEN`) y Google interceptando `https://accounts.google.com/**` con `page.route` para
-  redirigir al callback local sin red externa: navegación desde el menú, listado en tabla y
-  tarjetas, aviso de 7 días, alta con validación y selector de grupo, conexión correcta con
-  resultado y URL limpia, consentimiento denegado, error con causa, email duplicado y desajuste
-  explicados, `ERROR` con motivo/fecha y «Reconectar», edición con `version` y conflicto optimista
-  con recarga, borrado con confirmación y borrado con datos ofreciendo deshabilitar y ya
-  deshabilitada, `READER` en solo lectura, sin rol en `mailbox` redirigido a `/forbidden` y menú
-  oculto, `404` a `/not-found`, enlace a correos, sin desbordamiento horizontal a 360 px, sin
-  campos de contraseña/token, axe sin violaciones graves/críticas y teclado/foco visible en
-  diálogos en `desktop-chromium` y `mobile-chromium`.
+  tabla/tarjetas, paginación, detalle, acciones, formulario —incluidas `mailbox.form.email`,
+  `mailbox.form.emailReadonly` y `mailbox.form.description`—, confirmaciones y textos de callback)
+  y `mailbox.detail.description`, registrados en `FeatureTranslocoLoader` y
+  `translation-catalog.spec.ts`; los códigos HTTP `MAIL_ACCOUNT_*` siguen en `errors.json` y
+  `errors.MAIL_ACCOUNT_EMAIL_DUPLICATED` tiene un texto válido para el alta y para el callback.
+  Las unitarias cubren `MailboxApiService` (operaciones, CSRF, contexto y cuerpos con `email` y
+  `description`), `mail-account.ts` (descripción normalizada y `hasPreviousConnection` por
+  `connectedAt`), `ExternalNavigator`, `errorInterceptor` con `SILENCED_ERROR_CODES`,
+  `MailAccountsPageComponent` (carga, paginación, tabla/tarjetas, roles, aviso permanente,
+  callback con y sin causa, limpieza de URL, conectar/reconectar, URL inválida, borrado con
+  confirmación, `MAIL_ACCOUNT_HAS_DATA` ofreciendo deshabilitar o ya deshabilitada, refresco sin
+  recargar y página vacía), `MailAccountFormDialogComponent` (validaciones, límites, correo
+  obligatorio y con formato, descripción opcional, grupo obligatorio, estados válidos, correo
+  `readonly` y payload sin `email` en edición, `400` por campo, `409 MAIL_ACCOUNT_EMAIL_DUPLICATED`
+  con diálogo abierto, `version`, conflicto con recarga que conserva valores y cierre al navegar)
+  y `MailAccountDetailDialogComponent` (descripción). `e2e/mailbox.spec.ts` simula la API
+  (`auth/me`, `me/modules`, `groups/tree`, `mailbox/accounts*`, cookie `XSRF-TOKEN`) y Google
+  interceptando `https://accounts.google.com/**` con `page.route` para redirigir al callback local
+  sin red externa: navegación desde el menú, listado en tabla y tarjetas, aviso de 7 días, alta
+  pidiendo nombre, correo y descripción con validación y selector de grupo, `400` por campo
+  (`email`/`description`), `409` de correo duplicado con el diálogo abierto, detalle con
+  descripción, conexión correcta con resultado y URL limpia, consentimiento denegado, error con
+  causa, email duplicado y desajuste explicados tras el callback, `ERROR` con motivo/fecha y
+  «Reconectar», edición con correo no editable, `version` y conflicto optimista con recarga,
+  borrado con confirmación y borrado con datos ofreciendo deshabilitar y ya deshabilitada, `READER`
+  en solo lectura, sin rol en `mailbox` redirigido a `/forbidden` y menú oculto, `404` a
+  `/not-found`, enlace a correos, sin desbordamiento horizontal a 360 px, sin campos de
+  contraseña/token, axe sin violaciones graves/críticas y teclado/foco visible en diálogos en
+  `desktop-chromium` y `mobile-chromium`.
 
 ## Pantalla de correos sincronizados
 
@@ -890,8 +908,9 @@ validaciones, paginación y conversiones de fecha), `audit-catalog`, `audit-diff
 desconocida y plegado móvil), `logs-page` (estado en URL, carga y respuestas obsoletas, estados,
 tabla/tarjetas, paginación de servidor, detalle y solo lectura) y `audit-detail-dialog`
 (metadatos, diff resaltado, sin valores y cierre). Las de `features/mailbox` cubren
-`MailboxApiService` (paginación de cuentas visibles, filtros, CSRF y `HttpContext`), `mail-account.ts`,
-`mail-message.ts`, `mail-messages-query.ts`, `ExternalNavigator`, `FileSaverService`,
+`MailboxApiService` (paginación de cuentas visibles, filtros, CSRF, `HttpContext` y cuerpos con
+`email`/`description`), `mail-account.ts` (descripción normalizada y `hasPreviousConnection` por
+`connectedAt`), `mail-message.ts`, `mail-messages-query.ts`, `ExternalNavigator`, `FileSaverService`,
 `error-body.ts`, `MailAccountsPageComponent`, `MailAccountFormDialogComponent`,
 `MailAccountDetailDialogComponent`, `MailMessagesPageComponent` y
 `MailMessageDetailDialogComponent`, además del token `SILENCED_ERROR_CODES` y los cuerpos `Blob`
@@ -982,14 +1001,16 @@ transiciones inválidas, conflicto con recarga y reintento, actualización sin r
 detalle, `POST`, `PUT` con `version`, `DELETE` con `MAIL_ACCOUNT_HAS_DATA` y `authorize`) con
 cookie `XSRF-TOKEN` e intercepta `https://accounts.google.com/**` con `page.route` para devolver
 la redirección local al callback (`result`/`account`) sin red externa: menú y listado en tabla o
-tarjetas, aviso permanente de 7 días, alta con validación y selector de grupo visible, conexión
-correcta con resultado y URL limpia, consentimiento denegado, error con causa, email duplicado y
-desajuste explicados, `ERROR` con motivo/fecha y «Reconectar», edición con `version` y conflicto
-optimista con recarga que conserva valores, borrado con confirmación y borrado con datos
-ofreciendo deshabilitar más aviso si ya está deshabilitada, `READER` en solo lectura con enlace a
-correos, sin rol en `mailbox` redirigido a `/forbidden` y menú oculto, `404` a `/not-found`, sin
-desbordamiento horizontal a 360 px, sin campos de contraseña/token y axe/teclado (foco visible en
-diálogos) en ambos proyectos.
+tarjetas, aviso permanente de 7 días, alta con validación, nombre, correo, descripción y selector
+de grupo visible, `400` por campo (`email`/`description`) conservando valores, `409
+MAIL_ACCOUNT_EMAIL_DUPLICATED` con el diálogo abierto, detalle con correo, descripción, grupo y
+estado, conexión correcta con resultado y URL limpia, consentimiento denegado, error con causa,
+email duplicado y desajuste explicados tras el callback, `ERROR` con motivo/fecha y «Reconectar»,
+edición con correo no editable, `version` y conflicto optimista con recarga que conserva valores,
+borrado con confirmación y borrado con datos ofreciendo deshabilitar más aviso si ya está
+deshabilitada, `READER` en solo lectura con enlace a correos, sin rol en `mailbox` redirigido a
+`/forbidden` y menú oculto, `404` a `/not-found`, sin desbordamiento horizontal a 360 px, sin
+campos de contraseña/token y axe/teclado (foco visible en diálogos) en ambos proyectos.
 `e2e/mail-messages.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules` (`ADMIN`,
 `READER` y `NO_ACCESS`), `GET /api/v1/mailbox/accounts*`, `GET /api/v1/mailbox/accounts/{id}/messages`
 con filtros y paginación, `sync-state`, `POST sync`, `GET /api/v1/mailbox/messages/{id}`,
