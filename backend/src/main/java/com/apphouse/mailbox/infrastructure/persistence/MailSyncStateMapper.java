@@ -13,7 +13,8 @@ public class MailSyncStateMapper {
                 entity.getWatermark(),
                 entity.getLastSyncAt(),
                 entity.getResult(),
-                entity.getNewMessagesCount());
+                entity.getNewMessagesCount(),
+                entity.getAttachmentsReconciledAt());
     }
 
     public MailSyncStateJpaEntity toEntity(MailSyncState state) {
@@ -22,6 +23,7 @@ public class MailSyncStateMapper {
                 state.watermark(),
                 state.lastSyncAt(),
                 state.result(),
-                state.newMessagesCount());
+                state.newMessagesCount(),
+                state.attachmentsReconciledAt());
     }
 }

@@ -31,4 +31,10 @@ public interface MailMessageRepository {
             Long accountId, Instant receivedFrom, Boolean hasAttachments, int page, int size);
 
     List<MailAttachmentRecord> findAttachmentsByMessageIds(List<Long> messageIds);
+
+    List<MailMessageRecord> findReconciliationCandidates(
+            Long accountId, Long afterId, int limit);
+
+    boolean reconcileMessageAttachments(
+            Long messageId, boolean hasAttachments, List<MailAttachmentRecord> attachments);
 }

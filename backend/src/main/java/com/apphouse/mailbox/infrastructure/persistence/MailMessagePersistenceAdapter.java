@@ -6,8 +6,11 @@ import com.apphouse.mailbox.domain.model.MailMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -114,5 +117,51 @@ public class MailMessagePersistenceAdapter implements MailMessageRepository {
         return attachmentRepository.findByMessageIdInOrderByIdAsc(messageIds).stream()
                 .map(attachmentMapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public List<MailMessageRecord> findReconciliationCandidates(
+            Long accountId, Long afterId, int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        Specification<MailMessageJpaEntity> specification =
+                MailMessageSpecifications.reconciliationCandidates(accountId, afterId);
+        PageRequest pageRequest = PageRequest.of(
+                0, limit, Sort.by(Sort.Order.asc("id")));
+        return messageRepository.findAll(specification, pageRequest).getContent().stream()
+                .map(messageMapper::toDomain)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public boolean reconcileMessageAttachments(
+            Long messageId, boolean hasAttachments, List<MailAttachmentRecord> attachments) {
+        Optional<MailMessageJpaEntity> existing = messageRepository.findById(messageId);
+        if (existing.isEmpty()) {
+            return false;
+        }
+        MailMessageJpaEntity message = existing.get();
+        message.updateHasAttachments(hasAttachments);
+        messageRepository.saveAndFlush(message);
+        if (attachments != null && !attachments.isEmpty()) {
+            Set<String> existingPartIds = new HashSet<>();
+            for (MailAttachmentJpaEntity attachment
+                    : attachmentRepository.findByMessageIdOrderByIdAsc(messageId)) {
+                existingPartIds.add(attachment.getPartId());
+            }
+            List<MailAttachmentJpaEntity> missing = new ArrayList<>();
+            for (MailAttachmentRecord attachment : attachments) {
+                if (attachment != null && existingPartIds.add(attachment.partId())) {
+                    missing.add(attachmentMapper.toEntity(attachment, messageId));
+                }
+            }
+            if (!missing.isEmpty()) {
+                attachmentRepository.saveAll(missing);
+                attachmentRepository.flush();
+            }
+        }
+        return true;
     }
 }

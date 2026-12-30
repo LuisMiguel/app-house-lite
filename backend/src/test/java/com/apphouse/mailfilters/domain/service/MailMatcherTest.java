@@ -417,5 +417,17 @@ class MailMatcherTest {
             }
             return result;
         }
+
+        @Override
+        public List<MailMessageRecord> findReconciliationCandidates(
+                Long accountId, Long afterId, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean reconcileMessageAttachments(
+                Long messageId, boolean hasAttachments, List<MailAttachmentRecord> attachments) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

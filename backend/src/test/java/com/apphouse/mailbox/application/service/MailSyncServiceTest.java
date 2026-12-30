@@ -3,6 +3,8 @@ package com.apphouse.mailbox.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -33,6 +35,7 @@ import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.model.MailAttachmentRecord;
 import com.apphouse.mailbox.domain.model.MailAttachmentStatus;
+import com.apphouse.mailbox.domain.model.MailMessage;
 import com.apphouse.mailbox.domain.model.MailMessagePart;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
@@ -133,6 +136,9 @@ class MailSyncServiceTest {
         given(mailMessageRepository.saveMessageWithAttachments(
                         any(MailMessageRecord.class), anyList()))
                 .willAnswer(invocation -> invocation.getArgument(0));
+        given(mailMessageRepository.findReconciliationCandidates(
+                        anyLong(), any(), anyInt()))
+                .willReturn(List.of());
         service = createService(executor, null);
     }
 
@@ -199,8 +205,11 @@ class MailSyncServiceTest {
         assertThat(state.lastSyncAt()).isEqualTo(NOW);
         assertThat(state.result()).isEqualTo(MailSyncResult.SUCCESS);
         assertThat(state.newMessagesCount()).isEqualTo(1);
+        assertThat(state.attachmentsReconciledAt()).isEqualTo(NOW);
         assertThat(locks.get(ACCOUNT_ID).isClosed()).isTrue();
         verify(mailAccountRepository, never()).save(any());
+        verify(mailMessageRepository).findReconciliationCandidates(ACCOUNT_ID, null, 100);
+        verify(mailboxGateway, never()).getMessage(anyString(), anyString());
     }
 
     @Test
@@ -636,6 +645,254 @@ class MailSyncServiceTest {
         given(mailAccountRepository.findById(ACCOUNT_ID)).willReturn(Optional.empty());
         assertThatThrownBy(() -> service.getSyncState(ACTOR, ACCOUNT_ID))
                 .isInstanceOf(MailAccountNotFoundException.class);
+    }
+
+    @Test
+    void newMessageHasAttachmentsIsDerivedFromExtractedPartsNotPayloadFlag() {
+        MailMessageSummary flaggedTrueNoParts = new MailMessageSummary(
+                "m-flag", "t1", "Subject", "sender@example.com",
+                List.of("to@example.com"), NOW.minusSeconds(20), "snippet", true,
+                List.of());
+        MailMessageSummary flaggedFalseWithRoot = new MailMessageSummary(
+                "m-root", "t2", "Subject", "sender@example.com",
+                List.of("to@example.com"), NOW.minusSeconds(10), "snippet", false,
+                List.of(new MailMessagePart(
+                        "root", "application/pdf", "root.pdf", 5L, "att-root", null)));
+        given(mailboxGateway.listMessages(eq(ACCESS), any(MailMessageQuery.class)))
+                .willReturn(new MailboxMessagePage(
+                        List.of(flaggedTrueNoParts, flaggedFalseWithRoot), null));
+
+        service.syncConnectedAccounts();
+
+        ArgumentCaptor<MailMessageRecord> records =
+                ArgumentCaptor.forClass(MailMessageRecord.class);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<MailAttachmentRecord>> attachments =
+                ArgumentCaptor.forClass(List.class);
+        verify(mailMessageRepository, times(2))
+                .saveMessageWithAttachments(records.capture(), attachments.capture());
+        assertThat(records.getAllValues())
+                .extracting(MailMessageRecord::gmailMessageId)
+                .containsExactly("m-flag", "m-root");
+        assertThat(records.getAllValues().get(0).hasAttachments()).isFalse();
+        assertThat(attachments.getAllValues().get(0)).isEmpty();
+        assertThat(records.getAllValues().get(1).hasAttachments()).isTrue();
+        assertThat(attachments.getAllValues().get(1))
+                .extracting(MailAttachmentRecord::partId)
+                .containsExactly("root");
+    }
+
+    @Test
+    void reconciliationExtractsAttachmentsUpdatesCandidatesAndMarksState() {
+        MailMessageRecord candidate = reconciliationCandidate(10L, "old-1");
+        given(mailSyncStateRepository.findByAccountId(ACCOUNT_ID)).willReturn(Optional.of(
+                new MailSyncState(ACCOUNT_ID, WATERMARK, NOW.minusSeconds(600),
+                        MailSyncResult.SUCCESS, 1)));
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, null, 100))
+                .willReturn(List.of(candidate));
+        given(mailboxGateway.getMessage(ACCESS, "old-1"))
+                .willReturn(gatewayMessage("old-1", List.of(new MailMessagePart(
+                        "root", "application/pdf", "secret-file.pdf", 10L, "att-root", null))));
+
+        service.syncConnectedAccounts();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<MailAttachmentRecord>> attachments =
+                ArgumentCaptor.forClass(List.class);
+        verify(mailMessageRepository).reconcileMessageAttachments(
+                eq(10L), eq(true), attachments.capture());
+        assertThat(attachments.getValue()).hasSize(1);
+        MailAttachmentRecord attachment = attachments.getValue().get(0);
+        assertThat(attachment.partId()).isEqualTo("root");
+        assertThat(attachment.filename()).isEqualTo("secret-file.pdf");
+        assertThat(attachment.gmailAttachmentId()).isEqualTo("att-root");
+        assertThat(attachment.status()).isEqualTo(MailAttachmentStatus.NOT_DOWNLOADED);
+        verify(mailMessageRepository, never())
+                .saveMessageWithAttachments(any(MailMessageRecord.class), anyList());
+        MailSyncState state = capturedState();
+        assertThat(state.attachmentsReconciledAt()).isEqualTo(NOW);
+        assertThat(state.watermark()).isEqualTo(WATERMARK);
+        assertThat(state.result()).isEqualTo(MailSyncResult.SUCCESS);
+        assertThat(state.newMessagesCount()).isZero();
+    }
+
+    @Test
+    void reconciliationIsSkippedAndMarkPreservedWhenMarkAlreadyPresent() {
+        Instant previousMark = NOW.minusSeconds(3600);
+        given(mailSyncStateRepository.findByAccountId(ACCOUNT_ID)).willReturn(Optional.of(
+                new MailSyncState(ACCOUNT_ID, WATERMARK, NOW.minusSeconds(600),
+                        MailSyncResult.SUCCESS, 1, previousMark)));
+
+        service.syncConnectedAccounts();
+
+        verify(mailMessageRepository, never())
+                .findReconciliationCandidates(anyLong(), any(), anyInt());
+        verify(mailboxGateway, never()).getMessage(anyString(), anyString());
+        MailSyncState state = capturedState();
+        assertThat(state.attachmentsReconciledAt()).isEqualTo(previousMark);
+        assertThat(state.watermark()).isEqualTo(WATERMARK);
+        assertThat(state.result()).isEqualTo(MailSyncResult.SUCCESS);
+    }
+
+    @Test
+    void reconciliationFailureIsIsolatedLeavesMarkNullAndRetriesNextSync() {
+        MailMessageRecord failing = reconciliationCandidate(1L, "old-fail");
+        MailMessageRecord good = reconciliationCandidate(2L, "old-good");
+        given(mailSyncStateRepository.findByAccountId(ACCOUNT_ID)).willReturn(Optional.of(
+                new MailSyncState(ACCOUNT_ID, WATERMARK, NOW.minusSeconds(600),
+                        MailSyncResult.SUCCESS, 1)));
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, null, 100))
+                .willReturn(List.of(failing, good));
+        given(mailboxGateway.getMessage(ACCESS, "old-fail"))
+                .willThrow(new IllegalStateException("secret-failure-detail"));
+        given(mailboxGateway.getMessage(ACCESS, "old-good"))
+                .willReturn(gatewayMessage("old-good", List.of(new MailMessagePart(
+                        "root", "application/pdf", "secret-file.pdf", 10L, "att-root", null))));
+        Logger logger = (Logger) LoggerFactory.getLogger(MailSyncService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            service.syncConnectedAccounts();
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        verify(mailMessageRepository, never())
+                .reconcileMessageAttachments(eq(1L), anyBoolean(), anyList());
+        verify(mailMessageRepository).reconcileMessageAttachments(
+                eq(2L), eq(true), anyList());
+        MailSyncState state = capturedState();
+        assertThat(state.attachmentsReconciledAt()).isNull();
+        assertThat(state.watermark()).isEqualTo(WATERMARK);
+        assertThat(state.result()).isEqualTo(MailSyncResult.SUCCESS);
+        String logs = appender.list.stream()
+                .map(ILoggingEvent::getFormattedMessage)
+                .reduce("", (left, right) -> left + "\n" + right);
+        assertThat(logs)
+                .contains("accountId=7")
+                .contains("gmailMessageId=old-fail")
+                .contains("IllegalStateException")
+                .doesNotContain("secret-failure-detail")
+                .doesNotContain("Secret subject")
+                .doesNotContain("secret-sender@example.com")
+                .doesNotContain("secret-recipient@example.com")
+                .doesNotContain("secret snippet")
+                .doesNotContain("secret-file.pdf")
+                .doesNotContain("secret body");
+
+        org.mockito.Mockito.doReturn(gatewayMessage("old-fail", List.of()))
+                .when(mailboxGateway).getMessage(ACCESS, "old-fail");
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, null, 100))
+                .willReturn(List.of(failing));
+        service.syncConnectedAccounts();
+
+        verify(mailMessageRepository).reconcileMessageAttachments(
+                eq(1L), eq(false), anyList());
+        assertThat(capturedState().attachmentsReconciledAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void reconciliationRunsIndependentlyOfNewMessageFailures() {
+        MailMessageRecord candidate = reconciliationCandidate(5L, "old-5");
+        given(mailSyncStateRepository.findByAccountId(ACCOUNT_ID)).willReturn(Optional.of(
+                new MailSyncState(ACCOUNT_ID, WATERMARK, NOW.minusSeconds(600),
+                        MailSyncResult.SUCCESS, 1)));
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, null, 100))
+                .willReturn(List.of(candidate));
+        given(mailboxGateway.getMessage(ACCESS, "old-5"))
+                .willReturn(gatewayMessage("old-5", List.of()));
+        MailMessageSummary newMessage = summary("new-1", WATERMARK.plusSeconds(30));
+        given(mailboxGateway.listMessages(eq(ACCESS), any(MailMessageQuery.class)))
+                .willReturn(new MailboxMessagePage(List.of(newMessage), null));
+        given(mailMessageRepository.saveMessageWithAttachments(
+                        any(MailMessageRecord.class), anyList()))
+                .willThrow(new IllegalStateException("db failure"));
+
+        service.syncConnectedAccounts();
+
+        MailSyncState state = capturedState();
+        assertThat(state.result()).isEqualTo(MailSyncResult.PARTIAL);
+        assertThat(state.newMessagesCount()).isZero();
+        assertThat(state.watermark()).isEqualTo(WATERMARK);
+        assertThat(state.attachmentsReconciledAt()).isEqualTo(NOW);
+        verify(mailMessageRepository).reconcileMessageAttachments(
+                eq(5L), eq(false), anyList());
+    }
+
+    @Test
+    void failedSyncsPreserveReconciliationMarkWithoutReconciling() {
+        Instant previousMark = NOW.minusSeconds(7200);
+        given(mailSyncStateRepository.findByAccountId(ACCOUNT_ID)).willReturn(Optional.of(
+                new MailSyncState(ACCOUNT_ID, WATERMARK, NOW.minusSeconds(600),
+                        MailSyncResult.SUCCESS, 1, previousMark)));
+        given(tokenCipher.decrypt(ENCRYPTED))
+                .willThrow(new TokenCipherException("decrypt failed"));
+
+        service.syncConnectedAccounts();
+
+        MailSyncState tokenFailed = capturedState();
+        assertThat(tokenFailed.result()).isEqualTo(MailSyncResult.FAILED);
+        assertThat(tokenFailed.attachmentsReconciledAt()).isEqualTo(previousMark);
+        assertThat(tokenFailed.watermark()).isEqualTo(WATERMARK);
+        verify(mailMessageRepository, never())
+                .findReconciliationCandidates(anyLong(), any(), anyInt());
+        verify(mailboxGateway, never()).getMessage(anyString(), anyString());
+
+        org.mockito.Mockito.doReturn(REFRESH).when(tokenCipher).decrypt(ENCRYPTED);
+        given(mailboxGateway.listMessages(eq(ACCESS), any(MailMessageQuery.class)))
+                .willThrow(new MailboxGatewayException("boom"));
+        service.syncConnectedAccounts();
+
+        MailSyncState listingFailed = capturedState();
+        assertThat(listingFailed.result()).isEqualTo(MailSyncResult.FAILED);
+        assertThat(listingFailed.attachmentsReconciledAt()).isEqualTo(previousMark);
+        assertThat(listingFailed.watermark()).isEqualTo(WATERMARK);
+        verify(mailMessageRepository, never())
+                .findReconciliationCandidates(anyLong(), any(), anyInt());
+        verify(mailboxGateway, never()).getMessage(anyString(), anyString());
+    }
+
+    @Test
+    void reconciliationUsesKeysetBatchesOfOneHundredCandidates() {
+        List<MailMessageRecord> firstBatch = new ArrayList<>();
+        for (long id = 1; id <= 100; id++) {
+            firstBatch.add(reconciliationCandidate(id, "old-" + id));
+        }
+        MailMessageRecord last = reconciliationCandidate(150L, "old-150");
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, null, 100))
+                .willReturn(firstBatch);
+        given(mailMessageRepository.findReconciliationCandidates(ACCOUNT_ID, 100L, 100))
+                .willReturn(List.of(last));
+        given(mailboxGateway.getMessage(eq(ACCESS), anyString()))
+                .willAnswer(invocation -> gatewayMessage(
+                        invocation.getArgument(1), List.of()));
+
+        service.syncConnectedAccounts();
+
+        verify(mailMessageRepository, times(2))
+                .findReconciliationCandidates(anyLong(), any(), anyInt());
+        verify(mailMessageRepository).findReconciliationCandidates(ACCOUNT_ID, 100L, 100);
+        verify(mailboxGateway, times(101)).getMessage(eq(ACCESS), anyString());
+        verify(mailMessageRepository, times(101))
+                .reconcileMessageAttachments(anyLong(), eq(false), anyList());
+        assertThat(capturedState().attachmentsReconciledAt()).isEqualTo(NOW);
+    }
+
+    private static MailMessageRecord reconciliationCandidate(long id, String gmailMessageId) {
+        return new MailMessageRecord(
+                id, ACCOUNT_ID, gmailMessageId, "thread-" + gmailMessageId,
+                "secret-sender@example.com", List.of("secret-recipient@example.com"),
+                "Secret subject", NOW.minusSeconds(1000), NOW.minusSeconds(900), false,
+                "secret snippet");
+    }
+
+    private static MailMessage gatewayMessage(String gmailMessageId, List<MailMessagePart> parts) {
+        return new MailMessage(
+                gmailMessageId, "thread-" + gmailMessageId, "Secret subject",
+                "secret-sender@example.com", List.of("secret-recipient@example.com"),
+                NOW.minusSeconds(1000), "secret snippet", !parts.isEmpty(), "secret body",
+                parts);
     }
 
     private MailSyncService createService(MailSyncAsyncExecutor asyncExecutor, Instant startDate) {

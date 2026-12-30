@@ -10,7 +10,8 @@ public record MailSyncState(
         Instant watermark,
         Instant lastSyncAt,
         MailSyncResult result,
-        int newMessagesCount) {
+        int newMessagesCount,
+        Instant attachmentsReconciledAt) {
 
     public MailSyncState {
         if (accountId == null) {
@@ -26,6 +27,36 @@ public record MailSyncState(
             throw new IllegalArgumentException(
                     "Mail sync state newMessagesCount must be greater than or equal to 0");
         }
+    }
+
+    public MailSyncState(
+            Long accountId,
+            Instant watermark,
+            Instant lastSyncAt,
+            MailSyncResult result,
+            int newMessagesCount) {
+        this(accountId, watermark, lastSyncAt, result, newMessagesCount, null);
+    }
+
+    /**
+     * Registra el resultado de una sincronización conservando la marca de reconciliación previa.
+     */
+    public MailSyncState withOutcome(
+            Instant newWatermark,
+            Instant newLastSyncAt,
+            MailSyncResult newResult,
+            int newMessages) {
+        return new MailSyncState(
+                accountId, newWatermark, newLastSyncAt, newResult, newMessages,
+                attachmentsReconciledAt);
+    }
+
+    /**
+     * Marca la reconciliación de adjuntos como completada en la fecha indicada.
+     */
+    public MailSyncState withAttachmentsReconciledAt(Instant reconciledAt) {
+        return new MailSyncState(
+                accountId, watermark, lastSyncAt, result, newMessagesCount, reconciledAt);
     }
 
     @Override

@@ -485,6 +485,52 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
         }
     }
 
+    @Test
+    void v14AddsNullableAttachmentsReconciledAtToMailSyncState() throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "14");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '14' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(columnDataType(connection, "mail_sync_state",
+                        "attachments_reconciled_at"))
+                        .isEqualTo("timestamp with time zone");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name = 'mail_sync_state' "
+                                + "AND column_name = 'attachments_reconciled_at' "
+                                + "AND is_nullable = 'YES' "
+                                + "AND column_default IS NULL"))
+                        .isEqualTo(1);
+
+                long groupId = insertGroup(connection, "hist039-v14-group");
+                long accountId = insertMailAccount(connection, "hist039-v14-account", groupId);
+                execute(connection,
+                        "INSERT INTO mail_sync_state "
+                                + "(account_id, last_sync_at, result, new_messages_count) "
+                                + "VALUES (" + accountId
+                                + ", CURRENT_TIMESTAMP, 'SUCCESS', 0)");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_sync_state WHERE account_id = " + accountId
+                                + " AND attachments_reconciled_at IS NULL"))
+                        .isEqualTo(1);
+                execute(connection,
+                        "UPDATE mail_sync_state SET attachments_reconciled_at = CURRENT_TIMESTAMP "
+                                + "WHERE account_id = " + accountId);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM mail_sync_state WHERE account_id = " + accountId
+                                + " AND attachments_reconciled_at IS NOT NULL"))
+                        .isEqualTo(1);
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
     private static void migrate(String schema, String target) {
         Flyway.configure()
                 .dataSource(postgres().getJdbcUrl(), postgres().getUsername(),

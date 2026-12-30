@@ -30,6 +30,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 public class GmailMailboxGateway implements MailboxGateway {
 
     static final String BASE_URL = "https://gmail.googleapis.com/gmail/v1";
+    static final String ROOT_PART_ID = "root";
     private static final int HTTP_UNAUTHORIZED = 401;
     private static final int HTTP_FORBIDDEN = 403;
 
@@ -62,9 +63,9 @@ public class GmailMailboxGateway implements MailboxGateway {
                 if (ref == null || !hasText(ref.id())) {
                     continue;
                 }
-                GmailMessageResponse metadata = get(
-                        accessToken, metadataUri(ref.id()), GmailMessageResponse.class);
-                messages.add(toSummary(metadata, ref));
+                GmailMessageResponse message = get(
+                        accessToken, fullMessageUri(ref.id()), GmailMessageResponse.class);
+                messages.add(toSummary(message, ref));
             }
         }
         return new MailboxMessagePage(messages, blankToNull(response.nextPageToken()));
@@ -146,20 +147,6 @@ public class GmailMailboxGateway implements MailboxGateway {
         }
     }
 
-    private static URI metadataUri(String messageId) {
-        return UriComponentsBuilder
-                .fromUriString(BASE_URL)
-                .pathSegment("users", "me", "messages", messageId)
-                .queryParam("format", "metadata")
-                .queryParam("metadataHeaders", "Subject")
-                .queryParam("metadataHeaders", "From")
-                .queryParam("metadataHeaders", "To")
-                .queryParam("metadataHeaders", "Date")
-                .build()
-                .encode()
-                .toUri();
-    }
-
     private static URI fullMessageUri(String messageId) {
         return UriComponentsBuilder
                 .fromUriString(BASE_URL)
@@ -204,33 +191,57 @@ public class GmailMailboxGateway implements MailboxGateway {
     }
 
     private static List<MailMessagePart> mapParts(PayloadResponse payload) {
-        if (payload == null || payload.parts() == null || payload.parts().isEmpty()) {
+        return mapParts(payload, true);
+    }
+
+    private static List<MailMessagePart> mapParts(PayloadResponse payload, boolean includeRoot) {
+        if (payload == null) {
+            return List.of();
+        }
+        List<MailMessagePart> parts = new ArrayList<>();
+        if (includeRoot && isAttachment(payload)) {
+            String partId = hasText(payload.partId())
+                    ? payload.partId()
+                    : ROOT_PART_ID;
+            parts.add(toPart(payload, partId));
+        }
+        parts.addAll(mapChildParts(payload));
+        return List.copyOf(parts);
+    }
+
+    private static List<MailMessagePart> mapChildParts(PayloadResponse payload) {
+        if (payload.parts() == null || payload.parts().isEmpty()) {
             return List.of();
         }
         return payload.parts().stream()
-                .map(GmailMailboxGateway::toPart)
+                .map(child -> toPart(child, blankToNull(child.partId())))
                 .toList();
     }
 
-    private static MailMessagePart toPart(PayloadResponse payload) {
+    private static MailMessagePart toPart(PayloadResponse payload, String partId) {
         BodyResponse body = payload.body();
         long size = body != null && body.size() != null ? body.size() : 0L;
         String attachmentId = body == null ? null : blankToNull(body.attachmentId());
         return new MailMessagePart(
-                blankToNull(payload.partId()),
+                partId,
                 blankToNull(payload.mimeType()),
                 blankToNull(payload.filename()),
                 size,
                 attachmentId,
-                mapParts(payload));
+                mapParts(payload, false));
+    }
+
+    private static boolean isAttachment(PayloadResponse payload) {
+        return payload != null
+                && (hasText(payload.filename())
+                        || (payload.body() != null && hasText(payload.body().attachmentId())));
     }
 
     private static boolean hasAttachments(PayloadResponse payload) {
         if (payload == null) {
             return false;
         }
-        if (hasText(payload.filename())
-                || (payload.body() != null && hasText(payload.body().attachmentId()))) {
+        if (isAttachment(payload)) {
             return true;
         }
         if (payload.parts() != null) {
@@ -284,12 +295,22 @@ public class GmailMailboxGateway implements MailboxGateway {
         if (payload == null) {
             return null;
         }
+        if (ROOT_PART_ID.equals(partId)) {
+            return payload;
+        }
+        return findPartInTree(payload, partId);
+    }
+
+    private static PayloadResponse findPartInTree(PayloadResponse payload, String partId) {
+        if (payload == null) {
+            return null;
+        }
         if (partId.equals(payload.partId())) {
             return payload;
         }
         if (payload.parts() != null) {
             for (PayloadResponse child : payload.parts()) {
-                PayloadResponse found = findPart(child, partId);
+                PayloadResponse found = findPartInTree(child, partId);
                 if (found != null) {
                     return found;
                 }

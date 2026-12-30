@@ -10,6 +10,7 @@ import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.model.MailAttachmentRecord;
 import com.apphouse.mailbox.domain.model.MailAttachmentStatus;
+import com.apphouse.mailbox.domain.model.MailMessage;
 import com.apphouse.mailbox.domain.model.MailMessagePart;
 import com.apphouse.mailbox.domain.model.MailboxMessagePage;
 import com.apphouse.mailbox.domain.model.MailMessageQuery;
@@ -50,6 +51,7 @@ public class MailSyncService implements MailSyncUseCase {
     private static final Logger log = LoggerFactory.getLogger(MailSyncService.class);
     private static final String MODULE_CODE = DeclaredModule.MAILBOX.code();
     private static final int PAGE_SIZE = 500;
+    private static final int RECONCILIATION_BATCH_SIZE = 100;
     private static final String REASON_LOCK_HELD = "lock-held";
     private static final String REASON_NOT_CONNECTED = "not-connected";
     private static final String REASON_TOKEN_UNAVAILABLE = "token-unavailable";
@@ -192,7 +194,7 @@ public class MailSyncService implements MailSyncUseCase {
                 case AUTH_REJECTED -> {
                     markAccountError(
                             account, MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED, now);
-                    saveFailedState(accountId, previousWatermark, now);
+                    saveFailedState(accountId, previousState, previousWatermark, now);
                     log.warn(
                             "Mail sync finished accountId={} result={} reason={}",
                             accountId,
@@ -200,7 +202,7 @@ public class MailSyncService implements MailSyncUseCase {
                             REASON_AUTH_REJECTED);
                 }
                 case TOKEN_UNAVAILABLE -> {
-                    saveFailedState(accountId, previousWatermark, now);
+                    saveFailedState(accountId, previousState, previousWatermark, now);
                     log.warn(
                             "Mail sync finished accountId={} result={} reason={}",
                             accountId,
@@ -208,7 +210,7 @@ public class MailSyncService implements MailSyncUseCase {
                             REASON_TOKEN_UNAVAILABLE);
                 }
                 case REFRESH_FAILED -> {
-                    saveFailedState(accountId, previousWatermark, now);
+                    saveFailedState(accountId, previousState, previousWatermark, now);
                     log.warn(
                             "Mail sync finished accountId={} result={} reason={}",
                             accountId,
@@ -227,7 +229,7 @@ public class MailSyncService implements MailSyncUseCase {
             collectSummaries(accessToken, search, summaries);
         } catch (GoogleAuthRejectedException ex) {
             markAccountError(account, MailAccountErrorReasons.MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED, now);
-            saveFailedState(accountId, previousWatermark, now);
+            saveFailedState(accountId, previousState, previousWatermark, now);
             log.warn(
                     "Mail sync finished accountId={} result={} reason={}",
                     accountId,
@@ -235,7 +237,7 @@ public class MailSyncService implements MailSyncUseCase {
                     REASON_AUTH_REJECTED);
             return;
         } catch (RuntimeException ex) {
-            saveFailedState(accountId, previousWatermark, now);
+            saveFailedState(accountId, previousState, previousWatermark, now);
             log.warn(
                     "Mail sync finished accountId={} result={} reason={} cause={}",
                     accountId,
@@ -243,6 +245,11 @@ public class MailSyncService implements MailSyncUseCase {
                     REASON_LISTING_FAILED,
                     ex.getClass().getSimpleName());
             return;
+        }
+
+        boolean reconciledNow = false;
+        if (previousState.map(MailSyncState::attachmentsReconciledAt).orElse(null) == null) {
+            reconciledNow = reconcileExistingMessages(accountId, accessToken);
         }
 
         List<MailMessageSummary> candidates = summaries.stream()
@@ -268,9 +275,10 @@ public class MailSyncService implements MailSyncUseCase {
                                 accountId, summary.messageId())) {
                     continue;
                 }
-                MailMessageRecord record = toRecord(accountId, summary, now);
-                List<MailAttachmentRecord> attachments =
-                        extractAttachments(accountId, summary);
+                List<MailAttachmentRecord> attachments = extractAttachments(
+                        accountId, summary.messageId(), summary.parts());
+                MailMessageRecord record = toRecord(
+                        accountId, summary, now, !attachments.isEmpty());
                 mailMessageRepository.saveMessageWithAttachments(record, attachments);
                 newMessages++;
                 if (!watermarkFrozen) {
@@ -288,8 +296,18 @@ public class MailSyncService implements MailSyncUseCase {
         }
 
         MailSyncResult result = failedMessages > 0 ? MailSyncResult.PARTIAL : MailSyncResult.SUCCESS;
-        mailSyncStateRepository.save(
-                new MailSyncState(accountId, safeWatermark, now, result, newMessages));
+        MailSyncState newState;
+        if (previousState.isPresent()) {
+            newState = previousState.get().withOutcome(
+                    safeWatermark, now, result, newMessages);
+        } else {
+            newState = new MailSyncState(
+                    accountId, safeWatermark, now, result, newMessages);
+        }
+        if (reconciledNow) {
+            newState = newState.withAttachmentsReconciledAt(now);
+        }
+        mailSyncStateRepository.save(newState);
         log.info(
                 "Mail sync finished accountId={} result={} newMessagesCount={} failedMessages={}",
                 accountId,
@@ -298,9 +316,77 @@ public class MailSyncService implements MailSyncUseCase {
                 failedMessages);
     }
 
-    private void saveFailedState(Long accountId, Instant previousWatermark, Instant now) {
-        mailSyncStateRepository.save(
-                new MailSyncState(accountId, previousWatermark, now, MailSyncResult.FAILED, 0));
+    private boolean reconcileExistingMessages(Long accountId, String accessToken) {
+        int reconciledCount = 0;
+        int failedCount = 0;
+        Long afterId = null;
+        while (true) {
+            List<MailMessageRecord> batch;
+            try {
+                batch = mailMessageRepository.findReconciliationCandidates(
+                        accountId, afterId, RECONCILIATION_BATCH_SIZE);
+            } catch (RuntimeException ex) {
+                log.warn(
+                        "Mail sync could not load attachment reconciliation candidates "
+                                + "accountId={} cause={}",
+                        accountId,
+                        ex.getClass().getSimpleName());
+                return false;
+            }
+            if (batch == null || batch.isEmpty()) {
+                break;
+            }
+            Long lastId = null;
+            for (MailMessageRecord candidate : batch) {
+                if (candidate == null || candidate.id() == null) {
+                    continue;
+                }
+                lastId = candidate.id();
+                reconciledCount++;
+                try {
+                    MailMessage message = mailboxGateway.getMessage(
+                            accessToken, candidate.gmailMessageId());
+                    List<MailAttachmentRecord> attachments = extractAttachments(
+                            accountId,
+                            candidate.gmailMessageId(),
+                            message == null ? List.of() : message.parts());
+                    mailMessageRepository.reconcileMessageAttachments(
+                            candidate.id(), !attachments.isEmpty(), attachments);
+                } catch (RuntimeException ex) {
+                    failedCount++;
+                    log.warn(
+                            "Mail sync failed to reconcile message accountId={} "
+                                    + "gmailMessageId={} cause={}",
+                            accountId,
+                            candidate.gmailMessageId(),
+                            ex.getClass().getSimpleName());
+                }
+            }
+            if (lastId == null || batch.size() < RECONCILIATION_BATCH_SIZE) {
+                break;
+            }
+            afterId = lastId;
+        }
+        log.info(
+                "Mail sync attachment reconciliation finished accountId={} candidates={} "
+                        + "failed={}",
+                accountId,
+                reconciledCount,
+                failedCount);
+        return failedCount == 0;
+    }
+
+    private void saveFailedState(
+            Long accountId,
+            Optional<MailSyncState> previousState,
+            Instant previousWatermark,
+            Instant now) {
+        MailSyncState state = previousState
+                .map(previous -> previous.withOutcome(
+                        previousWatermark, now, MailSyncResult.FAILED, 0))
+                .orElseGet(() -> new MailSyncState(
+                        accountId, previousWatermark, now, MailSyncResult.FAILED, 0));
+        mailSyncStateRepository.save(state);
     }
 
     private void markAccountError(MailAccount account, String reason, Instant now) {
@@ -363,7 +449,7 @@ public class MailSyncService implements MailSyncUseCase {
     }
 
     private static MailMessageRecord toRecord(
-            Long accountId, MailMessageSummary summary, Instant now) {
+            Long accountId, MailMessageSummary summary, Instant now, boolean hasAttachments) {
         return new MailMessageRecord(
                 null,
                 accountId,
@@ -374,15 +460,14 @@ public class MailSyncService implements MailSyncUseCase {
                 summary.subject(),
                 summary.receivedAt(),
                 now,
-                summary.hasAttachments(),
+                hasAttachments,
                 summary.snippet());
     }
 
     private List<MailAttachmentRecord> extractAttachments(
-            Long accountId, MailMessageSummary summary) {
+            Long accountId, String gmailMessageId, List<MailMessagePart> parts) {
         List<MailAttachmentRecord> attachments = new ArrayList<>();
-        collectAttachments(
-                summary.parts(), accountId, summary.messageId(), attachments);
+        collectAttachments(parts, accountId, gmailMessageId, attachments);
         return attachments;
     }
 

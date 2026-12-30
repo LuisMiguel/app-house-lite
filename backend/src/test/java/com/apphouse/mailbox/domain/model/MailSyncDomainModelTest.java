@@ -97,6 +97,35 @@ class MailSyncDomainModelTest {
     }
 
     @Test
+    void syncStatePreservesAttachmentsReconciledAtAcrossOutcomeTransitions() {
+        Instant reconciled = NOW.minusSeconds(30);
+        MailSyncState state = new MailSyncState(
+                1L, NOW.minusSeconds(60), NOW, MailSyncResult.SUCCESS, 2, reconciled);
+
+        assertThat(state.attachmentsReconciledAt()).isEqualTo(reconciled);
+        assertThat(state.toString()).doesNotContain("attachmentsReconciledAt");
+
+        MailSyncState outcome = state.withOutcome(
+                NOW.minusSeconds(10), NOW.plusSeconds(60), MailSyncResult.FAILED, 0);
+        assertThat(outcome.watermark()).isEqualTo(NOW.minusSeconds(10));
+        assertThat(outcome.lastSyncAt()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(outcome.result()).isEqualTo(MailSyncResult.FAILED);
+        assertThat(outcome.newMessagesCount()).isZero();
+        assertThat(outcome.attachmentsReconciledAt()).isEqualTo(reconciled);
+
+        Instant newReconciled = NOW.plusSeconds(120);
+        MailSyncState marked = outcome.withAttachmentsReconciledAt(newReconciled);
+        assertThat(marked.attachmentsReconciledAt()).isEqualTo(newReconciled);
+        assertThat(marked.watermark()).isEqualTo(outcome.watermark());
+        assertThat(marked.lastSyncAt()).isEqualTo(outcome.lastSyncAt());
+        assertThat(marked.result()).isEqualTo(outcome.result());
+        assertThat(marked.newMessagesCount()).isEqualTo(outcome.newMessagesCount());
+        assertThat(marked.withAttachmentsReconciledAt(null).attachmentsReconciledAt()).isNull();
+        assertThat(new MailSyncState(1L, null, NOW, MailSyncResult.SUCCESS, 0)
+                .attachmentsReconciledAt()).isNull();
+    }
+
+    @Test
     void syncStateAndViewValidateFields() {
         MailSyncState state = new MailSyncState(
                 1L, NOW.minusSeconds(60), NOW, MailSyncResult.SUCCESS, 2);
