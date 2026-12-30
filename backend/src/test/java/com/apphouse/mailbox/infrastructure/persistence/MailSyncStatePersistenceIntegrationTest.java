@@ -90,6 +90,27 @@ class MailSyncStatePersistenceIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void persistsAttachmentsReconciledAtAndPreservesItWhenRecordingLaterOutcome() {
+        MailAccount account = saveAccount("mail-sync-it-account-reconciled");
+        Instant reconciled = NOW.minusSeconds(300);
+
+        MailSyncState marked = mailSyncStateRepository.save(new MailSyncState(
+                account.id(), WATERMARK, NOW, MailSyncResult.SUCCESS, 3, reconciled));
+        assertThat(marked.attachmentsReconciledAt()).isEqualTo(reconciled);
+        assertThat(mailSyncStateRepository.findByAccountId(account.id())).contains(marked);
+        java.sql.Timestamp stored = jdbcTemplate.queryForObject(
+                "SELECT attachments_reconciled_at FROM mail_sync_state WHERE account_id = ?",
+                java.sql.Timestamp.class, account.id());
+        assertThat(stored.toInstant()).isEqualTo(reconciled);
+
+        MailSyncState outcome = marked.withOutcome(
+                WATERMARK.plusSeconds(60), NOW.plusSeconds(120), MailSyncResult.FAILED, 0);
+        MailSyncState saved = mailSyncStateRepository.save(outcome);
+        assertThat(saved.attachmentsReconciledAt()).isEqualTo(reconciled);
+        assertThat(mailSyncStateRepository.findByAccountId(account.id())).contains(saved);
+    }
+
+    @Test
     void enforcesForeignKeyChecksAndCascadesOnAccountDeletion() {
         assertThatThrownBy(() -> mailSyncStateRepository.save(new MailSyncState(
                 999999L, null, NOW, MailSyncResult.SUCCESS, 0)))

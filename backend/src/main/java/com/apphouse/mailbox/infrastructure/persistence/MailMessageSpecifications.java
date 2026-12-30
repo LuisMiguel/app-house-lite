@@ -4,6 +4,7 @@ import com.apphouse.mailbox.domain.model.MailMessageFilter;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,30 @@ public final class MailMessageSpecifications {
                 predicates.add(criteriaBuilder.equal(
                         root.get("hasAttachments"), hasAttachments));
             }
+            return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
+    /**
+     * Candidatos a reconciliación de adjuntos: mensajes de la cuenta sin adjuntos declarados y sin
+     * filas en {@code mail_attachment}, posteriores al {@code afterId} indicado.
+     */
+    public static Specification<MailMessageJpaEntity> reconciliationCandidates(
+            Long accountId, Long afterId) {
+        return (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("accountId"), accountId));
+            predicates.add(criteriaBuilder.isFalse(root.get("hasAttachments")));
+            if (afterId != null) {
+                predicates.add(criteriaBuilder.greaterThan(root.get("id"), afterId));
+            }
+            Subquery<Long> attachmentSubquery = query.subquery(Long.class);
+            Root<MailAttachmentJpaEntity> attachment =
+                    attachmentSubquery.from(MailAttachmentJpaEntity.class);
+            attachmentSubquery
+                    .select(attachment.get("id"))
+                    .where(criteriaBuilder.equal(attachment.get("messageId"), root.get("id")));
+            predicates.add(criteriaBuilder.not(criteriaBuilder.exists(attachmentSubquery)));
             return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
         };
     }

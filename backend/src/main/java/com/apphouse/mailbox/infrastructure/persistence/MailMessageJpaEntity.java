@@ -121,4 +121,8 @@ public class MailMessageJpaEntity {
     public String getSnippet() {
         return snippet;
     }
+
+    public void updateHasAttachments(boolean hasAttachments) {
+        this.hasAttachments = hasAttachments;
+    }
 }

@@ -357,6 +357,108 @@ class MailMessagePersistenceIntegrationTest extends PostgresTestSupport {
                 .containsExactly("p3");
     }
 
+    @Test
+    void findReconciliationCandidatesReturnsOnlyMessagesWithoutAttachmentsOrderedById() {
+        MailAccount account = saveAccount("mail-msg-it-account-reconcile-candidates");
+        MailAccount other = saveAccount("mail-msg-it-account-reconcile-candidates-other");
+        MailMessageRecord first = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "c1", D1, false), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "c2", D2, true), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "c3", D2, false),
+                List.of(attachment("1", "existing.pdf")));
+        MailMessageRecord fourth = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "c4", D3, false), List.of());
+        mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(other.id(), "o1", D3, false), List.of());
+
+        assertThat(mailMessageRepository.findReconciliationCandidates(account.id(), null, 100))
+                .extracting(MailMessageRecord::id)
+                .containsExactly(first.id(), fourth.id());
+        assertThat(mailMessageRepository.findReconciliationCandidates(account.id(), null, 1))
+                .extracting(MailMessageRecord::id)
+                .containsExactly(first.id());
+        assertThat(mailMessageRepository.findReconciliationCandidates(
+                account.id(), first.id(), 100))
+                .extracting(MailMessageRecord::id)
+                .containsExactly(fourth.id());
+        assertThat(mailMessageRepository.findReconciliationCandidates(
+                account.id(), fourth.id(), 100)).isEmpty();
+        assertThat(mailMessageRepository.findReconciliationCandidates(account.id(), null, 0))
+                .isEmpty();
+    }
+
+    @Test
+    void reconcileMessageAttachmentsUpdatesFlagInsertsMissingPreservesExistingAndIsIdempotent() {
+        MailAccount account = saveAccount("mail-msg-it-account-reconcile");
+        Instant downloadedAt = D1.plusSeconds(120);
+        MailAttachmentRecord existing = new MailAttachmentRecord(
+                null, null, "1", "att-1", "existing.pdf", "application/pdf", 10L,
+                "a".repeat(64), "/tmp/existing.pdf", MailAttachmentStatus.DOWNLOADED,
+                downloadedAt, null);
+        MailMessageRecord message = mailMessageRepository.saveMessageWithAttachments(
+                messageWithAttachments(account.id(), "r1", D1, false), List.of(existing));
+
+        MailAttachmentRecord conflictingExisting = new MailAttachmentRecord(
+                null, null, "1", "att-other", "overwrite.pdf", "text/plain", 99L,
+                null, null, MailAttachmentStatus.ERROR, null, "SIZE_LIMIT_EXCEEDED");
+        MailAttachmentRecord missing = new MailAttachmentRecord(
+                null, null, "2", "att-2", "missing.pdf", "application/pdf", 20L,
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
+        MailAttachmentRecord duplicateMissing = new MailAttachmentRecord(
+                null, null, "2", "att-dup", "duplicate.pdf", "application/pdf", 21L,
+                null, null, MailAttachmentStatus.NOT_DOWNLOADED, null, null);
+
+        boolean reconciled = mailMessageRepository.reconcileMessageAttachments(
+                message.id(), true,
+                List.of(conflictingExisting, missing, duplicateMissing));
+
+        assertThat(reconciled).isTrue();
+        assertThat(mailMessageRepository.findById(message.id()))
+                .get()
+                .extracting(MailMessageRecord::hasAttachments)
+                .isEqualTo(true);
+        List<MailAttachmentRecord> loaded =
+                mailMessageRepository.findAttachmentsByMessageId(message.id());
+        assertThat(loaded).hasSize(2);
+        MailAttachmentRecord preserved = loaded.get(0);
+        assertThat(preserved.partId()).isEqualTo("1");
+        assertThat(preserved.gmailAttachmentId()).isEqualTo("att-1");
+        assertThat(preserved.filename()).isEqualTo("existing.pdf");
+        assertThat(preserved.sizeBytes()).isEqualTo(10L);
+        assertThat(preserved.sha256()).isEqualTo("a".repeat(64));
+        assertThat(preserved.localPath()).isEqualTo("/tmp/existing.pdf");
+        assertThat(preserved.status()).isEqualTo(MailAttachmentStatus.DOWNLOADED);
+        assertThat(preserved.downloadedAt()).isEqualTo(downloadedAt);
+        assertThat(preserved.errorReason()).isNull();
+        MailAttachmentRecord inserted = loaded.get(1);
+        assertThat(inserted.partId()).isEqualTo("2");
+        assertThat(inserted.gmailAttachmentId()).isEqualTo("att-2");
+        assertThat(inserted.filename()).isEqualTo("missing.pdf");
+        assertThat(inserted.sizeBytes()).isEqualTo(20L);
+        assertThat(inserted.status()).isEqualTo(MailAttachmentStatus.NOT_DOWNLOADED);
+        assertThat(inserted.sha256()).isNull();
+        assertThat(inserted.localPath()).isNull();
+        assertThat(inserted.downloadedAt()).isNull();
+        assertThat(inserted.errorReason()).isNull();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT has_attachments FROM mail_message WHERE id = ?",
+                Boolean.class, message.id())).isTrue();
+
+        assertThat(mailMessageRepository.reconcileMessageAttachments(
+                message.id(), true, List.of(conflictingExisting, missing))).isTrue();
+        assertThat(mailMessageRepository.findAttachmentsByMessageId(message.id())).hasSize(2);
+        assertThat(mailMessageRepository.reconcileMessageAttachments(
+                Long.MAX_VALUE, true, List.of(missing))).isFalse();
+        assertThat(mailMessageRepository.reconcileMessageAttachments(
+                message.id(), false, null)).isTrue();
+        assertThat(mailMessageRepository.findById(message.id()))
+                .get()
+                .extracting(MailMessageRecord::hasAttachments)
+                .isEqualTo(false);
+    }
+
     private MailAccount saveAccount(String name) {
         return mailAccountRepository.save(new MailAccount(
                 null, name, name + "@example.com", null, team.id(),

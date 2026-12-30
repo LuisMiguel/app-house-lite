@@ -33,6 +33,9 @@ public class MailSyncStateJpaEntity {
     @Column(name = "new_messages_count", nullable = false)
     private int newMessagesCount;
 
+    @Column(name = "attachments_reconciled_at")
+    private Instant attachmentsReconciledAt;
+
     protected MailSyncStateJpaEntity() {
         // Requerido por JPA
     }
@@ -42,12 +45,14 @@ public class MailSyncStateJpaEntity {
             Instant watermark,
             Instant lastSyncAt,
             MailSyncResult result,
-            int newMessagesCount) {
+            int newMessagesCount,
+            Instant attachmentsReconciledAt) {
         this.accountId = accountId;
         this.watermark = watermark;
         this.lastSyncAt = lastSyncAt;
         this.result = result;
         this.newMessagesCount = newMessagesCount;
+        this.attachmentsReconciledAt = attachmentsReconciledAt;
     }
 
     public Long getAccountId() {
@@ -68,5 +73,9 @@ public class MailSyncStateJpaEntity {
 
     public int getNewMessagesCount() {
         return newMessagesCount;
+    }
+
+    public Instant getAttachmentsReconciledAt() {
+        return attachmentsReconciledAt;
     }
 }
