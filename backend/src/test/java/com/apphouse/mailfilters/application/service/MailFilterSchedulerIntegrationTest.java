@@ -299,7 +299,8 @@ class MailFilterSchedulerIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccount(String name, Long groupId, MailAccountStatus status) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, status, null, null, null, null, NOW, 0));
+                null, name, name + "@example.com", null, groupId, status, null, null, null, null,
+                NOW, 0));
     }
 
     private MailFilter saveActiveFilter(MailAccount account, String name, int periodicity) {

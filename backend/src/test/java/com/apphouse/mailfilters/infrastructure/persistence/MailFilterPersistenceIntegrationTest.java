@@ -332,8 +332,8 @@ class MailFilterPersistenceIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccount(String name, Long groupId) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, MailAccountStatus.PENDING_AUTH, null, null, null,
-                null, NOW, 0));
+                null, name, name + "@example.com", null, groupId, MailAccountStatus.PENDING_AUTH,
+                null, null, null, null, NOW, 0));
     }
 
     private Group saveGroup(String name, Long parentId) {

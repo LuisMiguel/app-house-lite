@@ -36,8 +36,8 @@ class MailboxDomainModelTest {
         assertThat(empty.content()).isEmpty();
         assertThat(page.content()).isEmpty();
         source.add(new MailAccount(
-                1L, "Mail", null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                Instant.parse("2026-12-25T10:00:00Z"), 0));
+                1L, "Mail", "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, Instant.parse("2026-12-25T10:00:00Z"), 0));
         assertThat(page.content()).isEmpty();
     }
 

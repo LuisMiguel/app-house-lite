@@ -1212,6 +1212,7 @@ class MailFilterExecutionApiIntegrationTest extends PostgresTestSupport {
         return mailAccountRepository.save(new MailAccount(
                 null,
                 name,
+                name + "@example.com",
                 null,
                 groupId,
                 status,

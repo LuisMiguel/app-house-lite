@@ -66,17 +66,19 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
     @Test
     void savesAndLoadsAllColumnsWithGeneratedIdentityAndZeroVersion() {
         MailAccount saved = mailAccountRepository.save(new MailAccount(
-                null, "mail-it-full", "User@Gmail.com", team.id(),
+                null, "mail-it-full", "User@Gmail.com", " Team mailbox ", team.id(),
                 MailAccountStatus.CONNECTED, "encrypted-token", CONNECTED_AT, NOW,
                 "MAIL_ACCOUNT_EMAIL_MISMATCH", NOW, 0));
 
         assertThat(saved.id()).isNotNull();
         assertThat(saved.version()).isZero();
         assertThat(saved.email()).isEqualTo("user@gmail.com");
+        assertThat(saved.description()).isEqualTo("Team mailbox");
 
         MailAccount reloaded = mailAccountRepository.findById(saved.id()).orElseThrow();
         assertThat(reloaded.name()).isEqualTo("mail-it-full");
         assertThat(reloaded.email()).isEqualTo("user@gmail.com");
+        assertThat(reloaded.description()).isEqualTo("Team mailbox");
         assertThat(reloaded.groupId()).isEqualTo(team.id());
         assertThat(reloaded.status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(reloaded.refreshTokenEncrypted()).isEqualTo("encrypted-token");
@@ -86,10 +88,11 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(reloaded.createdAt()).isEqualTo(NOW);
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT name, email, status, refresh_token_encrypted, version "
+                "SELECT name, email, description, status, refresh_token_encrypted, version "
                         + "FROM mail_account WHERE id = ?", saved.id());
         assertThat(row.get("name")).isEqualTo("mail-it-full");
         assertThat(row.get("email")).isEqualTo("user@gmail.com");
+        assertThat(row.get("description")).isEqualTo("Team mailbox");
         assertThat(row.get("status")).isEqualTo("CONNECTED");
         assertThat(row.get("refresh_token_encrypted")).isEqualTo("encrypted-token");
         assertThat(row.get("version")).isEqualTo(0);
@@ -98,8 +101,8 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
     @Test
     void rejectsMissingGroupForeignKeyAndMissingNameOrInvalidStatus() {
         MailAccount orphan = new MailAccount(
-                null, "mail-it-orphan", null, 999999L, MailAccountStatus.PENDING_AUTH, null,
-                null, null, null, NOW, 0);
+                null, "mail-it-orphan", "orphan@example.com", null, 999999L,
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, NOW, 0);
 
         assertThatThrownBy(() -> mailAccountRepository.save(orphan))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -113,9 +116,9 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
-    void emailIsUniqueCaseInsensitiveButMultipleNullEmailsAreAllowed() {
+    void emailIsUniqueCaseInsensitiveAndSchemaStillAllowsLegacyNulls() {
         mailAccountRepository.save(new MailAccount(
-                null, "mail-it-email-1", "Mixed@Case.com", team.id(),
+                null, "mail-it-email-1", "Mixed@Case.com", null, team.id(),
                 MailAccountStatus.CONNECTED, "enc", CONNECTED_AT, null, null, NOW, 0));
 
         assertThatThrownBy(() -> jdbcTemplate.update(
@@ -125,19 +128,19 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThatThrownBy(() -> mailAccountRepository.save(new MailAccount(
-                null, "mail-it-email-2", "MIXED@CASE.COM", child.id(),
+                null, "mail-it-email-2", "MIXED@CASE.COM", null, child.id(),
                 MailAccountStatus.PENDING_AUTH, null, null, null, null, NOW, 0)))
                 .isInstanceOf(MailAccountEmailDuplicatedException.class);
 
-        MailAccount firstNull = mailAccountRepository.save(new MailAccount(
-                null, "mail-it-null-1", null, team.id(), MailAccountStatus.PENDING_AUTH, null,
-                null, null, null, NOW, 0));
-        MailAccount secondNull = mailAccountRepository.save(new MailAccount(
-                null, "mail-it-null-2", null, child.id(), MailAccountStatus.PENDING_AUTH, null,
-                null, null, null, NOW, 0));
+        jdbcTemplate.update(
+                "INSERT INTO mail_account (name, email, group_id, status, created_at, version) "
+                        + "VALUES (?, NULL, ?, ?, CURRENT_TIMESTAMP, 0)",
+                "mail-it-null-1", team.id(), "PENDING_AUTH");
+        jdbcTemplate.update(
+                "INSERT INTO mail_account (name, email, group_id, status, created_at, version) "
+                        + "VALUES (?, NULL, ?, ?, CURRENT_TIMESTAMP, 0)",
+                "mail-it-null-2", child.id(), "PENDING_AUTH");
 
-        assertThat(firstNull.id()).isNotNull();
-        assertThat(secondNull.id()).isNotNull();
         assertThat(mailAccountRepository.findByEmailIgnoreCase("mixed@case.com"))
                 .map(MailAccount::name)
                 .contains("mail-it-email-1");
@@ -145,18 +148,45 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void migrationV13AddsOnlyNullableDescriptionColumn() {
+        Integer applied = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history "
+                        + "WHERE version = '13' AND success = true",
+                Integer.class);
+        Map<String, Object> description = jdbcTemplate.queryForMap(
+                "SELECT data_type, character_maximum_length, is_nullable "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_name = 'mail_account' AND column_name = 'description'");
+        Map<String, Object> email = jdbcTemplate.queryForMap(
+                "SELECT data_type, character_maximum_length, is_nullable "
+                        + "FROM information_schema.columns "
+                        + "WHERE table_name = 'mail_account' AND column_name = 'email'");
+
+        assertThat(applied).isEqualTo(1);
+        assertThat(description)
+                .containsEntry("data_type", "character varying")
+                .containsEntry("character_maximum_length", 500)
+                .containsEntry("is_nullable", "YES");
+        assertThat(email)
+                .containsEntry("data_type", "character varying")
+                .containsEntry("character_maximum_length", 320)
+                .containsEntry("is_nullable", "YES");
+    }
+
+    @Test
     void optimisticLockDetectsStaleVersionAndIncrementsOnUpdate() {
         MailAccount saved = mailAccountRepository.save(new MailAccount(
-                null, "mail-it-optimistic", null, team.id(), MailAccountStatus.PENDING_AUTH, null,
-                null, null, null, NOW, 0));
+                null, "mail-it-optimistic", "optimistic@example.com", null, team.id(),
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, NOW, 0));
 
         MailAccount updated = mailAccountRepository.save(
-                saved.withDetails("mail-it-renamed", null, 0));
+                saved.withDetails("mail-it-renamed", "mail-it-description", null, 0));
         assertThat(updated.version()).isEqualTo(1);
         assertThat(updated.name()).isEqualTo("mail-it-renamed");
+        assertThat(updated.description()).isEqualTo("mail-it-description");
 
         assertThatThrownBy(() -> mailAccountRepository.save(
-                saved.withDetails("mail-it-stale", null, 0)))
+                saved.withDetails("mail-it-stale", null, null, 0)))
                 .isInstanceOf(OptimisticLockingFailureException.class);
 
         MailAccount reloaded = mailAccountRepository.findById(saved.id()).orElseThrow();
@@ -213,8 +243,8 @@ class MailAccountPersistenceIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccount(String name, Long groupId) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, MailAccountStatus.PENDING_AUTH, null, null, null,
-                null, NOW, 0));
+                null, name, name + "@example.com", null, groupId, MailAccountStatus.PENDING_AUTH,
+                null, null, null, null, NOW, 0));
     }
 
     private Group saveGroup(String name, Long parentId) {

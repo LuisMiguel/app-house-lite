@@ -12,11 +12,12 @@ class MailAccountTest {
     private static final Instant NOW = Instant.parse("2026-12-25T11:00:00Z");
 
     @Test
-    void createsValidAccountNormalizingOptionalFields() {
+    void createsValidAccountNormalizingFields() {
         MailAccount account = new MailAccount(
                 1L,
                 "Group mail",
                 "  User@Example.com  ",
+                "  Team mailbox  ",
                 10L,
                 MailAccountStatus.PENDING_AUTH,
                 " ",
@@ -29,6 +30,7 @@ class MailAccountTest {
         assertThat(account.id()).isEqualTo(1L);
         assertThat(account.name()).isEqualTo("Group mail");
         assertThat(account.email()).isEqualTo("user@example.com");
+        assertThat(account.description()).isEqualTo("Team mailbox");
         assertThat(account.groupId()).isEqualTo(10L);
         assertThat(account.status()).isEqualTo(MailAccountStatus.PENDING_AUTH);
         assertThat(account.refreshTokenEncrypted()).isNull();
@@ -39,73 +41,132 @@ class MailAccountTest {
     }
 
     @Test
-    void blankEmailIsNormalizedToNull() {
-        MailAccount account = accountWithEmail("   ");
+    void blankDescriptionIsNormalizedToNull() {
+        assertThat(accountWithEmail("user@example.com", "   ").description()).isNull();
+        assertThat(accountWithEmail("user@example.com", null).description()).isNull();
+    }
 
-        assertThat(account.email()).isNull();
+    @Test
+    void rejectsMissingOrInvalidEmail() {
+        assertThatThrownBy(() -> accountWithEmail(null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("email");
+        assertThatThrownBy(() -> accountWithEmail("   ", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("email");
+        assertThatThrownBy(() -> accountWithEmail("no-at-sign", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("email");
+        assertThatThrownBy(() -> accountWithEmail("user@localhost", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("email");
+        assertThatThrownBy(() -> accountWithEmail("a@@example.com", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("email");
+    }
+
+    @Test
+    void validatesEmailFormatLinearly() {
+        assertThat(MailAccount.isValidEmail("user@example.com")).isTrue();
+        assertThat(MailAccount.isValidEmail("user.name+tag@sub.example.co")).isTrue();
+        assertThat(MailAccount.isValidEmail(null)).isFalse();
+        assertThat(MailAccount.isValidEmail(" ")).isFalse();
+        assertThat(MailAccount.isValidEmail("@example.com")).isFalse();
+        assertThat(MailAccount.isValidEmail("user@")).isFalse();
+        assertThat(MailAccount.isValidEmail("user@@example.com")).isFalse();
+        assertThat(MailAccount.isValidEmail("user @example.com")).isFalse();
+        assertThat(MailAccount.isValidEmail("user@example")).isFalse();
+        assertThat(MailAccount.isValidEmail("user@.com")).isFalse();
+        assertThat(MailAccount.isValidEmail("user@.example.com")).isTrue();
+        assertThat(MailAccount.isValidEmail("user@example.com.")).isTrue();
+        assertThat(MailAccount.isValidEmail("user@example..com")).isTrue();
     }
 
     @Test
     void rejectsInvalidCreationArguments() {
         assertThatThrownBy(() -> new MailAccount(
-                null, null, null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, 0))
+                null, null, "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("name");
         assertThatThrownBy(() -> new MailAccount(
-                null, "   ", null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, 0))
+                null, "   ", "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("name");
         assertThatThrownBy(() -> new MailAccount(
-                null, "x".repeat(121), null, 1L, MailAccountStatus.PENDING_AUTH, null, null,
-                null, null, CREATED_AT, 0))
+                null, "x".repeat(121), "user@example.com", null, 1L,
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("120");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", null, null, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, 0))
+                null, "Name", "user@example.com", null, null, MailAccountStatus.PENDING_AUTH,
+                null, null, null, null, CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("groupId");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", null, 1L, null, null, null, null, null, CREATED_AT, 0))
+                null, "Name", "user@example.com", null, 1L, null, null, null, null, null,
+                CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("status");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                null, 0))
+                null, "Name", "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, null, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("creation date");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, -1))
+                null, "Name", "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, CREATED_AT, -1))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("version");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", "a".repeat(321), 1L, MailAccountStatus.PENDING_AUTH, null, null,
-                null, null, CREATED_AT, 0))
+                null, "Name", "a".repeat(310) + "@example.com", null, 1L,
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("email");
         assertThatThrownBy(() -> new MailAccount(
-                null, "Name", null, 1L, MailAccountStatus.PENDING_AUTH, null, null, null,
-                "x".repeat(501), CREATED_AT, 0))
+                null, "Name", "user@example.com", "x".repeat(501), 1L,
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, CREATED_AT, 0))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("description");
+        assertThatThrownBy(() -> new MailAccount(
+                null, "Name", "user@example.com", null, 1L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, "x".repeat(501), CREATED_AT, 0))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("lastErrorMessage");
     }
 
     @Test
-    void withDetailsRenamesAndKeepsStateWhenStatusIsNull() {
+    void acceptsMaximumLengthDescription() {
+        String description = "x".repeat(MailAccount.MAX_DESCRIPTION_LENGTH);
+
+        MailAccount account = accountWithEmail("user@example.com", description);
+
+        assertThat(account.description()).hasSize(MailAccount.MAX_DESCRIPTION_LENGTH);
+    }
+
+    @Test
+    void withDetailsRenamesUpdatesDescriptionAndKeepsStateWhenStatusIsNull() {
         MailAccount account = connectedAccount();
 
-        MailAccount updated = account.withDetails("New name", null, 4);
+        MailAccount updated = account.withDetails("New name", "New description", null, 4);
 
         assertThat(updated.id()).isEqualTo(account.id());
         assertThat(updated.name()).isEqualTo("New name");
         assertThat(updated.email()).isEqualTo("user@gmail.com");
+        assertThat(updated.description()).isEqualTo("New description");
         assertThat(updated.status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(updated.refreshTokenEncrypted()).isEqualTo("encrypted-token");
         assertThat(updated.connectedAt()).isEqualTo(account.connectedAt());
         assertThat(updated.version()).isEqualTo(4);
+    }
+
+    @Test
+    void withDetailsClearsDescriptionWhenNullOrBlank() {
+        MailAccount account = connectedAccount();
+
+        assertThat(account.withDetails("Mail", null, null, 4).description()).isNull();
+        assertThat(account.withDetails("Mail", "   ", null, 4).description()).isNull();
     }
 
     @Test
@@ -115,82 +176,84 @@ class MailAccountTest {
                 continue;
             }
             MailAccount account = new MailAccount(
-                    1L, "Mail", "user@gmail.com", 10L, status, "encrypted", NOW, null, null,
-                    CREATED_AT, 2);
+                    1L, "Mail", "user@gmail.com", "Desc", 10L, status, "encrypted", NOW, null,
+                    null, CREATED_AT, 2);
 
-            MailAccount disabled = account.withDetails("Mail", MailAccountStatus.DISABLED, 2);
+            MailAccount disabled = account.withDetails("Mail", "Desc", MailAccountStatus.DISABLED, 2);
 
             assertThat(disabled.status()).isEqualTo(MailAccountStatus.DISABLED);
             assertThat(disabled.version()).isEqualTo(2);
             assertThat(disabled.email()).isEqualTo("user@gmail.com");
+            assertThat(disabled.description()).isEqualTo("Desc");
         }
     }
 
     @Test
     void withDetailsAllowsReEnablingDisabledAccountOnlyWithConsistentToken() {
         MailAccount disabledWithToken = new MailAccount(
-                1L, "Mail", "user@gmail.com", 10L, MailAccountStatus.DISABLED, "encrypted",
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.DISABLED, "encrypted",
                 NOW, null, null, CREATED_AT, 3);
         MailAccount disabledWithoutToken = new MailAccount(
-                1L, "Mail", null, 10L, MailAccountStatus.DISABLED, null,
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.DISABLED, null,
                 null, null, null, CREATED_AT, 3);
 
         assertThat(disabledWithToken.withDetails(
-                "Mail", MailAccountStatus.CONNECTED, 3).status())
+                "Mail", null, MailAccountStatus.CONNECTED, 3).status())
                 .isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(disabledWithToken.withDetails(
-                "Mail", MailAccountStatus.DISABLED, 3).status())
+                "Mail", null, MailAccountStatus.DISABLED, 3).status())
                 .isEqualTo(MailAccountStatus.DISABLED);
         assertThat(disabledWithoutToken.withDetails(
-                "Mail", MailAccountStatus.PENDING_AUTH, 3).status())
+                "Mail", null, MailAccountStatus.PENDING_AUTH, 3).status())
                 .isEqualTo(MailAccountStatus.PENDING_AUTH);
 
         assertThatThrownBy(() -> disabledWithoutToken.withDetails(
-                "Mail", MailAccountStatus.CONNECTED, 3))
+                "Mail", null, MailAccountStatus.CONNECTED, 3))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> disabledWithToken.withDetails(
-                "Mail", MailAccountStatus.PENDING_AUTH, 3))
+                "Mail", null, MailAccountStatus.PENDING_AUTH, 3))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> disabledWithToken.withDetails(
-                "Mail", MailAccountStatus.ERROR, 3))
+                "Mail", null, MailAccountStatus.ERROR, 3))
                 .isInstanceOf(MailAccountInvalidStateException.class);
     }
 
     @Test
     void withDetailsRejectsOtherManualStateChanges() {
         MailAccount pending = new MailAccount(
-                1L, "Mail", null, 10L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, 0);
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, CREATED_AT, 0);
         MailAccount connected = connectedAccount();
         MailAccount error = new MailAccount(
-                1L, "Mail", "user@gmail.com", 10L, MailAccountStatus.ERROR, "encrypted", NOW,
-                NOW, "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR", CREATED_AT, 1);
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.ERROR, "encrypted",
+                NOW, NOW, "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR", CREATED_AT, 1);
 
         assertThatThrownBy(() -> pending.withDetails(
-                "Mail", MailAccountStatus.CONNECTED, 0))
+                "Mail", null, MailAccountStatus.CONNECTED, 0))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> connected.withDetails(
-                "Mail", MailAccountStatus.PENDING_AUTH, 0))
+                "Mail", null, MailAccountStatus.PENDING_AUTH, 0))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> connected.withDetails(
-                "Mail", MailAccountStatus.ERROR, 0))
+                "Mail", null, MailAccountStatus.ERROR, 0))
                 .isInstanceOf(MailAccountInvalidStateException.class);
         assertThatThrownBy(() -> error.withDetails(
-                "Mail", MailAccountStatus.CONNECTED, 1))
+                "Mail", null, MailAccountStatus.CONNECTED, 1))
                 .isInstanceOf(MailAccountInvalidStateException.class);
     }
 
     @Test
-    void markConnectedSetsConnectedStateAndClearsErrors() {
+    void markConnectedSetsConnectedStateAndClearsErrorsKeepingRegisteredEmail() {
         MailAccount account = new MailAccount(
-                1L, "Mail", null, 10L, MailAccountStatus.PENDING_AUTH, null, null, NOW,
-                "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR", CREATED_AT, 0);
+                1L, "Mail", "user@gmail.com", "Desc", 10L, MailAccountStatus.PENDING_AUTH, null,
+                null, NOW, "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR", CREATED_AT, 0);
 
         MailAccount connected = account.markConnected(
                 "  User@Gmail.com ", "encrypted-new", NOW.plusSeconds(5));
 
         assertThat(connected.status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(connected.email()).isEqualTo("user@gmail.com");
+        assertThat(connected.description()).isEqualTo("Desc");
         assertThat(connected.refreshTokenEncrypted()).isEqualTo("encrypted-new");
         assertThat(connected.connectedAt()).isEqualTo(NOW.plusSeconds(5));
         assertThat(connected.lastErrorAt()).isNull();
@@ -208,6 +271,7 @@ class MailAccountTest {
 
         assertThat(reconnected.status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(reconnected.email()).isEqualTo("user@gmail.com");
+        assertThat(reconnected.description()).isEqualTo(account.description());
         assertThat(reconnected.refreshTokenEncrypted()).isEqualTo("encrypted-second");
         assertThat(reconnected.connectedAt()).isEqualTo(NOW.plusSeconds(60));
         assertThat(reconnected.version()).isEqualTo(account.version());
@@ -217,8 +281,8 @@ class MailAccountTest {
     void markConnectedRejectsMismatchDisabledInvalidArguments() {
         MailAccount connected = connectedAccount();
         MailAccount disabled = new MailAccount(
-                1L, "Mail", null, 10L, MailAccountStatus.DISABLED, null, null, null, null,
-                CREATED_AT, 0);
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.DISABLED, null, null,
+                null, null, CREATED_AT, 0);
 
         assertThatThrownBy(() -> connected.markConnected("other@gmail.com", "enc", NOW))
                 .isInstanceOf(MailAccountEmailMismatchException.class);
@@ -236,7 +300,7 @@ class MailAccountTest {
     }
 
     @Test
-    void markErrorKeepsEmailTokenAndConnectionDate() {
+    void markErrorKeepsEmailDescriptionTokenAndConnectionDate() {
         MailAccount account = connectedAccount();
 
         MailAccount error = account.markError(
@@ -244,6 +308,7 @@ class MailAccountTest {
 
         assertThat(error.status()).isEqualTo(MailAccountStatus.ERROR);
         assertThat(error.email()).isEqualTo("user@gmail.com");
+        assertThat(error.description()).isEqualTo(account.description());
         assertThat(error.refreshTokenEncrypted()).isEqualTo("encrypted-token");
         assertThat(error.connectedAt()).isEqualTo(account.connectedAt());
         assertThat(error.lastErrorAt()).isEqualTo(NOW.plusSeconds(30));
@@ -255,8 +320,8 @@ class MailAccountTest {
     @Test
     void markErrorRejectsDisabledAccountAndInvalidArguments() {
         MailAccount disabled = new MailAccount(
-                1L, "Mail", null, 10L, MailAccountStatus.DISABLED, null, null, null, null,
-                CREATED_AT, 0);
+                1L, "Mail", "user@gmail.com", null, 10L, MailAccountStatus.DISABLED, null, null,
+                null, null, CREATED_AT, 0);
         MailAccount account = connectedAccount();
 
         assertThatThrownBy(() -> disabled.markError("reason", NOW))
@@ -281,6 +346,7 @@ class MailAccountTest {
 
         assertThat(recorded.status()).isEqualTo(MailAccountStatus.CONNECTED);
         assertThat(recorded.email()).isEqualTo(account.email());
+        assertThat(recorded.description()).isEqualTo(account.description());
         assertThat(recorded.refreshTokenEncrypted()).isEqualTo(account.refreshTokenEncrypted());
         assertThat(recorded.connectedAt()).isEqualTo(account.connectedAt());
         assertThat(recorded.lastErrorAt()).isEqualTo(NOW.plusSeconds(5));
@@ -312,13 +378,13 @@ class MailAccountTest {
 
     private static MailAccount connectedAccount() {
         return new MailAccount(
-                1L, "Mail", "user@gmail.com", 10L, MailAccountStatus.CONNECTED, "encrypted-token",
-                NOW, null, null, CREATED_AT, 2);
+                1L, "Mail", "user@gmail.com", "Desc", 10L, MailAccountStatus.CONNECTED,
+                "encrypted-token", NOW, null, null, CREATED_AT, 2);
     }
 
-    private static MailAccount accountWithEmail(String email) {
+    private static MailAccount accountWithEmail(String email, String description) {
         return new MailAccount(
-                null, "Mail", email, 10L, MailAccountStatus.PENDING_AUTH, null, null, null, null,
-                CREATED_AT, 0);
+                null, "Mail", email, description, 10L, MailAccountStatus.PENDING_AUTH, null,
+                null, null, null, CREATED_AT, 0);
     }
 }

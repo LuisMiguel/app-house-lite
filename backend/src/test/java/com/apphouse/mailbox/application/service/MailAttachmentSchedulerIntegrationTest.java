@@ -673,14 +673,15 @@ class MailAttachmentSchedulerIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveConnectedAccount(String name) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, scope.id(), MailAccountStatus.CONNECTED,
-                tokenCipher.encrypt(REFRESH_TOKEN), NOW, null, null, NOW, 0));
+                null, name, name + "@example.com", null, scope.id(),
+                MailAccountStatus.CONNECTED, tokenCipher.encrypt(REFRESH_TOKEN), NOW, null, null,
+                NOW, 0));
     }
 
     private MailAccount saveNotConnectedAccount(String name) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, scope.id(), MailAccountStatus.PENDING_AUTH,
-                null, null, null, null, NOW, 0));
+                null, name, name + "@example.com", null, scope.id(),
+                MailAccountStatus.PENDING_AUTH, null, null, null, null, NOW, 0));
     }
 
     private User saveUserWithRole(

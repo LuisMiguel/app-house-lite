@@ -761,7 +761,8 @@ class MailFilterServiceTest {
 
     private static MailAccount account(Long id, Long groupId, MailAccountStatus status) {
         return new MailAccount(
-                id, "Cuenta " + id, null, groupId, status, null, null, null, null, NOW, 0);
+                id, "Cuenta " + id, "account" + id + "@example.com", null, groupId, status, null,
+                null, null, null, NOW, 0);
     }
 
     private static MailFilter filter(Long id, Long accountId, boolean active) {

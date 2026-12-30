@@ -780,7 +780,7 @@ class MailAttachmentDownloadApiIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccount(String name, Long groupId, MailAccountStatus status) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, status,
+                null, name, name + "@example.com", null, groupId, status,
                 status == MailAccountStatus.CONNECTED ? tokenCipher.encrypt(REFRESH_TOKEN) : null,
                 status == MailAccountStatus.CONNECTED ? NOW : null,
                 null, null, NOW, 0));

@@ -54,8 +54,8 @@ class GoogleOAuthClientTest {
     }
 
     @Test
-    void authorizationUrlContainsOfflineConsentSingleReadonlyScopeAndState() {
-        String url = client.authorizationUrl("state-123");
+    void authorizationUrlContainsOfflineSelectAccountConsentSingleReadonlyScopeAndState() {
+        String url = client.authorizationUrl("state-123", "user+tag@example.com");
 
         URI uri = URI.create(url);
         Map<String, List<String>> params = queryParams(uri.getRawQuery());
@@ -68,17 +68,25 @@ class GoogleOAuthClientTest {
         assertThat(params.get("scope")).containsExactly(GMAIL_READONLY);
         assertThat(params).containsOnlyKeys(
                 "response_type", "client_id", "redirect_uri", "scope", "access_type", "prompt",
-                "state");
+                "login_hint", "state");
         assertThat(params.get("access_type")).containsExactly("offline");
-        assertThat(params.get("prompt")).containsExactly("consent");
+        assertThat(params.get("prompt")).containsExactly("select_account consent");
+        assertThat(params.get("login_hint")).containsExactly("user+tag@example.com");
         assertThat(params.get("state")).containsExactly("state-123");
+        assertThat(uri.getRawQuery())
+                .contains("prompt=select_account%20consent")
+                .contains("login_hint=user%2Btag%40example.com");
     }
 
     @Test
-    void authorizationUrlRequiresState() {
-        assertThatThrownBy(() -> client.authorizationUrl(null))
+    void authorizationUrlRequiresStateAndLoginHint() {
+        assertThatThrownBy(() -> client.authorizationUrl(null, "user@example.com"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> client.authorizationUrl("  "))
+        assertThatThrownBy(() -> client.authorizationUrl("  ", "user@example.com"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.authorizationUrl("state-123", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.authorizationUrl("state-123", "  "))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
