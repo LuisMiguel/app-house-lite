@@ -9,9 +9,9 @@
 |---|---|
 | **Qué decides** | Si HIST-038 (Deuda técnica de seguridad y calidad: SEC-010, VAL-016, VAL-017, VAL-019) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | _(pendiente de verify/review)_ |
-| **Verificado (ver Gates)** | _(pendiente de verify/review)_ |
-| **Debes mirar tú** | _(pendiente de verify/review)_ |
+| **Recomendación del agente** | **Rechazado** (gate 13: trazabilidad incompleta — no hay PR abierta para la rama). El código, los tests, el README y los gates 1-8, 11 y 12 están verificados y son coherentes con DESIGN-038/ADR-030 y los CA1-CA8; el único bloqueo es de trazabilidad/PR, no de implementación. Retorno a `dev` para abrir la PR (con confirmación) y actualizar el REPORT; después puede volver a `review`. |
+| **Verificado (ver Gates)** | Gates 1-8, 11 y 12 ✅ en commit `b6b1f0c` (código verificado; `git diff --stat b6b1f0c..f411228 -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; HEAD `f411228` solo añade la sección de verify al REPORT). Gate 13 ❌: origen → DESIGN-038/ADR-030 → código (`1ec603c`, `ceb7a34`) → tests → REPORT (`b6b1f0c`, `f411228`) presentes, pero **falta la PR**. `gh pr view` → `no pull requests found for branch "feature/HIST-038-security-quality-debt"`. No se repiten mediciones. |
+| **Debes mirar tú** | 1) Autorizar `git push` y abrir la PR de `feature/HIST-038-security-quality-debt` enlazando `docs/backlog/HIST-038.md`, `DESIGN-038`, `ADR-030` y `REPORT-038` (la PR no existe; sin ella no se cumple el gate 13 ni la Definition of Done). 2) Revisión técnica por una persona distinta del autor antes del merge (pendiente). 3) Ratificar en G2 los riesgos RSK-240/241/242 (Baja, mitigados y cubiertos por pruebas) y decidir si la observación `java:S3330` preexistente (MINOR, `SecurityConfiguration.java:121`, fuera de alcance por DESIGN-038 y HIST-038; deja el Quality Gate de Sonar en ERROR solo por `new_violations`=1) se acepta tal cual sin tocar esta historia. 4) Valorar el commit `902b5c5` (`docs: add DESIGN-038`) que no cita `HIST-038` en el mensaje (REV-041, Media; no reescribir historia). 5) Registrar tu decisión de G2; el merge es tuyo tras G2 y revisión. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
@@ -35,27 +35,41 @@ Origen: `docs/backlog/HIST-038.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | 10 | Tests intactos (Refactor) | n.a. | Feature | |
 | 11 | Documentación | ✅ | `backend/README.md` actualizado (CSRF por defecto, `StoredState` serializable, pruebas, historial); `git diff --stat origin/master..HEAD -- backend/README.md` = `+18 -14`; sin OpenAPI/BD/config/frontend modificados | b6b1f0c |
 | 12 | Operación | ✅ | Estático (sin cambios de despliegue); ver sección Operación; `git diff --stat ceb7a34..HEAD -- docker-compose.yml backend/Dockerfile backend/.dockerignore backend/pom.xml backend/src/main/resources/application*.yml .env.example frontend` vacío | ceb7a34 / b6b1f0c |
-| 13 | Trazabilidad | | | |
+| 13 | Trazabilidad | ❌ | Origen → DESIGN/ADR → código/tests → REPORT completos, pero **falta la PR**: `gh pr view` → `no pull requests found for branch "feature/HIST-038-security-quality-debt"`. Ver «Trazabilidad y PR» y REV-040 | `f411228` (review) |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
+| REV-040 | Alta | Gate 13 incumplido: no existe PR para la rama `feature/HIST-038-security-quality-debt` (`gh pr view` sin PR; `repo-state.py` → `PR: ninguno o gh no disponible`). Sin PR no hay vínculo de trazabilidad final ni puede haber revisión técnica de persona distinta del autor (FRAMEWORK §2/§6, git.md). | `dev`: abrir la PR con confirmación de la persona, enlazando `docs/backlog/HIST-038.md`, `DESIGN-038`, `ADR-030` y `REPORT-038`; actualizar el REPORT y devolver a `review`. |
+| REV-041 | Media | El commit `902b5c5` (`docs: add DESIGN-038`) cumple el formato `tipo: descripción` pero no cita el origen `HIST-038` en el mensaje (git.md: origen referenciado en la PR y en los commits). Los otros cuatro commits (`1ec603c`, `ceb7a34`, `b6b1f0c`, `f411228`) sí lo citan. | Referenciar `HIST-038` en la descripción de la PR; no reescribir historia. En commits futuros, citar el origen. |
 
-Sin hallazgos nuevos. Cierre verificado en Sonar (no quedan abiertos `java:S4502`, `java:S2441` x2 ni `java:S6218` x3): SEC-010, VAL-016, VAL-017 y VAL-019 resueltos. Único issue abierto del proyecto: `java:S3330` MINOR en `SecurityConfiguration.java:121` (creado 2026-12-22, preexistente y fuera del alcance aprobado: cookie `XSRF-TOKEN` legible exigida por HIST-017).
+Sin hallazgos nuevos de calidad/seguridad. Cierre verificado en Sonar (no quedan abiertos `java:S4502`, `java:S2441` x2 ni `java:S6218` x3): SEC-010, VAL-016, VAL-017 y VAL-019 resueltos. **Observación fuera de alcance (no bloquea gates 1-8/11/12 ni CA1-CA8):** único issue abierto del proyecto, `java:S3330` MINOR en `SecurityConfiguration.java:121` (creado 2026-12-22, preexistente; cookie `XSRF-TOKEN` legible exigida por HIST-017), excluido expresamente por HIST-038 («Excluido: … otros issues Sonar preexistentes») y DESIGN-038 (líneas 23 y 43). Deja el Quality Gate de Sonar en `ERROR` solo por `new_violations`=1 al caer en la ventana de código nuevo; no es vulnerabilidad crítica (gate 7 ✅) ni issue introducido por el cambio.
 
 ## Riesgos abiertos y excepciones
 
+No hay excepciones (`EXC-`) pendientes. Riesgos del DESIGN, los tres de severidad Baja y con mitigación implementada y evidenciada:
+
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
+| RSK-240 | El matcher CSRF por defecto exige token en métodos no seguros fuera de `/api/v1/**` (p. ej. `POST /login/oauth2/code/google`). | Baja | Comportamiento deseado por SEC-010/ADR-030. Mitigado y probado: `AuthApiIntegrationTest.postOutsideApiWithoutCsrfReturns403CsrfTokenInvalidWithoutCreatingSession` (líneas 488-507) verifica `403 CSRF_TOKEN_INVALID` sin sesión ni evento, y `safeMethodsAreExemptFromCsrf` (509-526) verifica `GET`/`HEAD`/`OPTIONS`/`TRACE`; contrato de `/api/v1/**` intacto. | Aceptado en G1 (2026-12-30); pendiente de ratificar en G2 |
+| RSK-241 | La serialización del `state` en sesión depende de tipos serializables del mapa. | Baja | `StoredState` implementa `Serializable` con `serialVersionUID = 1L` (`HttpSessionOAuthStateStore.java:131-135`) y solo contiene `Long`/`Instant`; prueba de round-trip del mapa y consumo único/caducidad en `HttpSessionOAuthStateStoreTest.java:177-231`. | Aceptado en G1 (2026-12-30); pendiente de ratificar en G2 |
+| RSK-242 | Las copias defensivas de `MailAttachment.content()` cambian la identidad del array devuelto. | Baja | `MailAttachment.java:13-20` clona en construcción y acceso (nulo preservado); pruebas de aislamiento y descarga sin cambios (`MailAttachmentDomainModelTest.java:224-268`; `mvn verify` 1099/1099 ✅); ningún consumidor muta el array. | Aceptado en G1 (2026-12-30); pendiente de ratificar en G2 |
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna / lista (si alguna cambia una decisión aprobada → reabre G1).
+Ninguna que cambie una decisión aprobada. Implementación coherente con DESIGN-038 en los cinco puntos: (1) `SecurityConfiguration.java:120-122` sin `requireCsrfProtectionMatcher` y `ApiCsrfProtectionMatcher.java` + su test eliminados; (2) `StoredState` serializable con `serialVersionUID`; (3) `MailboxSettings` y `MailAttachment` con `equals`/`hashCode` por contenido, copias defensivas y `toString` redactado; (4) `TaskResult` como clase privada estática sin `equals`/`hashCode`/`toString` con contenido (`MailAttachmentDownloadService.java:574-591`); (5) `backend/README.md` actualizado (CSRF por defecto, `StoredState` serializable, árbol, pruebas e historial). La prueba de modelo se añadió en `MailAttachmentDomainModelTest` (el DESIGN admitía «`MailboxDomainModelTest` u otra prueba de modelo `mailbox`»). Sin cambios en OpenAPI, BD, configuración, dependencias, frontend ni despliegue.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: número, autor, revisor técnico, ¿distinto del autor?
+| Eslabón | Referencia |
+|---|---|
+| Origen | `docs/backlog/HIST-038.md` (SEC-010 de `REPORT-017`, VAL-016/VAL-017 de `REPORT-019`, VAL-019 de `REPORT-022`) |
+| Diseño / ADR | `docs/design/DESIGN-038.md` (G1 Aprobado 2026-12-30) · `docs/adr/ADR-030.md` (Aprobado 2026-12-30; revisa alcance CSRF de ADR-019) |
+| Código | `1ec603c` (`fix: use default CSRF matcher and fix byte array semantics (HIST-038)`) · `ceb7a34` (`docs: document default CSRF matcher and HIST-038 changes (HIST-038)`) · `902b5c5` (`docs: add DESIGN-038`, sin cita de origen → REV-041). Ficheros: `SecurityConfiguration.java`, `HttpSessionOAuthStateStore.java`, `MailboxSettings.java`, `MailAttachment.java`, `MailAttachmentDownloadService.java`; eliminados `ApiCsrfProtectionMatcher.java` y su test |
+| Tests | `AuthApiIntegrationTest.java` (CSRF por defecto fuera de `/api/v1/**` y métodos seguros), `HttpSessionOAuthStateStoreTest.java` (serialización/consumo único/caducidad), `MailboxSettingsTest.java` (igualdad por contenido), `MailAttachmentDomainModelTest.java` (copias defensivas, igualdad por contenido, `toString` redactado); `mvn verify` 1099/1099 en `b6b1f0c` |
+| REPORT | `docs/reports/REPORT-038.md` (`b6b1f0c` devops, `f411228` verify, revisión en árbol de trabajo) |
+| PR | **No existe** (`gh pr view` → `no pull requests found for branch "feature/HIST-038-security-quality-debt"`). Autor de los commits: agentes `architect`/`dev`/`devops`/`verify`; revisor técnico de persona distinta del autor: **pendiente**. Al no haber PR, no hay autor/revisores de PR que reseñar. |
 
 ## Operación (solo si aplica)
 
@@ -102,3 +116,4 @@ Gate 12 cumplido **estáticamente**: el cambio no toca artefactos de despliegue,
 
 - it.1 (2026-12-30): `devops` — Gate 12 ✅ estático: 0 cambios en `docker-compose.yml`, `backend/Dockerfile`, `application*.yml`, `.env.example`, variables de entorno, dependencias ni imágenes; 0 secretos en los ficheros modificados; sin mediciones nuevas de build/salud/arranque (DESIGN-038, fila 5). Sin hallazgos `DEP-` nuevos.
 - it.1 (2026-12-30): `verify` — Gates 1-8 y 11 ✅ en commit `b6b1f0c` (`mvn verify` 1099/1099; cobertura nuevo/modificado 88.9 % clase / Sonar `new_coverage` 95.0 %; duplicación nueva 0.51268 %; Sonar sin issues nuevos en el diff: SEC-010, VAL-016, VAL-017 y VAL-019 cerrados; QG `ERROR` solo por `java:S3330` preexistente fuera de alcance; 0 secretos; CA1-CA8 con evidencia; README al día; Operación de `devops` coherente). Sin hallazgos `VAL-`/`SEC-` nuevos.
+- it.1 (2026-12-30): `review` — Código verificado intacto: `git diff --stat b6b1f0c..f411228 -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío; HEAD `f411228` solo añade el REPORT. Coherencia DESIGN/ADR ↔ código ↔ tests ↔ README y CA1-CA8 revisados (sin repetir mediciones); gates 1-8, 11 y 12 ✅. Gate 13 ❌ por ausencia de PR (REV-040, Alta; retorno a `dev` para abrir la PR y actualizar el REPORT) y REV-041 (Media: commit `902b5c5` sin cita de origen). `java:S3330` preexistente fuera de alcance: observación, no bloquea gates/CA. Recomendación: **Rechazado** (solo por PR/trazabilidad).
