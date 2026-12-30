@@ -350,6 +350,8 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
   `status` con CHECK `PENDING|PROCESSED|ERROR|FAILED`, `attempts >= 0`, `last_error` ≤500,
   `last_attempt_at`/`next_attempt_at`/`processed_at`, CHECK de `processed_at` solo en `PROCESSED`
   e índices por filtro/estado, vencimiento y mensaje).
+- `V13__add_mail_account_description.sql`: añade `description VARCHAR(500)` nullable a
+  `mail_account`; no modifica la definición de `email` ni migra datos (RSK-240).
 
 Tablas:
 
@@ -362,7 +364,7 @@ Tablas:
 | `access_log` | `id` identity PK; `user_id` (nulo si el email no está registrado), `email`, `event_type` (`LOGIN_OK`, `LOGIN_DENIED_*`, `LOGIN_FAILED`, `LOGOUT`), `occurred_at` `TIMESTAMPTZ`, `ip`, `user_agent`; índices `(occurred_at DESC, id DESC)`, `user_id` y `event_type`. Append-only y sin FK. |
 | `audit_log` | `id` identity PK; `actor_id`, `action`, `entity_type`, `entity_id`, `group_id`, `previous_value` y `new_value` `JSONB`, `occurred_at` `TIMESTAMPTZ`; índices `(occurred_at DESC, id DESC)`, `actor_id`, `action`, `group_id` y `(entity_type, entity_id)`. Append-only y sin FK. |
 | `shedlock` | `name` `VARCHAR(64)` PK; `lock_until`, `locked_at` `TIMESTAMP` y `locked_by` `VARCHAR(255)`, todos obligatorios. Almacena los bloqueos distribuidos de las tareas programadas. |
-| `mail_account` | `id` identity PK; `name` (`VARCHAR(120)`); `email` (`VARCHAR(320)`, nulo hasta conectar) con índice único parcial sobre `lower(email)` para emails no nulos; `group_id` FK a `app_group` (`ON DELETE RESTRICT`); `status` con CHECK `PENDING_AUTH | CONNECTED | ERROR | DISABLED`; `refresh_token_encrypted` `TEXT` (AES-256-GCM, nunca texto plano); `connected_at`, `last_error_at` `TIMESTAMPTZ`; `last_error_message` `VARCHAR(500)` con un código estable de motivo; `created_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
+| `mail_account` | `id` identity PK; `name` (`VARCHAR(120)`); `email` (`VARCHAR(320)`, obligatorio en dominio y API desde HIST-037, columna nullable por compatibilidad con cuentas legadas; normalizado a minúsculas) con índice único parcial sobre `lower(email)` para emails no nulos; `description` (`VARCHAR(500)` nullable, añadida en `V13`, opcional); `group_id` FK a `app_group` (`ON DELETE RESTRICT`); `status` con CHECK `PENDING_AUTH | CONNECTED | ERROR | DISABLED`; `refresh_token_encrypted` `TEXT` (AES-256-GCM, nunca texto plano); `connected_at`, `last_error_at` `TIMESTAMPTZ`; `last_error_message` `VARCHAR(500)` con un código estable de motivo; `created_at`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice en `group_id`. |
 | `mail_message` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `gmail_message_id` `VARCHAR(255)`; `thread_id`; `sender` (`VARCHAR(1000)`); `recipients` `TEXT` con la lista unida por `, `; `subject` (`VARCHAR(1000)`); `received_at` y `read_at` `TIMESTAMPTZ` obligatorios; `has_attachments` booleano (falso por defecto); `snippet` (`VARCHAR(1000)`); nunca guarda el cuerpo; único `(account_id, gmail_message_id)` e índice `(account_id, received_at DESC, id DESC)`. |
 | `mail_attachment` | `id` identity PK; `message_id` FK a `mail_message` (`ON DELETE CASCADE`); `part_id` `VARCHAR(255)` obligatorio y estable; `gmail_attachment_id` `VARCHAR(500)` solo informativo y opcional; `filename`, `mime_type`, `size_bytes` con CHECK `>= 0`, `sha256` `CHAR(64)` nulo hasta descargar, `local_path` (relativo al directorio base desde V11) y `downloaded_at` nulos hasta descargar; `error_reason` `VARCHAR(500)` añadido en V11 (nulo salvo en `ERROR`); `status` con CHECK `NOT_DOWNLOADED | DOWNLOADED | PURGED | ERROR`; único `(message_id, part_id)`, índice en `message_id` e índice `(status, downloaded_at)` para retención. |
 | `mail_sync_state` | `account_id` PK y FK a `mail_account` (`ON DELETE CASCADE`); `watermark` `TIMESTAMPTZ` opcional; `last_sync_at` `TIMESTAMPTZ` obligatorio; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; `new_messages_count` entero con CHECK `>= 0`. Una fila por cuenta, creada/actualizada al sincronizar. |
@@ -647,7 +649,9 @@ Puertos y adaptadores:
   (RSK-133; despliegue de una instancia y reintento manual).
 - `GoogleOAuthPort` → `GoogleOAuthClient`: URL de autorización de Google con
   `response_type=code`, `client_id`, `redirect_uri`, `scope=gmail.readonly`,
-  `access_type=offline`, `prompt=consent` y `state`; intercambio de código y refresh en
+  `access_type=offline`, `prompt=select_account consent`, `login_hint=<email>` URL-encoded
+  (solo preselección de cuenta; la URL no se registra, RSK-242) y `state`; intercambio de código y
+  refresh en
   `https://oauth2.googleapis.com/token` (formulario); perfil en
   `https://gmail.googleapis.com/gmail/v1/users/me/profile` con Bearer; revocación en
   `https://oauth2.googleapis.com/revoke` con el token en el formulario. Respuesta `invalid_grant` o
@@ -669,26 +673,36 @@ Estados y transiciones de `mail_account`:
 
 | Origen | Destino | Cómo |
 |---|---|---|
-| (alta) | `PENDING_AUTH` | `POST /api/v1/mailbox/accounts`; sin email ni token |
-| `PENDING_AUTH` | `CONNECTED` | Callback OAuth2 correcto: email normalizado, token cifrado, `connected_at`, limpia último error |
-| `CONNECTED` / `ERROR` | `CONNECTED` | Reconexión OAuth2 correcta; sustituye token y `connected_at`, limpia último error; si la cuenta ya tenía email, el nuevo debe coincidir sin distinguir mayúsculas |
+| (alta) | `PENDING_AUTH` | `POST /api/v1/mailbox/accounts`; con `email` obligatorio (normalizado a minúsculas, formato validado y único sin distinguir mayúsculas), `description` opcional y sin token |
+| `PENDING_AUTH` | `CONNECTED` | Callback OAuth2 correcto: el email de Gmail coincide sin distinguir mayúsculas con el registrado, token cifrado, `connected_at`, limpia último error; el email no cambia |
+| `CONNECTED` / `ERROR` | `CONNECTED` | Reconexión OAuth2 correcta: el email de Gmail debe coincidir con el registrado; sustituye token y `connected_at`, limpia último error |
 | Cualquiera no `DISABLED` | `ERROR` | Rechazo de Google (`invalid_grant`/401/403), otro fallo OAuth2 o de perfil, falta de `refresh_token` o del scope; conserva email y token previos |
 | Cualquiera | `DISABLED` | `PUT /api/v1/mailbox/accounts/{id}` con `status=DISABLED` |
 | `DISABLED` | `CONNECTED` o `PENDING_AUTH` | Solo `PUT` manual: a `CONNECTED` si tiene token y a `PENDING_AUTH` si no lo tiene; el resto de transiciones manuales responde `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
-| Cualquiera | `ERROR` (solo último error) | Email duplicado en otra cuenta (`MAIL_ACCOUNT_EMAIL_DUPLICATED`) o email distinto al ya registrado en la cuenta (`MAIL_ACCOUNT_EMAIL_MISMATCH`): conserva estado, email, token y `connected_at`, y solo registra `last_error_at`/`last_error_message` (RSK-136) |
+| Cualquiera | `ERROR` (solo último error) | Email de Gmail distinto al registrado (`MAIL_ACCOUNT_EMAIL_MISMATCH`) o email duplicado residual por carrera al guardar (`MAIL_ACCOUNT_EMAIL_DUPLICATED`): conserva estado, email, token y `connected_at`, y solo registra `last_error_at`/`last_error_message` (RSK-136) |
 
-`name` es editable siempre con `version`. `PENDING_AUTH` y `DISABLED` no se usarán para sincronizar;
+`name` y `description` son editables siempre con `version`; `description` es opcional (máximo 500
+caracteres): se recorta y, si se omite o queda vacía o en blanco, se guarda como nula, por lo que
+`PUT` sin descripción o en blanco la borra. El `email` es inmutable tras el alta: `PUT` no lo declara
+y, si el cliente lo envía, se ignora. `PENDING_AUTH` y `DISABLED` no se usarán para sincronizar;
 `DISABLED` solo lo aplica una modificación manual. `lastErrorMessage` es un código estable de
 motivo (`MAIL_ACCOUNT_EMAIL_DUPLICATED`, `MAIL_ACCOUNT_EMAIL_MISMATCH`,
 `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`, `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR`) o nulo; el catálogo está en
 [`docs/api/error-codes.md`](../docs/api/error-codes.md).
+
+Las cuentas legadas con `email` nulo (creadas antes de HIST-037) no se migran (RSK-240): la
+migración `V13` solo añade `description` y el dominio exige `email`, por lo que deben revisarse o
+recrearse antes de habilitar esta versión sobre datos previos sin email.
 
 Flujo OAuth2 y `state`:
 
 1. `POST /api/v1/mailbox/accounts/{id}/authorize` (ADMIN, sesión, CSRF, alcance) rechaza cuentas
    `DISABLED` (`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`), genera el `state` en la sesión y
    devuelve `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` con
-   `access_type=offline`, `prompt=consent` y el único scope `gmail.readonly`.
+   `access_type=offline`, `prompt=select_account consent`, `login_hint=<email de la cuenta>`
+   URL-encoded y el único scope `gmail.readonly`. `login_hint` solo preselecciona la cuenta de
+   Google (RSK-242); la URL no se registra en logs ni auditoría y no sustituye la validación del
+   callback.
 2. Google redirige a `GET /api/v1/mailbox/oauth/callback?state=...&code=...&error=...` (ruta
    pública sin CSRF por ser `GET`). El `state` se consume siempre; si falta, está caducado o es de
    otra sesión se redirige `result=ERROR&account=` sin modificar ninguna cuenta.
@@ -699,12 +713,16 @@ Flujo OAuth2 y `state`:
 4. Intercambio de `code`, validación de `refresh_token` no vacío y del scope concedido, obtención
    del email con `users.getProfile` y normalización a minúsculas. `invalid_grant`/401 →
    `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED`; otros fallos → `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR`. La
-   cuenta pasa a `ERROR` conservando email/token previos.
-5. Si el email pertenece a otra cuenta → `MAIL_ACCOUNT_EMAIL_DUPLICATED`; si la cuenta ya tenía
-   otro email → `MAIL_ACCOUNT_EMAIL_MISMATCH`; ambos con `result=ERROR` y conservando los datos de
-   conexión. El índice único parcial cubre carreras.
-6. Éxito → cifra el refresh token, lo sustituye, fija email, `status=CONNECTED`, `connected_at` y
-   limpia el último error; audita `MAIL_ACCOUNT_CONNECTED` y redirige `result=CONNECTED`.
+   cuenta pasa a `ERROR` conservando email y token previos.
+5. El email de Gmail se compara sin distinguir mayúsculas con el `email` registrado en la cuenta:
+   si no coincide → `MAIL_ACCOUNT_EMAIL_MISMATCH`, `result=ERROR&account=<id>` y auditoría
+   `MAIL_ACCOUNT_ERROR`, conservando estado, email, token y `connected_at` (solo actualiza último
+   error/fecha, RSK-136), sin guardar token ni cambiar el email. Si al guardar se produce una
+   violación residual del índice único (carrera con otra cuenta) → `MAIL_ACCOUNT_EMAIL_DUPLICATED`
+   con el mismo tratamiento.
+6. Éxito → cifra el refresh token, lo sustituye, conserva el email registrado, fija
+   `status=CONNECTED`, `connected_at` y limpia el último error; audita `MAIL_ACCOUNT_CONNECTED` y
+   redirige `result=CONNECTED`.
 7. El callback siempre responde `302` a la URL fija del frontend; nunca devuelve JSON ni incluye
    parámetros de la petición en el destino.
 
@@ -725,16 +743,17 @@ tocar cuenta ni token. Si está vacía y tiene token, descifra el refresh token 
 borrar); después borra y audita `MAIL_ACCOUNT_DELETED`.
 
 Auditoría (`docs/api/audit-actions.md`): entidad `MAIL_ACCOUNT` con acciones
-`MAIL_ACCOUNT_CREATED` (`{name, groupId, status}`), `MAIL_ACCOUNT_UPDATED` (`{name, status}`),
-`MAIL_ACCOUNT_CONNECTED` (`{status}`), `MAIL_ACCOUNT_ERROR` (`{status, reason}`) y
-`MAIL_ACCOUNT_DELETED` (`{name, groupId, status}`); `group_id` es el grupo propietario de la
-cuenta. Nunca incluyen email, token ni contenido; un fallo de auditoría no revierte la operación
-(se registra en log sin datos sensibles).
+`MAIL_ACCOUNT_CREATED` (`{name, groupId, status}`), `MAIL_ACCOUNT_UPDATED` (`{name, status}`)
+—payloads sin cambios tras HIST-037—, `MAIL_ACCOUNT_CONNECTED` (`{status}`),
+`MAIL_ACCOUNT_ERROR` (`{status, reason}`) y `MAIL_ACCOUNT_DELETED` (`{name, groupId, status}`);
+`group_id` es el grupo propietario de la cuenta. Nunca incluyen email, token ni contenido; un
+fallo de auditoría no revierte la operación (se registra en log sin datos sensibles).
 
 La API OpenAPI (`/v3/api-docs`, perfil `local`) incluye los endpoints y DTOs de `mailbox` con el
 esquema `sessionCookie`, la cabecera CSRF en operaciones mutantes y `ErrorResponse`; los errores
-nuevos son `409 MAIL_ACCOUNT_HAS_DATA` y `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION` (y
-`409 SYNC_IN_PROGRESS` en HIST-020).
+de `mailbox` son `409 MAIL_ACCOUNT_HAS_DATA`, `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`,
+`409 MAIL_ACCOUNT_EMAIL_DUPLICATED` (alta y cualquier guardado, HIST-037) y `409 SYNC_IN_PROGRESS`
+en HIST-020.
 
 ### Sincronización diaria y manual de correo (HIST-020)
 
@@ -1194,6 +1213,7 @@ en ese documento.
 | Reducción del propio rol en el módulo `users` | `409` | `SELF_ROLE_REDUCTION_FORBIDDEN` |
 | Operación que dejaría `users` sin administradores aprobados | `409` | `LAST_ADMIN_PROTECTED` |
 | Eliminar una cuenta de correo con datos sincronizados o filtros | `409` | `MAIL_ACCOUNT_HAS_DATA` |
+| Ya existe una cuenta de correo con ese email (sin distinguir mayúsculas) | `409` | `MAIL_ACCOUNT_EMAIL_DUPLICATED` |
 | Transición de estado de cuenta de correo no permitida (manual, autorizar `DISABLED` o sincronizar una cuenta no `CONNECTED`) | `409` | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` |
 | Ya hay una sincronización de correo en curso para la cuenta | `409` | `SYNC_IN_PROGRESS` |
 | Ya hay una ejecución en curso para el filtro de correo | `409` | `FILTER_RUN_IN_PROGRESS` |
@@ -1201,8 +1221,8 @@ en ese documento.
 | Error interno (sin detalles internos) | `500` | `INTERNAL_ERROR` |
 
 Los códigos de campo (`fieldErrors[].code`) son `REQUIRED` (`NotNull`/`NotBlank`/`NotEmpty`),
-`SIZE` (`Size`/`Min`/`Max`/`Length`), `PATTERN` (`Pattern`/`Email`) e `INVALID_VALUE` (resto,
-incluido `typeMismatch`).
+`SIZE` (`Size`/`Min`/`Max`/`Length`), `PATTERN` (`Pattern`/`Email`/`ValidEmail`) e `INVALID_VALUE`
+(resto, incluido `typeMismatch`).
 
 Bloqueo optimista y convención de `version`:
 
@@ -1473,12 +1493,12 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `POST /api/v1/users/{id}/reopen` | `200` con `UserDetailResponse`; `REJECTED` → `PENDING`, limpia grupo, `approvedAt` y roles y avisa a los administradores del grupo raíz; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
 | `POST /api/v1/users/{id}/disable` | `200` con `UserDetailResponse`; `APPROVED` → `DISABLED` conservando grupo, roles y `approvedAt`; protege la auto-deshabilitación y el último administrador; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 SELF_DISABLE_FORBIDDEN`/`409 LAST_ADMIN_PROTECTED` |
 | `POST /api/v1/users/{id}/enable` | `200` con `UserDetailResponse`; `DISABLED` → `APPROVED` conservando grupo, roles y `approvedAt`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409 INVALID_STATE_TRANSITION` |
-| `POST /api/v1/mailbox/accounts` | `201` con la cuenta creada (`MailAccountResponse`); cuerpo `{name, groupId}` (nombre obligatorio ≤120, grupo obligatorio); estado inicial `PENDING_AUTH`, sin email ni token; requiere rol `ADMIN` sobre `mailbox`, sesión y CSRF; `400`/`401`/`403`/`404` (grupo inexistente o fuera del subárbol) |
-| `GET /api/v1/mailbox/accounts` | `200` con la página (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenada por `id` ascendente y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); solo cuentas de grupos del subárbol visible; requiere rol `READER` o `ADMIN` sobre `mailbox`; `400`/`401`/`404` |
-| `GET /api/v1/mailbox/accounts/{id}` | `200` con `MailAccountResponse` (`id`, `name`, `email`, `groupId`, `status`, `connectedAt`, `lastErrorAt`, `lastErrorMessage`, `createdAt`, `version`; nunca incluye token); `401`/`404` si no existe o queda fuera del alcance; rol `READER`/`ADMIN` |
-| `PUT /api/v1/mailbox/accounts/{id}` | `200` con la cuenta y nueva `version`; cuerpo `{name, status?, version}`; aplica las transiciones de estado de la tabla de `mailbox`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
+| `POST /api/v1/mailbox/accounts` | `201` con la cuenta creada (`MailAccountResponse`); cuerpo `{name, email, description?, groupId}` (nombre obligatorio ≤120; `email` obligatorio ≤320, con la misma validación lineal de formato que el dominio, normalizado a minúsculas y único sin distinguir mayúsculas; `description` opcional ≤500; grupo obligatorio); estado inicial `PENDING_AUTH`, sin token; requiere rol `ADMIN` sobre `mailbox`, sesión y CSRF; `400 VALIDATION_ERROR`/`401`/`403`/`404` (grupo inexistente o fuera del subárbol)/`409 MAIL_ACCOUNT_EMAIL_DUPLICATED` |
+| `GET /api/v1/mailbox/accounts` | `200` con la página (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenada por `id` ascendente y parámetros `page` (`>= 0`, defecto `0`) y `size` (`1..100`, defecto `20`); cada elemento es `MailAccountResponse`; solo cuentas de grupos del subárbol visible; requiere rol `READER` o `ADMIN` sobre `mailbox`; `400`/`401`/`404` |
+| `GET /api/v1/mailbox/accounts/{id}` | `200` con `MailAccountResponse` (`id`, `name`, `email`, `description`, `groupId`, `status`, `connectedAt`, `lastErrorAt`, `lastErrorMessage`, `createdAt`, `version`; nunca incluye token); `401`/`404` si no existe o queda fuera del alcance; rol `READER`/`ADMIN` |
+| `PUT /api/v1/mailbox/accounts/{id}` | `200` con la cuenta y nueva `version`; cuerpo `{name, description?, status?, version}` (`description` opcional ≤500: si se omite, es nula o está en blanco borra la descripción; el `email` es inmutable y, si se envía, se ignora); aplica las transiciones de estado de la tabla de `mailbox`; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`/`409 OPTIMISTIC_LOCK_CONFLICT` |
 | `DELETE /api/v1/mailbox/accounts/{id}` | `204` sin cuerpo; si la cuenta tiene datos devuelve `409 MAIL_ACCOUNT_HAS_DATA`; si está vacía revoca el token en Google best-effort y borra; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
-| `POST /api/v1/mailbox/accounts/{id}/authorize` | `200` con `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` (scope único `gmail.readonly`, `access_type=offline`, `prompt=consent`, `state` en sesión); cuenta `DISABLED` → `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
+| `POST /api/v1/mailbox/accounts/{id}/authorize` | `200` con `{"authorizationUrl":"https://accounts.google.com/o/oauth2/v2/auth?..."}` (scope único `gmail.readonly`, `access_type=offline`, `prompt=select_account consent`, `login_hint` con el email registrado URL-encoded, `state` en sesión); cuenta `DISABLED` → `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
 | `POST /api/v1/mailbox/accounts/{id}/sync` | `202` sin cuerpo; encola sincronización asíncrona de metadatos y adjuntos de una cuenta `CONNECTED`; si ya hay una en curso `409 SYNC_IN_PROGRESS`, si la cuenta no está `CONNECTED` `409 MAIL_ACCOUNT_INVALID_STATE_TRANSITION`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
 | `GET /api/v1/mailbox/accounts/{id}/sync-state` | `200` con `MailSyncStateResponse` (`accountId`, `watermark`, `lastSyncAt`, `result`, `newMessagesCount`, `inProgress`); campos nulos y `newMessagesCount=0` si nunca se sincronizó; requiere rol `READER`/`ADMIN` y alcance; `401`/`404` |
 | `GET /api/v1/mailbox/accounts/{id}/messages` | `200` con `MailMessagePageResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenado por `receivedAt DESC, id DESC`; filtros opcionales `sender`, `subject`, `from`, `to` y paginación `page`/`size`; requiere rol `READER`/`ADMIN` y alcance; `400`/`401`/`404` |
@@ -1501,7 +1521,7 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mail-filters/{id}/executions` | `200` con `MailFilterExecutionPageResponse` (`filterId`, `messageId`, `status`, `attempts`, `lastError`, fechas, `subject`, `sender`, `receivedAt`) ordenada por fecha del correo descendente; filtro opcional `status` (`PENDING`/`PROCESSED`/`ERROR`/`FAILED`), `page` (`>= 0`) y `size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/runs` | `200` con `MailFilterRunPageResponse` del histórico de runs ordenado por inicio descendente; `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/summary` | `200` con `MailFilterSummaryResponse` (`lastRunAt`, `running`, `pending`, `processed`, `error`, `failed`); requiere rol `READER`/`ADMIN`; `401`/`404` |
-| `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino |
+| `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino; exige que el email de Gmail coincida sin distinguir mayúsculas con el registrado (si no, `MAIL_ACCOUNT_EMAIL_MISMATCH` con `result=ERROR` y sin tocar la cuenta) |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
 | `GET /actuator/health` | Health check (`UP`), con grupos `liveness` y `readiness`; público |
@@ -1536,7 +1556,11 @@ HIST-019 añade las operaciones de `/api/v1/mailbox/accounts` (`POST`, `GET`, `G
 `sessionCookie`, `ErrorResponse` en los errores, el customizer de CSRF en las operaciones mutantes
 (no en el callback `GET`) y los esquemas `MailAccountResponse`, `MailAccountPageResponse`,
 `CreateMailAccountRequest`, `UpdateMailAccountRequest` y `AuthorizationUrlResponse`; el callback
-documenta la respuesta `302` al frontend.
+documenta la respuesta `302` al frontend. HIST-037 actualiza el contrato de `mailbox`:
+`POST /api/v1/mailbox/accounts` exige `email` y acepta `description` opcional con respuesta
+`409 MAIL_ACCOUNT_EMAIL_DUPLICATED`, `PUT` acepta `description` y no declara `email`,
+`MailAccountResponse` incluye `description`, y las anotaciones de `authorize` y del callback
+documentan `prompt=select_account consent`, `login_hint` y la coincidencia obligatoria del email.
 HIST-020 añade al contrato `POST /api/v1/mailbox/accounts/{id}/sync`,
 `GET /api/v1/mailbox/accounts/{id}/sync-state`,
 `GET /api/v1/mailbox/accounts/{id}/messages` y `GET /api/v1/mailbox/messages/{id}` con
@@ -1684,6 +1708,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-30 | Development Backend (HIST-037, tanda 3): README actualizado con `email` obligatorio, normalizado a minúsculas, único sin distinguir mayúsculas y con formato validado, `description` opcional (`V13` solo añade `description`), `email` inmutable en `PUT`, URL de autorización con `prompt=select_account consent` y `login_hint` URL-encoded, callback con coincidencia obligatoria del email de Gmail (`MAIL_ACCOUNT_EMAIL_MISMATCH` + `MAIL_ACCOUNT_ERROR` + `result=ERROR` sin token ni cambio de email), `409 MAIL_ACCOUNT_EMAIL_DUPLICATED`, auditoría sin cambios y notas de cuentas legadas con `email` nulo (RSK-240) y de `login_hint` (RSK-242) |
 | 2026-12-29 | Development Backend (HIST-036, tandas 1 y 2): validación lineal de email en `User` sin regex con backtracking superlineal (mismos mensajes de error) y casos límite en `UserTest`; `project.build.outputTimestamp=2026-12-29T00:00:00Z` en `backend/pom.xml`; sección de build reproducible de la imagen backend con el epoch fijo `SOURCE_DATE_EPOCH=1798502400` (`2026-12-29T00:00:00Z`), el comando `docker build --no-cache --build-arg SOURCE_DATE_EPOCH=1798502400` con export reproducible `rewrite-timestamp=true`, el `build.args.SOURCE_DATE_EPOCH` de `docker-compose.yml` (default `1798502400`) y el límite de `apk upgrade --no-cache`; `backend/Dockerfile`, `docker-compose.yml` y `docs/operations/despliegue.md` son de `devops` |
 | 2026-12-28 | Development Backend (HIST-034, tandas 1 y 2): confianza en cabeceras reenviadas con `server.request.header.forwarded.strategy: web-server` en `application.yml` y prueba `ForwardedHeadersOAuthRedirectIntegrationTest` (redirección OAuth2 con `X-Forwarded-Proto/Host/Port` y configuración de arranque); `.env.example` con `APP_FRONTEND_IMAGE_TAG=0.1.0`, comentarios de que `APP_BIND_ADDR`/`APP_HOST_PORT` publican solo Nginx, relación de tamaño/timeout de adjuntos con Nginx (26m/35s) y todas las variables sin secretos; guía `docs/operations/despliegue.md` (topología, origen público, proxy TLS/HSTS, URIs de Google, cabeceras/caché/límites, compose, recuperación, copias PostgreSQL/volumen y prueba de humo) y README actualizado; los artefactos de despliegue (`docker-compose.yml`, Dockerfile, Nginx y `scripts/smoke-compose.py`) son de `devops` |
 | 2026-12-28 | Development Backend (HIST-032, tanda 1, ADR-027): endpoints de solo lectura `GET /api/v1/mail-filters/accounts` (`MailFilterAccountOptionResponse {id, name, groupId, groupName?}`) y `GET /api/v1/mail-filters/settings` (`MailFilterLimitsResponse {minPeriodicityMinutes, regexMaxLength}`) bajo autorización `READER`/`ADMIN` de `mail-filters` y alcance visible; dominio `MailFilterAccountOption`/`MailFilterLimits`, puerto `GroupNameLookup` con adaptador sobre `GroupRepository`, `MailAccountRepository.findVisibleByGroupIds` con adaptador JPA ordenado por `id`, ampliación de `MailFilterUseCase`/`MailFilterService` (`listAccountOptions`/`getLimits` sin auditar), DTOs/mapper/OpenAPI, wiring en `MailFiltersConfiguration` y `groups.domain` permitido en `mailfilters.infrastructure` (ArchUnit); pruebas unitarias de dominio, servicio, adaptadores, configuración e integración API (roles, alcance, proyección sin datos sensibles, límites y OpenAPI); README actualizado sin migraciones ni dependencias |

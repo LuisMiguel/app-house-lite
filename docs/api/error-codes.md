@@ -44,7 +44,7 @@ Todas las respuestas de error de la API usan el mismo modelo `ErrorResponse`:
 | `SELF_ROLE_REDUCTION_FORBIDDEN` | 409 | Un administrador no puede reducir su propio rol en el módulo `users`. |
 | `LAST_ADMIN_PROTECTED` | 409 | La operación dejaría el módulo `users` sin ningún administrador aprobado. |
 | `MAIL_ACCOUNT_HAS_DATA` | 409 | La cuenta de correo tiene correos sincronizados o filtros y no se puede eliminar; hay que deshabilitarla. |
-| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | 409 | Ya existe una cuenta de correo con ese email (sin distinguir mayúsculas). |
+| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | 409 | Ya existe otra cuenta de correo con ese email (sin distinguir mayúsculas); se devuelve en el alta y en cualquier guardado que choque con el índice único. |
 | `MAIL_ACCOUNT_INVALID_STATE_TRANSITION` | 409 | La transición manual de estado de la cuenta de correo no está permitida en su estado actual (por ejemplo, `DISABLED` a `CONNECTED` sin token, o autorizar una cuenta `DISABLED`), o se intenta sincronizar una cuenta que no está `CONNECTED`. |
 | `SYNC_IN_PROGRESS` | 409 | Ya hay una sincronización en curso para la cuenta de correo solicitada; el cliente debe esperar a que termine y consultar `GET /api/v1/mailbox/accounts/{id}/sync-state`. |
 | `FILTER_RUN_IN_PROGRESS` | 409 | Ya hay una ejecución en curso para el filtro de correo solicitado; el cliente debe esperar a que termine o consultar `GET /api/v1/mail-filters/{id}/summary`. |
@@ -66,7 +66,7 @@ Se usan en `fieldErrors[].code` dentro de las respuestas `400 VALIDATION_ERROR`.
 |---|---|---|
 | `REQUIRED` | 400 | El campo es obligatorio y falta o está vacío (`NotNull`, `NotBlank`, `NotEmpty`). |
 | `SIZE` | 400 | El tamaño o valor del campo está fuera de los límites permitidos (`Size`, `Min`, `Max`, `Length`). |
-| `PATTERN` | 400 | El formato del campo no cumple el patrón esperado (`Pattern`, `Email`). |
+| `PATTERN` | 400 | El formato del campo no cumple el patrón esperado (`Pattern`, `Email`, `ValidEmail`). |
 | `INVALID_VALUE` | 400 | Otro valor inválido para el campo (tipo incorrecto, `typeMismatch` u otras restricciones). |
 
 ## Convención de `version` y bloqueo optimista
@@ -95,11 +95,14 @@ incluir nunca el token ni el email en los motivos.
 
 | Código (`lastErrorMessage`) | Significado |
 |---|---|
-| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | Motivo residual de una carrera al guardar la conexión contra el índice único de email; la cuenta objetivo conserva su estado, email, token y fecha de conexión y solo se registra el último error. |
-| `MAIL_ACCOUNT_EMAIL_MISMATCH` | El email obtenido de Gmail no coincide (sin distinguir mayúsculas) con el email registrado en la cuenta; se conservan estado, email, token y fecha de conexión y solo se registra el último error (RSK-136). |
+| `MAIL_ACCOUNT_EMAIL_DUPLICATED` | Motivo residual de una carrera al guardar la conexión contra el índice único de email; el callback termina con `result=ERROR`, audita `MAIL_ACCOUNT_ERROR` y la cuenta objetivo conserva su estado, email, token y fecha de conexión, registrando solo el último error. |
+| `MAIL_ACCOUNT_EMAIL_MISMATCH` | El email obtenido de Gmail no coincide (sin distinguir mayúsculas) con el email registrado en la cuenta (obligatorio desde el alta y en reconexión); el callback termina con `result=ERROR`, audita `MAIL_ACCOUNT_ERROR` y se conservan estado, email, token y fecha de conexión, registrando solo el último error (RSK-136), sin guardar token ni cambiar el email. |
 | `MAIL_ACCOUNT_GOOGLE_AUTH_REJECTED` | Google rechazó la autenticación o el consentimiento (`invalid_grant` o 401/403); la cuenta pasa a `ERROR` conservando email y token. |
 | `MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR` | Otro fallo del flujo OAuth2/Google (red, HTTP, respuesta sin `refresh_token` o sin el scope `gmail.readonly`, etc.); la cuenta pasa a `ERROR` conservando email y token. |
 
+En el callback OAuth2, un desajuste de email (`MAIL_ACCOUNT_EMAIL_MISMATCH`) o una carrera residual
+de email duplicado (`MAIL_ACCOUNT_EMAIL_DUPLICATED`) redirigen con `result=ERROR&account=<id>`,
+auditan `MAIL_ACCOUNT_ERROR` con ese motivo y no guardan token ni cambian el email de la cuenta.
 El callback también audita el motivo `USER_DENIED` cuando el usuario deniega el consentimiento
 (`error=access_denied`), sin guardarlo en `last_error_message` ni modificar la cuenta.
 
