@@ -10,6 +10,7 @@ import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailfilters.domain.model.AttachmentCriteria;
 import com.apphouse.mailfilters.domain.model.CreateMailFilterCommand;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
@@ -30,6 +31,8 @@ import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
 import com.apphouse.mailfilters.domain.model.MailMatchPage;
 import com.apphouse.mailfilters.domain.model.MatchMode;
 import com.apphouse.mailfilters.domain.model.ProcessorNotFoundException;
+import com.apphouse.mailfilters.domain.model.ProcessorPassword;
+import com.apphouse.mailfilters.domain.model.ProcessorPasswordChange;
 import com.apphouse.mailfilters.domain.model.TextCriterion;
 import com.apphouse.mailfilters.domain.model.UpdateMailFilterCommand;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
@@ -52,6 +55,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Caso de uso de filtros de correo. Java puro: delega autorización/alcance en el motor
@@ -60,6 +65,8 @@ import java.util.stream.Collectors;
  * escritura (403) → reglas de negocio.
  */
 public class MailFilterService implements MailFilterUseCase {
+
+    private static final Logger log = LoggerFactory.getLogger(MailFilterService.class);
 
     private final MailFilterRepository mailFilterRepository;
     private final MailFilterHistoryPort mailFilterHistoryPort;
@@ -70,6 +77,7 @@ public class MailFilterService implements MailFilterUseCase {
     private final MailFilterSettings settings;
     private final AuthorizationUseCase authorization;
     private final AuditLogRecorder auditLogRecorder;
+    private final TokenCipher tokenCipher;
     private final Clock clock;
 
     public MailFilterService(
@@ -82,6 +90,7 @@ public class MailFilterService implements MailFilterUseCase {
             MailFilterSettings settings,
             AuthorizationUseCase authorization,
             AuditLogRecorder auditLogRecorder,
+            TokenCipher tokenCipher,
             Clock clock) {
         this.mailFilterRepository = mailFilterRepository;
         this.mailFilterHistoryPort = mailFilterHistoryPort;
@@ -92,6 +101,7 @@ public class MailFilterService implements MailFilterUseCase {
         this.settings = settings;
         this.authorization = authorization;
         this.auditLogRecorder = auditLogRecorder;
+        this.tokenCipher = tokenCipher;
         this.clock = clock;
     }
 
@@ -111,6 +121,8 @@ public class MailFilterService implements MailFilterUseCase {
             throw new MailFilterNameDuplicatedException(
                     "A mail filter with this name already exists for the account");
         }
+        String processorPasswordEncrypted = encryptedPasswordForCreate(
+                command.processorPasswordChange());
         MailFilter filter = MailFilter.create(
                 account.id(),
                 command.name(),
@@ -118,7 +130,8 @@ public class MailFilterService implements MailFilterUseCase {
                 command.criteria(),
                 command.processorCode(),
                 command.periodicityMinutes(),
-                clock.instant());
+                clock.instant(),
+                processorPasswordEncrypted);
         MailFilter saved = mailFilterRepository.save(filter);
         recordAudit(
                 context.actor().id(),
@@ -185,6 +198,9 @@ public class MailFilterService implements MailFilterUseCase {
             throw new MailFilterNameDuplicatedException(
                     "A mail filter with this name already exists for the account");
         }
+        String processorPasswordEncrypted = encryptedPasswordForUpdate(
+                target.processorPasswordEncrypted(),
+                command.processorPasswordChange());
         MailFilter updated = target.withDetails(
                 command.name(),
                 command.description(),
@@ -192,7 +208,8 @@ public class MailFilterService implements MailFilterUseCase {
                 command.criteria(),
                 command.processorCode(),
                 command.periodicityMinutes(),
-                command.version());
+                command.version(),
+                processorPasswordEncrypted);
         MailFilter saved = mailFilterRepository.save(updated);
         recordAudit(
                 context.actor().id(),
@@ -387,6 +404,35 @@ public class MailFilterService implements MailFilterUseCase {
         }
     }
 
+    private String encryptedPasswordForCreate(ProcessorPasswordChange change) {
+        if (change instanceof ProcessorPasswordChange.Replace replace) {
+            return encryptPassword(replace.password());
+        }
+        return null;
+    }
+
+    private String encryptedPasswordForUpdate(
+            String currentEncrypted, ProcessorPasswordChange change) {
+        if (change instanceof ProcessorPasswordChange.Clear) {
+            return null;
+        }
+        if (change instanceof ProcessorPasswordChange.Replace replace) {
+            return encryptPassword(replace.password());
+        }
+        return currentEncrypted;
+    }
+
+    private String encryptPassword(ProcessorPassword password) {
+        try {
+            return tokenCipher.encrypt(password.reveal());
+        } catch (RuntimeException ex) {
+            log.error(
+                    "Mail filter processor password encryption failed cause={}",
+                    ex.getClass().getSimpleName());
+            throw ex;
+        }
+    }
+
     private void recordAudit(
             Long actorId,
             String action,
@@ -415,6 +461,7 @@ public class MailFilterService implements MailFilterUseCase {
                 "name", filter.name(),
                 "accountId", filter.accountId(),
                 "processorCode", filter.processorCode(),
+                "hasProcessorPassword", filter.hasProcessorPassword(),
                 "periodicityMinutes", filter.periodicityMinutes(),
                 "active", filter.active(),
                 "criteria", criteriaValue(filter.criteria()));

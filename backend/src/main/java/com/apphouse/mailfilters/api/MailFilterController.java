@@ -17,6 +17,7 @@ import com.apphouse.mailfilters.api.mapper.MailFilterApiMapper;
 import com.apphouse.mailfilters.domain.model.CreateMailFilterCommand;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
 import com.apphouse.mailfilters.domain.model.InvalidPeriodicityException;
+import com.apphouse.mailfilters.domain.model.InvalidProcessorPasswordChangeException;
 import com.apphouse.mailfilters.domain.model.InvalidRegexException;
 import com.apphouse.mailfilters.domain.model.MailFilterAccountDisabledException;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
@@ -27,11 +28,14 @@ import com.apphouse.mailfilters.domain.model.MailFilterView;
 import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
 import com.apphouse.mailfilters.domain.model.MailMatchPage;
 import com.apphouse.mailfilters.domain.model.ProcessorNotFoundException;
+import com.apphouse.mailfilters.domain.model.ProcessorPasswordChange;
 import com.apphouse.mailfilters.domain.model.UpdateMailFilterCommand;
 import com.apphouse.mailfilters.domain.port.in.MailFilterUseCase;
 import com.apphouse.shared.api.error.ApiException;
 import com.apphouse.shared.api.error.ErrorCode;
 import com.apphouse.shared.api.error.ErrorResponse;
+import com.apphouse.shared.api.error.FieldErrorCode;
+import com.apphouse.shared.api.error.FieldErrorDetail;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -85,7 +89,9 @@ public class MailFilterController {
             description = "Crea un filtro siempre inactivo en la cuenta indicada dentro del "
                     + "subárbol visible del actor. Valida criterios, regex acotada, procesador del "
                     + "catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros "
-                    + "no eliminados. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
+                    + "no eliminados. La contraseña de procesado es opcional, de solo escritura y "
+                    + "se guarda cifrada; nunca se devuelve en la respuesta. Requiere rol ADMIN "
+                    + "sobre el módulo 'mail-filters'.",
             tags = "mail-filters",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -132,6 +138,8 @@ public class MailFilterController {
             @Valid @RequestBody CreateMailFilterRequest request, Authentication authentication) {
         try {
             MailFilterCriteria criteria = mapper.toCriteria(request.criteria());
+            ProcessorPasswordChange passwordChange =
+                    mapper.toCreatePasswordChange(request.processorPassword());
             MailFilterView created = mailFilterUseCase.createFilter(
                     authentication.getName(),
                     new CreateMailFilterCommand(
@@ -140,7 +148,8 @@ public class MailFilterController {
                             request.accountId(),
                             criteria,
                             request.processorCode(),
-                            request.periodicityMinutes()));
+                            request.periodicityMinutes(),
+                            passwordChange));
             return mapper.toResponse(created);
         } catch (RuntimeException ex) {
             throw translate(ex);
@@ -236,7 +245,10 @@ public class MailFilterController {
             description = "Modifica nombre, descripción, cuenta, criterios, procesador y "
                     + "periodicidad con la versión leída previamente; no altera el estado activo "
                     + "ni el histórico de procesado. Valida alcance en la cuenta actual y, si "
-                    + "cambia, en la nueva. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
+                    + "cambia, en la nueva. La contraseña de procesado omitida o vacía conserva "
+                    + "la actual, una cadena no vacía la sustituye y clearProcessorPassword=true "
+                    + "la elimina; enviar ambas a la vez es 400 VALIDATION_ERROR. Requiere rol "
+                    + "ADMIN sobre el módulo 'mail-filters'.",
             tags = "mail-filters",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -285,6 +297,8 @@ public class MailFilterController {
             Authentication authentication) {
         try {
             MailFilterCriteria criteria = mapper.toCriteria(request.criteria());
+            ProcessorPasswordChange passwordChange = mapper.toUpdatePasswordChange(
+                    request.processorPassword(), request.clearProcessorPassword());
             MailFilterView updated = mailFilterUseCase.updateFilter(
                     authentication.getName(),
                     id,
@@ -295,6 +309,7 @@ public class MailFilterController {
                             criteria,
                             request.processorCode(),
                             request.periodicityMinutes(),
+                            passwordChange,
                             request.version()));
             return mapper.toResponse(updated);
         } catch (RuntimeException ex) {
@@ -614,6 +629,19 @@ public class MailFilterController {
         }
         if (ex instanceof InvalidFilterCriteriaException) {
             return new ApiException(ErrorCode.VALIDATION_ERROR);
+        }
+        if (ex instanceof InvalidProcessorPasswordChangeException) {
+            return new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    List.of(
+                            new FieldErrorDetail(
+                                    "processorPassword",
+                                    FieldErrorCode.INVALID_VALUE.name(),
+                                    "Cannot be provided when clearProcessorPassword is true"),
+                            new FieldErrorDetail(
+                                    "clearProcessorPassword",
+                                    FieldErrorCode.INVALID_VALUE.name(),
+                                    "Cannot be true when processorPassword is provided")));
         }
         return ex;
     }

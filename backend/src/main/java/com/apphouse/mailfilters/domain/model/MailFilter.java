@@ -6,7 +6,8 @@ import java.util.regex.Pattern;
 /**
  * Filtro de correo con nombre propiedad de una cuenta. El grupo propietario es siempre el de la
  * cuenta y no se almacena; el nombre es único por cuenta entre filtros no eliminados y se crea
- * siempre inactivo. Java puro.
+ * siempre inactivo. La contraseña de procesado se guarda solo cifrada y su {@code toString} la
+ * redacta. Java puro.
  */
 public record MailFilter(
         Long id,
@@ -15,6 +16,7 @@ public record MailFilter(
         String description,
         MailFilterCriteria criteria,
         String processorCode,
+        String processorPasswordEncrypted,
         int periodicityMinutes,
         boolean active,
         boolean deleted,
@@ -26,6 +28,7 @@ public record MailFilter(
     public static final int MAX_PROCESSOR_CODE_LENGTH = 64;
     private static final Pattern PROCESSOR_CODE_PATTERN =
             Pattern.compile("^[A-Z][A-Z0-9_]{0,63}$");
+    private static final String REDACTED = "REDACTED";
 
     public MailFilter {
         if (accountId == null) {
@@ -56,6 +59,10 @@ public record MailFilter(
             throw new IllegalArgumentException(
                     "Mail filter processorCode must match ^[A-Z][A-Z0-9_]{0,63}$");
         }
+        if (processorPasswordEncrypted != null && processorPasswordEncrypted.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Mail filter processorPasswordEncrypted must not be blank");
+        }
         if (periodicityMinutes < 1) {
             throw new IllegalArgumentException(
                     "Mail filter periodicityMinutes must be greater than or equal to 1");
@@ -70,6 +77,26 @@ public record MailFilter(
     }
 
     /**
+     * Constructor compatible sin contraseña de procesado.
+     */
+    public MailFilter(
+            Long id,
+            Long accountId,
+            String name,
+            String description,
+            MailFilterCriteria criteria,
+            String processorCode,
+            int periodicityMinutes,
+            boolean active,
+            boolean deleted,
+            Instant createdAt,
+            int version) {
+        this(
+                id, accountId, name, description, criteria, processorCode, null,
+                periodicityMinutes, active, deleted, createdAt, version);
+    }
+
+    /**
      * Crea un filtro nuevo siempre inactivo, no eliminado y con versión 0.
      */
     public static MailFilter create(
@@ -80,14 +107,36 @@ public record MailFilter(
             String processorCode,
             int periodicityMinutes,
             Instant createdAt) {
-        return new MailFilter(
-                null, accountId, name, description, criteria, processorCode, periodicityMinutes,
-                false, false, createdAt, 0);
+        return create(
+                accountId, name, description, criteria, processorCode, periodicityMinutes,
+                createdAt, null);
     }
 
     /**
-     * Modifica los datos editables del filtro conservando id, estado activo, borrado lógico y fecha
-     * de creación. La versión resultante es la esperada por el cliente para el bloqueo optimista.
+     * Crea un filtro nuevo con la contraseña de procesado ya cifrada (o nula).
+     */
+    public static MailFilter create(
+            Long accountId,
+            String name,
+            String description,
+            MailFilterCriteria criteria,
+            String processorCode,
+            int periodicityMinutes,
+            Instant createdAt,
+            String processorPasswordEncrypted) {
+        return new MailFilter(
+                null, accountId, name, description, criteria, processorCode,
+                processorPasswordEncrypted, periodicityMinutes, false, false, createdAt, 0);
+    }
+
+    public boolean hasProcessorPassword() {
+        return processorPasswordEncrypted != null;
+    }
+
+    /**
+     * Modifica los datos editables del filtro conservando la contraseña cifrada actual, id, estado
+     * activo, borrado lógico y fecha de creación. La versión resultante es la esperada por el
+     * cliente para el bloqueo optimista.
      */
     public MailFilter withDetails(
             String newName,
@@ -97,26 +146,61 @@ public record MailFilter(
             String newProcessorCode,
             int newPeriodicityMinutes,
             int expectedVersion) {
+        return withDetails(
+                newName, newDescription, newAccountId, newCriteria, newProcessorCode,
+                newPeriodicityMinutes, expectedVersion, processorPasswordEncrypted);
+    }
+
+    /**
+     * Modifica los datos editables del filtro sustituyendo también la contraseña cifrada.
+     */
+    public MailFilter withDetails(
+            String newName,
+            String newDescription,
+            Long newAccountId,
+            MailFilterCriteria newCriteria,
+            String newProcessorCode,
+            int newPeriodicityMinutes,
+            int expectedVersion,
+            String newProcessorPasswordEncrypted) {
         return new MailFilter(
                 id, newAccountId, newName, newDescription, newCriteria, newProcessorCode,
-                newPeriodicityMinutes, active, deleted, createdAt, expectedVersion);
+                newProcessorPasswordEncrypted, newPeriodicityMinutes, active, deleted, createdAt,
+                expectedVersion);
     }
 
     public MailFilter activate() {
         return new MailFilter(
-                id, accountId, name, description, criteria, processorCode, periodicityMinutes,
-                true, deleted, createdAt, version);
+                id, accountId, name, description, criteria, processorCode,
+                processorPasswordEncrypted, periodicityMinutes, true, deleted, createdAt, version);
     }
 
     public MailFilter deactivate() {
         return new MailFilter(
-                id, accountId, name, description, criteria, processorCode, periodicityMinutes,
-                false, deleted, createdAt, version);
+                id, accountId, name, description, criteria, processorCode,
+                processorPasswordEncrypted, periodicityMinutes, false, deleted, createdAt, version);
     }
 
     public MailFilter markDeleted() {
         return new MailFilter(
-                id, accountId, name, description, criteria, processorCode, periodicityMinutes,
-                false, true, createdAt, version);
+                id, accountId, name, description, criteria, processorCode,
+                processorPasswordEncrypted, periodicityMinutes, false, true, createdAt, version);
+    }
+
+    @Override
+    public String toString() {
+        return "MailFilter[id=" + id
+                + ", accountId=" + accountId
+                + ", name=" + name
+                + ", description=" + description
+                + ", criteria=" + criteria
+                + ", processorCode=" + processorCode
+                + ", processorPasswordEncrypted="
+                + (processorPasswordEncrypted == null ? "null" : REDACTED)
+                + ", periodicityMinutes=" + periodicityMinutes
+                + ", active=" + active
+                + ", deleted=" + deleted
+                + ", createdAt=" + createdAt
+                + ", version=" + version + "]";
     }
 }

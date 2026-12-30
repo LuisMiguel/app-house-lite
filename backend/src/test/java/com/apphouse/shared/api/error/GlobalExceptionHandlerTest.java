@@ -18,6 +18,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -257,6 +258,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void apiExceptionWithFieldErrorsReturns400WithFieldErrors() throws Exception {
+        mockMvc.perform(get("/fixture/api-exception-field-errors"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.details[0].field").value("processorPassword"))
+                .andExpect(jsonPath("$.details[0].message").value("Cannot be combined"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("processorPassword"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_VALUE"))
+                .andExpect(jsonPath("$.fieldErrors[0].message").value("Cannot be combined"))
+                .andExpect(jsonPath("$.fieldErrors[1].field").value("clearProcessorPassword"))
+                .andExpect(jsonPath("$.fieldErrors[1].code").value("INVALID_VALUE"));
+    }
+
+    @Test
     void jakartaOptimisticLockExceptionReturns409Conflict() throws Exception {
         mockMvc.perform(get("/fixture/optimistic-lock-jakarta"))
                 .andExpect(status().isConflict())
@@ -352,6 +368,21 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/fixture/api-exception-system-protected")
         public void apiExceptionSystemProtected() {
             throw new ApiException(ErrorCode.SYSTEM_MODULE_PROTECTED);
+        }
+
+        @GetMapping("/fixture/api-exception-field-errors")
+        public void apiExceptionFieldErrors() {
+            throw new ApiException(
+                    ErrorCode.VALIDATION_ERROR,
+                    List.of(
+                            new FieldErrorDetail(
+                                    "processorPassword",
+                                    FieldErrorCode.INVALID_VALUE.name(),
+                                    "Cannot be combined"),
+                            new FieldErrorDetail(
+                                    "clearProcessorPassword",
+                                    FieldErrorCode.INVALID_VALUE.name(),
+                                    "Cannot be combined")));
         }
 
         @GetMapping("/fixture/error")

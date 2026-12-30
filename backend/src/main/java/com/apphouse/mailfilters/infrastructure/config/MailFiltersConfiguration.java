@@ -10,6 +10,7 @@ import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentStoragePort;
 import com.apphouse.mailbox.domain.port.out.MailFilterUsagePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailfilters.application.service.MailAttachmentAutoDownloadService;
 import com.apphouse.mailfilters.application.service.MailFilterExecutionService;
 import com.apphouse.mailfilters.application.service.MailFilterRunLauncher;
@@ -166,7 +167,8 @@ public class MailFiltersConfiguration {
             MailProcessorCatalog mailProcessorCatalog,
             MailFilterSettings mailFilterSettings,
             AuthorizationUseCase authorizationUseCase,
-            AuditLogRecorder auditLogRecorder) {
+            AuditLogRecorder auditLogRecorder,
+            TokenCipher tokenCipher) {
         return new MailFilterService(
                 mailFilterRepository,
                 mailFilterHistoryPort,
@@ -177,6 +179,7 @@ public class MailFiltersConfiguration {
                 mailFilterSettings,
                 authorizationUseCase,
                 auditLogRecorder,
+                tokenCipher,
                 Clock.systemUTC());
     }
 

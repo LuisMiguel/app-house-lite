@@ -410,6 +410,265 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void createWithProcessorPasswordEncryptsAndNeverExposesSecretInResponsesAuditOrLogs()
+            throws Exception {
+        String sentinel = "centinela-clave-maestra-123";
+        String requestBody = filterBodyWithPassword(
+                "mf-it-Password", null, scopeAccount.id(), SIMPLE_CRITERIA,
+                "EXAMPLE_LIGHT_INVOICE", 5, null, sentinel, null);
+
+        Logger rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        rootLogger.addAppender(appender);
+        MvcResult result;
+        try {
+            result = mockMvc.perform(post("/api/v1/mail-filters")
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(requestBody))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(jsonPath("$.processorPassword").doesNotExist())
+                    .andExpect(jsonPath("$.processorPasswordEncrypted").doesNotExist())
+                    .andReturn();
+        } finally {
+            rootLogger.detachAppender(appender);
+        }
+        String responseBody = result.getResponse().getContentAsString();
+        assertThat(responseBody).doesNotContain(sentinel);
+        long id = ((Number) JsonPath.read(responseBody, "$.id")).longValue();
+
+        String stored = requirePasswordCipher(id);
+        assertThat(stored).isNotBlank().isNotEqualTo(sentinel).doesNotContain(sentinel);
+
+        MvcResult getResult = mockMvc.perform(get("/api/v1/mail-filters/" + id)
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                .andExpect(jsonPath("$.processorPassword").doesNotExist())
+                .andExpect(jsonPath("$.processorPasswordEncrypted").doesNotExist())
+                .andReturn();
+        assertThat(getResult.getResponse().getContentAsString())
+                .doesNotContain(sentinel, stored);
+
+        MvcResult listResult = mockMvc.perform(get("/api/v1/mail-filters")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].hasProcessorPassword").value(true))
+                .andReturn();
+        assertThat(listResult.getResponse().getContentAsString())
+                .doesNotContain(sentinel, stored);
+
+        Map<String, Object> audit = jdbcTemplate.queryForMap(
+                "SELECT action, previous_value::text AS previous, new_value::text AS next, "
+                        + "new_value->>'hasProcessorPassword' AS next_has "
+                        + "FROM audit_log WHERE entity_type = 'MAIL_FILTER' AND entity_id = ? "
+                        + "ORDER BY id DESC LIMIT 1",
+                id);
+        assertThat(audit.get("action")).isEqualTo("MAIL_FILTER_CREATED");
+        assertThat(audit.get("next_has")).isEqualTo("true");
+        assertThat((String) audit.get("next")).doesNotContain(sentinel, stored);
+        if (audit.get("previous") != null) {
+            assertThat((String) audit.get("previous")).doesNotContain(sentinel, stored);
+        }
+        assertThat(appender.list).allSatisfy(event ->
+                assertThat(event.getFormattedMessage()).doesNotContain(sentinel, stored));
+    }
+
+    @Test
+    void createWithoutOrWithEmptyPasswordLeavesNoPasswordAndEnforcesLengthLimit()
+            throws Exception {
+        long omittedId = createFilter(createBody(
+                "mf-it-NoPassword", null, scopeAccount.id(), SIMPLE_CRITERIA,
+                "EXAMPLE_LIGHT_INVOICE", 5));
+        assertThat(requirePasswordCipher(omittedId)).isNull();
+        mockMvc.perform(get("/api/v1/mail-filters/" + omittedId)
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasProcessorPassword").value(false));
+
+        MvcResult emptyResult = mockMvc.perform(post("/api/v1/mail-filters")
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(filterBodyWithPassword(
+                                "mf-it-EmptyPassword", null, scopeAccount.id(),
+                                SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, null, "", null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hasProcessorPassword").value(false))
+                .andReturn();
+        long emptyId = ((Number) JsonPath.read(
+                emptyResult.getResponse().getContentAsString(), "$.id")).longValue();
+        assertThat(requirePasswordCipher(emptyId)).isNull();
+
+        mockMvc.perform(post("/api/v1/mail-filters")
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(filterBodyWithPassword(
+                                "mf-it-MaxPassword", null, scopeAccount.id(),
+                                SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, null,
+                                "m".repeat(500), null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.hasProcessorPassword").value(true));
+
+        mockMvc.perform(post("/api/v1/mail-filters")
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(filterBodyWithPassword(
+                                "mf-it-LongPassword", null, scopeAccount.id(),
+                                SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, null,
+                                "x".repeat(501), null)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("processorPassword"))
+                .andExpect(jsonPath("$.fieldErrors[0].code").value("SIZE"));
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM mail_filter WHERE name = ?",
+                Long.class, "mf-it-LongPassword")).isZero();
+    }
+
+    @Test
+    void updateKeepsReplacesAndClearsProcessorPasswordAndRejectsConflictingChange()
+            throws Exception {
+        String firstSentinel = "centinela-inicial-111";
+        String newSentinel = "centinela-nuevo-222";
+        String conflictSentinel = "centinela-conflicto-333";
+        long id = createFilter(filterBodyWithPassword(
+                "mf-it-UpdatePassword", null, scopeAccount.id(), SIMPLE_CRITERIA,
+                "EXAMPLE_LIGHT_INVOICE", 5, null, firstSentinel, null));
+        String firstCipher = requirePasswordCipher(id);
+        assertThat(firstCipher).isNotBlank().doesNotContain(firstSentinel);
+
+        Logger rootLogger = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        rootLogger.addAppender(appender);
+        try {
+            mockMvc.perform(put("/api/v1/mail-filters/" + id)
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(createBody(
+                                    "mf-it-UpdatePassword", "desc-keep", scopeAccount.id(),
+                                    SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, 0)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(jsonPath("$.version").value(1));
+            assertThat(requirePasswordCipher(id)).isEqualTo(firstCipher);
+
+            mockMvc.perform(put("/api/v1/mail-filters/" + id)
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(filterBodyWithPassword(
+                                    "mf-it-UpdatePassword", "desc-empty", scopeAccount.id(),
+                                    SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, 1, "", null)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(jsonPath("$.version").value(2));
+            assertThat(requirePasswordCipher(id)).isEqualTo(firstCipher);
+
+            MvcResult replaceResult = mockMvc.perform(put("/api/v1/mail-filters/" + id)
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(filterBodyWithPassword(
+                                    "mf-it-UpdatePassword", "desc-replace", scopeAccount.id(),
+                                    SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, 2,
+                                    newSentinel, null)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(jsonPath("$.version").value(3))
+                    .andReturn();
+            assertThat(replaceResult.getResponse().getContentAsString())
+                    .doesNotContain(firstSentinel, newSentinel);
+            String secondCipher = requirePasswordCipher(id);
+            assertThat(secondCipher)
+                    .isNotBlank()
+                    .isNotEqualTo(firstCipher)
+                    .doesNotContain(newSentinel);
+
+            Map<String, Object> replaceAudit = jdbcTemplate.queryForMap(
+                    "SELECT action, previous_value::text AS previous, "
+                            + "new_value::text AS next, "
+                            + "previous_value->>'hasProcessorPassword' AS prev_has, "
+                            + "new_value->>'hasProcessorPassword' AS next_has "
+                            + "FROM audit_log WHERE entity_type = 'MAIL_FILTER' "
+                            + "AND entity_id = ? ORDER BY id DESC LIMIT 1",
+                    id);
+            assertThat(replaceAudit.get("action")).isEqualTo("MAIL_FILTER_UPDATED");
+            assertThat(replaceAudit.get("prev_has")).isEqualTo("true");
+            assertThat(replaceAudit.get("next_has")).isEqualTo("true");
+            assertThat((String) replaceAudit.get("previous"))
+                    .doesNotContain(firstSentinel, firstCipher, newSentinel);
+            assertThat((String) replaceAudit.get("next"))
+                    .doesNotContain(firstCipher, secondCipher, newSentinel);
+
+            mockMvc.perform(put("/api/v1/mail-filters/" + id)
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(filterBodyWithPassword(
+                                    "mf-it-UpdatePassword", "desc-conflict", scopeAccount.id(),
+                                    SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, 3,
+                                    conflictSentinel, true)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                    .andExpect(jsonPath("$.fieldErrors.length()").value(2))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("processorPassword"))
+                    .andExpect(jsonPath("$.fieldErrors[0].code").value("INVALID_VALUE"))
+                    .andExpect(jsonPath("$.fieldErrors[1].field")
+                            .value("clearProcessorPassword"))
+                    .andExpect(jsonPath("$.fieldErrors[1].code").value("INVALID_VALUE"));
+            assertThat(requirePasswordCipher(id)).isEqualTo(secondCipher);
+            assertThat(filterVersion(id)).isEqualTo(3);
+
+            MvcResult clearResult = mockMvc.perform(put("/api/v1/mail-filters/" + id)
+                            .with(user(admin.email()))
+                            .with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(filterBodyWithPassword(
+                                    "mf-it-UpdatePassword", "desc-clear", scopeAccount.id(),
+                                    SIMPLE_CRITERIA, "EXAMPLE_LIGHT_INVOICE", 5, 3,
+                                    null, true)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(false))
+                    .andExpect(jsonPath("$.version").value(4))
+                    .andReturn();
+            assertThat(clearResult.getResponse().getContentAsString())
+                    .doesNotContain(firstSentinel, newSentinel, firstCipher, secondCipher);
+            assertThat(requirePasswordCipher(id)).isNull();
+
+            Map<String, Object> clearAudit = jdbcTemplate.queryForMap(
+                    "SELECT action, previous_value::text AS previous, "
+                            + "new_value::text AS next, "
+                            + "previous_value->>'hasProcessorPassword' AS prev_has, "
+                            + "new_value->>'hasProcessorPassword' AS next_has "
+                            + "FROM audit_log WHERE entity_type = 'MAIL_FILTER' "
+                            + "AND entity_id = ? ORDER BY id DESC LIMIT 1",
+                    id);
+            assertThat(clearAudit.get("action")).isEqualTo("MAIL_FILTER_UPDATED");
+            assertThat(clearAudit.get("prev_has")).isEqualTo("true");
+            assertThat(clearAudit.get("next_has")).isEqualTo("false");
+            assertThat((String) clearAudit.get("previous"))
+                    .doesNotContain(newSentinel, firstCipher, secondCipher);
+            assertThat((String) clearAudit.get("next"))
+                    .doesNotContain(newSentinel, firstCipher, secondCipher);
+
+            assertThat(appender.list).allSatisfy(event ->
+                    assertThat(event.getFormattedMessage())
+                            .doesNotContain(firstSentinel, newSentinel, conflictSentinel,
+                                    firstCipher, secondCipher));
+        } finally {
+            rootLogger.detachAppender(appender);
+        }
+    }
+
+    @Test
     void createValidatesCriteriaProcessorPeriodicityAndPagination() throws Exception {
         mockMvc.perform(post("/api/v1/mail-filters")
                         .with(user(admin.email()))
@@ -985,7 +1244,20 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.components.schemas.MailFilterCriteriaDto").exists())
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse").exists())
                 .andExpect(jsonPath(
-                        "$.components.schemas.MailFilterResponse.properties.active").exists());
+                        "$.components.schemas.MailFilterResponse.properties.active").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.MailFilterResponse.properties.hasProcessorPassword")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.CreateMailFilterRequest.properties.processorPassword")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.UpdateMailFilterRequest.properties.processorPassword")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.UpdateMailFilterRequest"
+                                + ".properties.clearProcessorPassword")
+                        .exists());
     }
 
     private void expectPostError(String body, String expectedCode) throws Exception {
@@ -1076,6 +1348,42 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
                 + "\"periodicityMinutes\":" + periodicityMinutes
                 + (version == null ? "" : ",\"version\":" + version)
                 + "}";
+    }
+
+    private static String filterBodyWithPassword(
+            String name,
+            String description,
+            long accountId,
+            String criteria,
+            String processorCode,
+            int periodicityMinutes,
+            Integer version,
+            String processorPassword,
+            Boolean clearProcessorPassword) {
+        String base = filterBody(
+                name, description, accountId, criteria, processorCode,
+                periodicityMinutes, version);
+        StringBuilder body = new StringBuilder(base.substring(0, base.length() - 1));
+        if (processorPassword != null) {
+            body.append(",\"processorPassword\":\"").append(processorPassword).append("\"");
+        }
+        if (clearProcessorPassword != null) {
+            body.append(",\"clearProcessorPassword\":").append(clearProcessorPassword);
+        }
+        body.append("}");
+        return body.toString();
+    }
+
+    private String requirePasswordCipher(long id) {
+        return jdbcTemplate.queryForObject(
+                "SELECT processor_password_encrypted FROM mail_filter WHERE id = ?",
+                String.class, id);
+    }
+
+    private int filterVersion(long id) {
+        Integer version = jdbcTemplate.queryForObject(
+                "SELECT version FROM mail_filter WHERE id = ?", Integer.class, id);
+        return version == null ? -1 : version;
     }
 
     private MailMessageRecord saveMessage(

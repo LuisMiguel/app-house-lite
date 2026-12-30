@@ -30,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -72,6 +73,9 @@ class MailFilterPersistenceIntegrationTest extends PostgresTestSupport {
 
     @Autowired
     private DataSource dataSource;
+
+    @Autowired
+    private Environment environment;
 
     private JdbcTemplate jdbcTemplate;
     private Group root;
@@ -318,6 +322,57 @@ class MailFilterPersistenceIntegrationTest extends PostgresTestSupport {
         assertThatThrownBy(() -> mailAccountRepository.deleteById(account.id()))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(mailAccountRepository.findById(account.id())).isPresent();
+    }
+
+    @Test
+    void persistsProcessorPasswordEncryptedColumnWithValidatedSchema() {
+        assertThat(environment.getProperty("spring.jpa.hibernate.ddl-auto"))
+                .isEqualTo("validate");
+        MailAccount account = saveAccount("mail-filter-it-account-password", team.id());
+
+        MailFilter saved = mailFilterRepository.save(MailFilter.create(
+                account.id(), "Factura con clave", null, CRITERIA,
+                "IBERDROLA_ELECTRICITY_BILL", 5, NOW, "cifrado-centinela-1"));
+
+        assertThat(saved.hasProcessorPassword()).isTrue();
+        assertThat(saved.processorPasswordEncrypted()).isEqualTo("cifrado-centinela-1");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT data_type FROM information_schema.columns "
+                        + "WHERE table_name = 'mail_filter' "
+                        + "AND column_name = 'processor_password_encrypted'",
+                String.class)).isEqualTo("text");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT processor_password_encrypted FROM mail_filter WHERE id = ?",
+                String.class, saved.id())).isEqualTo("cifrado-centinela-1");
+        assertThat(mailFilterRepository.findActiveById(saved.id()))
+                .map(MailFilter::processorPasswordEncrypted)
+                .contains("cifrado-centinela-1");
+
+        MailFilter replaced = mailFilterRepository.save(saved.withDetails(
+                "Factura con clave", "desc-1", account.id(), CRITERIA,
+                "IBERDROLA_ELECTRICITY_BILL", 5, 0, "cifrado-centinela-2"));
+        assertThat(replaced.processorPasswordEncrypted()).isEqualTo("cifrado-centinela-2");
+        assertThat(replaced.version()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT processor_password_encrypted FROM mail_filter WHERE id = ?",
+                String.class, saved.id())).isEqualTo("cifrado-centinela-2");
+
+        MailFilter kept = mailFilterRepository.save(replaced.withDetails(
+                "Factura con clave", "desc-2", account.id(), CRITERIA,
+                "IBERDROLA_ELECTRICITY_BILL", 5, 1));
+        assertThat(kept.processorPasswordEncrypted()).isEqualTo("cifrado-centinela-2");
+        assertThat(kept.version()).isEqualTo(2);
+
+        MailFilter cleared = mailFilterRepository.save(kept.withDetails(
+                "Factura con clave", "desc-2", account.id(), CRITERIA,
+                "IBERDROLA_ELECTRICITY_BILL", 5, 2, null));
+        assertThat(cleared.hasProcessorPassword()).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT processor_password_encrypted FROM mail_filter WHERE id = ?",
+                String.class, saved.id())).isNull();
+        assertThat(mailFilterRepository.findActiveById(saved.id()))
+                .map(MailFilter::hasProcessorPassword)
+                .contains(false);
     }
 
     private MailFilter newFilter(
