@@ -152,9 +152,11 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 "mailbox-it-root-admin@example.com", UserStatus.APPROVED, root.id(),
                 ModuleRole.ADMIN);
 
-        given(googleOAuthPort.authorizationUrl(anyString())).willAnswer(invocation ->
-                "https://accounts.google.com/o/oauth2/v2/auth?state="
-                        + invocation.getArgument(0));
+        given(googleOAuthPort.authorizationUrl(anyString(), anyString())).willAnswer(invocation ->
+                "https://accounts.google.com/o/oauth2/v2/auth?prompt=select_account%20consent"
+                        + "&login_hint=" + java.net.URLEncoder.encode(
+                                invocation.getArgument(1), StandardCharsets.UTF_8)
+                        + "&state=" + invocation.getArgument(0));
         given(mailAccountUsagePort.hasData(anyLong())).willReturn(false);
     }
 
@@ -182,12 +184,15 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                         .with(user(admin.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-created\",\"groupId\":"
-                                + child.id() + "}"))
+                        .content("{\"name\":\"mailbox-it-created\","
+                                + "\"email\":\"  Created@Example.com  \","
+                                + "\"description\":\"  Team mailbox  \","
+                                + "\"groupId\":" + child.id() + "}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.name").value("mailbox-it-created"))
-                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.email").value("created@example.com"))
+                .andExpect(jsonPath("$.description").value("Team mailbox"))
                 .andExpect(jsonPath("$.groupId").value(child.id()))
                 .andExpect(jsonPath("$.status").value("PENDING_AUTH"))
                 .andExpect(jsonPath("$.connectedAt").doesNotExist())
@@ -205,6 +210,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.name").value("mailbox-it-created"))
+                .andExpect(jsonPath("$.email").value("created@example.com"))
+                .andExpect(jsonPath("$.description").value("Team mailbox"))
                 .andExpect(jsonPath("$.status").value("PENDING_AUTH"));
 
         mockMvc.perform(get("/api/v1/mailbox/accounts").with(user(reader.email())))
@@ -213,14 +220,50 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.content[0].id").value(id));
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].email").value("created@example.com"))
+                .andExpect(jsonPath("$.content[0].description").value("Team mailbox"))
+                .andExpect(jsonPath("$.content[0].refreshToken").doesNotExist())
+                .andExpect(jsonPath("$.content[0].refreshTokenEncrypted").doesNotExist());
 
-        expectCreateValidation("{\"groupId\":" + child.id() + "}", "name", "REQUIRED");
-        expectCreateValidation("{\"name\":\"  \",\"groupId\":" + child.id() + "}",
+        expectCreateValidation("{\"email\":\"valid@example.com\",\"groupId\":" + child.id() + "}",
                 "name", "REQUIRED");
-        expectCreateValidation("{\"name\":\"" + "x".repeat(121) + "\",\"groupId\":"
-                + child.id() + "}", "name", "SIZE");
-        expectCreateValidation("{\"name\":\"mailbox-it-no-group\"}", "groupId", "REQUIRED");
+        expectCreateValidation("{\"name\":\"  \",\"email\":\"valid@example.com\",\"groupId\":"
+                + child.id() + "}", "name", "REQUIRED");
+        expectCreateValidation("{\"name\":\"" + "x".repeat(121)
+                + "\",\"email\":\"valid@example.com\",\"groupId\":" + child.id() + "}",
+                "name", "SIZE");
+        expectCreateValidation("{\"name\":\"mailbox-it-no-group\","
+                + "\"email\":\"valid@example.com\"}", "groupId", "REQUIRED");
+        expectCreateValidation("{\"name\":\"mailbox-it-no-email\",\"groupId\":"
+                + child.id() + "}", "email", "REQUIRED");
+        expectCreateValidation("{\"name\":\"mailbox-it-bad-email\","
+                + "\"email\":\"not-an-email\",\"groupId\":" + child.id() + "}",
+                "email", "PATTERN");
+        expectCreateValidation("{\"name\":\"mailbox-it-long-email\","
+                + "\"email\":\"" + "x".repeat(309) + "@example.com\",\"groupId\":"
+                + child.id() + "}", "email", "SIZE");
+        expectCreateValidation("{\"name\":\"mailbox-it-long-desc\","
+                + "\"email\":\"longdesc@example.com\",\"description\":\""
+                + "x".repeat(501) + "\",\"groupId\":" + child.id() + "}",
+                "description", "SIZE");
+    }
+
+    @Test
+    void createWithDuplicatedEmailReturns409CaseInsensitive() throws Exception {
+        createAccount(admin.email(), "mailbox-it-duplicated-a", "dup@example.com", null,
+                child.id());
+
+        mockMvc.perform(post("/api/v1/mailbox/accounts")
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"mailbox-it-duplicated-b\","
+                                + "\"email\":\"DUP@EXAMPLE.COM\",\"groupId\":"
+                                + child.id() + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("MAIL_ACCOUNT_EMAIL_DUPLICATED"));
     }
 
     @Test
@@ -232,7 +275,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .willReturn(new OAuthTokens("access-secret", "refresh-secret-integration",
                         GMAIL_READONLY));
         given(googleOAuthPort.fetchProfileEmail("access-secret"))
-                .willReturn("Connected@Gmail.com");
+                .willReturn("MAILBOX-IT-FLOW@EXAMPLE.COM");
 
         mockMvc.perform(get("/api/v1/mailbox/oauth/callback")
                         .session(session)
@@ -246,7 +289,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
         MvcResult accountResponse = mockMvc.perform(
                         get("/api/v1/mailbox/accounts/" + id).with(user(reader.email())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value("connected@gmail.com"))
+                .andExpect(jsonPath("$.email").value("mailbox-it-flow@example.com"))
                 .andExpect(jsonPath("$.status").value("CONNECTED"))
                 .andExpect(jsonPath("$.connectedAt").exists())
                 .andExpect(jsonPath("$.lastErrorAt").doesNotExist())
@@ -262,7 +305,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "SELECT email, status, refresh_token_encrypted FROM mail_account WHERE id = ?",
                 id);
-        assertThat(row.get("email")).isEqualTo("connected@gmail.com");
+        assertThat(row.get("email")).isEqualTo("mailbox-it-flow@example.com");
         assertThat(row.get("status")).isEqualTo("CONNECTED");
         String encrypted = (String) row.get("refresh_token_encrypted");
         assertThat(encrypted)
@@ -283,7 +326,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
         assertThat(audits.toString())
                 .doesNotContain("refresh-secret-integration")
                 .doesNotContain("code-secret")
-                .doesNotContain("connected@gmail.com");
+                .doesNotContain("mailbox-it-flow@example.com");
 
         mockMvc.perform(get("/api/v1/mailbox/oauth/callback")
                         .session(session)
@@ -308,7 +351,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(header().string("Location",
                         FRONTEND_REDIRECT + "DENIED&account=" + id));
 
-        assertAccountState(id, "PENDING_AUTH", null, null, null);
+        assertAccountState(id, "PENDING_AUTH", "mailbox-it-denied@example.com", null, null);
         verify(googleOAuthPort, never()).exchangeAuthorizationCode(any());
         verify(googleOAuthPort, never()).fetchProfileEmail(any());
         Map<String, Object> audit = jdbcTemplate.queryForMap(
@@ -342,50 +385,50 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(header().string("Location",
                         FRONTEND_REDIRECT + "ERROR&account="));
 
-        assertAccountState(id, "PENDING_AUTH", null, null, null);
+        assertAccountState(id, "PENDING_AUTH", "mailbox-it-invalid-state@example.com", null, null);
         assertThat(encryptedToken(id)).isEqualTo(encryptedBefore);
         verify(googleOAuthPort, never()).exchangeAuthorizationCode(any());
         verify(googleOAuthPort, never()).fetchProfileEmail(any());
     }
 
     @Test
-    void callbackDuplicateEmailKeepsTargetAccountAndRecordsDuplicatedReason() throws Exception {
-        long first = createAccount(admin.email(), "mailbox-it-dup-a", child.id());
-        connectAccount(admin.email(), first, new MockHttpSession(),
-                "shared@gmail.com", "token-a");
-        Map<String, Object> before = row(first);
-
-        long second = createAccount(admin.email(), "mailbox-it-dup-b", child.id());
+    void callbackEmailMismatchOnPendingAccountAuditsErrorAndDoesNotConnect() throws Exception {
+        long id = createAccount(admin.email(), "mailbox-it-mismatch-pending", child.id());
         MockHttpSession session = new MockHttpSession();
-        String state = authorize(admin.email(), second, session);
+        String state = authorize(admin.email(), id, session);
         given(googleOAuthPort.exchangeAuthorizationCode(anyString()))
-                .willReturn(new OAuthTokens("access-dup", "token-b", GMAIL_READONLY));
-        given(googleOAuthPort.fetchProfileEmail("access-dup"))
-                .willReturn("SHARED@gmail.com");
+                .willReturn(new OAuthTokens("access-mismatch-pending", "token-b",
+                        GMAIL_READONLY));
+        given(googleOAuthPort.fetchProfileEmail("access-mismatch-pending"))
+                .willReturn("other@gmail.com");
 
         mockMvc.perform(get("/api/v1/mailbox/oauth/callback")
                         .session(session)
                         .param("state", state)
-                        .param("code", "code-dup"))
+                        .param("code", "code-mismatch-pending"))
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location",
-                        FRONTEND_REDIRECT + "ERROR&account=" + second));
+                        FRONTEND_REDIRECT + "ERROR&account=" + id));
 
-        assertThat(row(first)).isEqualTo(before);
-        assertAccountState(second, "PENDING_AUTH", null, null,
-                "MAIL_ACCOUNT_EMAIL_DUPLICATED");
-        mockMvc.perform(get("/api/v1/mailbox/accounts/" + second).with(user(reader.email())))
+        assertAccountState(id, "PENDING_AUTH", "mailbox-it-mismatch-pending@example.com", null,
+                "MAIL_ACCOUNT_EMAIL_MISMATCH");
+        mockMvc.perform(get("/api/v1/mailbox/accounts/" + id).with(user(reader.email())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.lastErrorMessage")
-                        .value("MAIL_ACCOUNT_EMAIL_DUPLICATED"))
+                        .value("MAIL_ACCOUNT_EMAIL_MISMATCH"))
                 .andExpect(jsonPath("$.lastErrorAt").exists());
+        List<Map<String, Object>> audits = jdbcTemplate.queryForList(
+                "SELECT action FROM audit_log WHERE entity_type = 'MAIL_ACCOUNT' "
+                        + "AND entity_id = ? ORDER BY id", id);
+        assertThat(audits).extracting(rowMap -> rowMap.get("action"))
+                .containsExactly("MAIL_ACCOUNT_CREATED", "MAIL_ACCOUNT_ERROR");
     }
 
     @Test
     void callbackEmailMismatchOnReconnectPreservesConnectionData() throws Exception {
         long id = createAccount(admin.email(), "mailbox-it-mismatch", child.id());
         connectAccount(admin.email(), id, new MockHttpSession(),
-                "mine@gmail.com", "token-1");
+                "mailbox-it-mismatch@example.com", "token-1");
         Map<String, Object> before = row(id);
 
         MockHttpSession session = new MockHttpSession();
@@ -405,7 +448,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
 
         Map<String, Object> after = row(id);
         assertThat(after.get("status")).isEqualTo("CONNECTED");
-        assertThat(after.get("email")).isEqualTo("mine@gmail.com");
+        assertThat(after.get("email")).isEqualTo("mailbox-it-mismatch@example.com");
         assertThat(after.get("refresh_token_encrypted"))
                 .isEqualTo(before.get("refresh_token_encrypted"));
         assertThat(after.get("connected_at")).isEqualTo(before.get("connected_at"));
@@ -419,7 +462,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
     void callbackRejectedTokenMovesToErrorAndAllowsReconnect() throws Exception {
         long id = createAccount(admin.email(), "mailbox-it-revoked", child.id());
         connectAccount(admin.email(), id, new MockHttpSession(),
-                "mine@gmail.com", "token-1");
+                "mailbox-it-revoked@example.com", "token-1");
         String encryptedBefore = encryptedToken(id);
 
         MockHttpSession session = new MockHttpSession();
@@ -437,7 +480,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
 
         Map<String, Object> after = row(id);
         assertThat(after.get("status")).isEqualTo("ERROR");
-        assertThat(after.get("email")).isEqualTo("mine@gmail.com");
+        assertThat(after.get("email")).isEqualTo("mailbox-it-revoked@example.com");
         assertThat(after.get("refresh_token_encrypted")).isEqualTo(encryptedBefore);
         assertThat(after.get("connected_at")).isNotNull();
         assertThat(after.get("last_error_message"))
@@ -450,7 +493,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
         given(googleOAuthPort.exchangeAuthorizationCode(anyString()))
                 .willReturn(new OAuthTokens("access-reconnect", "token-2", GMAIL_READONLY));
         given(googleOAuthPort.fetchProfileEmail("access-reconnect"))
-                .willReturn("MINE@gmail.com");
+                .willReturn("MAILBOX-IT-REVOKED@EXAMPLE.COM");
 
         mockMvc.perform(get("/api/v1/mailbox/oauth/callback")
                         .session(reconnectSession)
@@ -462,7 +505,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
 
         Map<String, Object> reconnected = row(id);
         assertThat(reconnected.get("status")).isEqualTo("CONNECTED");
-        assertThat(reconnected.get("email")).isEqualTo("mine@gmail.com");
+        assertThat(reconnected.get("email")).isEqualTo("mailbox-it-revoked@example.com");
         assertThat(reconnected.get("last_error_at")).isNull();
         assertThat(reconnected.get("last_error_message")).isNull();
         assertThat(tokenCipher.decrypt((String) reconnected.get("refresh_token_encrypted")))
@@ -483,7 +526,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(header().string("Location",
                         FRONTEND_REDIRECT + "ERROR&account=" + id));
 
-        assertAccountState(id, "ERROR", null, null, "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR");
+        assertAccountState(id, "ERROR", "mailbox-it-google-error@example.com", null,
+                "MAIL_ACCOUNT_GOOGLE_OAUTH_ERROR");
     }
 
     @Test
@@ -494,10 +538,14 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                         .with(user(admin.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-updated\",\"status\":\"DISABLED\","
-                                + "\"version\":0}"))
+                        .content("{\"name\":\"mailbox-it-updated\","
+                                + "\"email\":\"hacked@example.com\","
+                                + "\"description\":\"  New description  \","
+                                + "\"status\":\"DISABLED\",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("mailbox-it-updated"))
+                .andExpect(jsonPath("$.email").value("mailbox-it-update@example.com"))
+                .andExpect(jsonPath("$.description").value("New description"))
                 .andExpect(jsonPath("$.status").value("DISABLED"))
                 .andExpect(jsonPath("$.version").value(1));
 
@@ -537,6 +585,26 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPTIMISTIC_LOCK_CONFLICT"));
 
+        mockMvc.perform(put("/api/v1/mailbox/accounts/" + second)
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"mailbox-it-renamed-2\","
+                                + "\"description\":\"Temporary description\",\"version\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").value("Temporary description"))
+                .andExpect(jsonPath("$.version").value(2));
+
+        mockMvc.perform(put("/api/v1/mailbox/accounts/" + second)
+                        .with(user(admin.email()))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"mailbox-it-renamed-2\",\"version\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.description").doesNotExist())
+                .andExpect(jsonPath("$.email").value("mailbox-it-update-2@example.com"))
+                .andExpect(jsonPath("$.version").value(3));
+
         mockMvc.perform(put("/api/v1/mailbox/accounts/999999")
                         .with(user(admin.email()))
                         .with(csrf())
@@ -566,10 +634,12 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 "name", "SIZE");
         expectUpdateValidation("{\"name\":\"mailbox-it-x\",\"version\":-1}",
                 "version", "SIZE");
+        expectUpdateValidation("{\"name\":\"mailbox-it-x\",\"description\":\""
+                + "x".repeat(501) + "\",\"version\":1}", "description", "SIZE");
 
         long connectedId = createAccount(admin.email(), "mailbox-it-reenable", child.id());
         connectAccount(admin.email(), connectedId, new MockHttpSession(),
-                "reenable@gmail.com", "token-re");
+                "mailbox-it-reenable@example.com", "token-re");
         mockMvc.perform(put("/api/v1/mailbox/accounts/" + connectedId)
                         .with(user(admin.email()))
                         .with(csrf())
@@ -612,7 +682,29 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
 
-        verify(googleOAuthPort, never()).authorizationUrl(anyString());
+        verify(googleOAuthPort, never()).authorizationUrl(anyString(), anyString());
+    }
+
+    @Test
+    void authorizeUrlIncludesPromptAndEncodedLoginHint() throws Exception {
+        String email = "user+tag@example.com";
+        long id = createAccount(admin.email(), "mailbox-it-authorize-url", email, null,
+                child.id());
+
+        MvcResult result = mockMvc.perform(
+                        post("/api/v1/mailbox/accounts/" + id + "/authorize")
+                                .with(user(admin.email()))
+                                .with(csrf()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String authorizationUrl = JsonPath.read(
+                result.getResponse().getContentAsString(), "$.authorizationUrl");
+
+        assertThat(queryParam(authorizationUrl, "prompt")).isEqualTo("select_account consent");
+        assertThat(queryParam(authorizationUrl, "login_hint")).isEqualTo(email);
+        assertThat(authorizationUrl).contains("login_hint=" + java.net.URLEncoder.encode(
+                email, StandardCharsets.UTF_8));
+        verify(googleOAuthPort).authorizationUrl(anyString(), org.mockito.ArgumentMatchers.eq(email));
     }
 
     @Test
@@ -685,7 +777,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                         .with(user(reader.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-reader-create\",\"groupId\":"
+                        .content("{\"name\":\"mailbox-it-reader-create\","
+                                + "\"email\":\"reader-create@example.com\",\"groupId\":"
                                 + child.id() + "}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
@@ -694,7 +787,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                         .with(user(admin.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-outside-create\",\"groupId\":"
+                        .content("{\"name\":\"mailbox-it-outside-create\","
+                                + "\"email\":\"outside-create@example.com\",\"groupId\":"
                                 + outside.id() + "}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
@@ -703,14 +797,16 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                         .with(user(admin.email()))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-missing-group\",\"groupId\":999999}"))
+                        .content("{\"name\":\"mailbox-it-missing-group\","
+                                + "\"email\":\"missing-group@example.com\",\"groupId\":999999}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
 
         mockMvc.perform(post("/api/v1/mailbox/accounts")
                         .with(user(admin.email()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"mailbox-it-no-csrf-create\",\"groupId\":"
+                        .content("{\"name\":\"mailbox-it-no-csrf-create\","
+                                + "\"email\":\"no-csrf-create@example.com\",\"groupId\":"
                                 + child.id() + "}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"));
@@ -762,7 +858,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
 
         long withDataId = createAccount(admin.email(), "mailbox-it-delete-data", child.id());
         connectAccount(admin.email(), withDataId, new MockHttpSession(),
-                "delete@gmail.com", "delete-refresh-token");
+                "mailbox-it-delete-data@example.com", "delete-refresh-token");
         given(mailAccountUsagePort.hasData(withDataId)).willReturn(true);
 
         mockMvc.perform(delete("/api/v1/mailbox/accounts/" + withDataId)
@@ -784,7 +880,7 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
         long revokeFailsId = createAccount(admin.email(), "mailbox-it-delete-revoke-fail",
                 child.id());
         connectAccount(admin.email(), revokeFailsId, new MockHttpSession(),
-                "delete2@gmail.com", "revoke-fail-token");
+                "mailbox-it-delete-revoke-fail@example.com", "revoke-fail-token");
         doThrow(new IllegalStateException("google down"))
                 .when(googleOAuthPort).revokeToken("revoke-fail-token");
 
@@ -818,6 +914,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts'].post.responses['201']")
                         .exists())
+                .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts'].post.responses['409']")
+                        .exists())
                 .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts/{id}'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts/{id}'].put").exists())
                 .andExpect(jsonPath("$.paths['/api/v1/mailbox/accounts/{id}'].put.responses['409']")
@@ -834,6 +932,21 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.components.schemas.UpdateMailAccountRequest").exists())
                 .andExpect(jsonPath("$.components.schemas.AuthorizationUrlResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.CreateMailAccountRequest.properties.email").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.CreateMailAccountRequest.properties.description")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.UpdateMailAccountRequest.properties.description")
+                        .exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.UpdateMailAccountRequest.properties.email")
+                        .doesNotExist())
+                .andExpect(jsonPath(
+                        "$.components.schemas.MailAccountResponse.properties.email").exists())
+                .andExpect(jsonPath(
+                        "$.components.schemas.MailAccountResponse.properties.description").exists())
                 .andExpect(jsonPath(
                         "$.components.schemas.MailAccountResponse.properties.refreshToken")
                         .doesNotExist())
@@ -867,15 +980,29 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
     }
 
     private long createAccount(String actorEmail, String name, Long groupId) throws Exception {
+        return createAccount(actorEmail, name, defaultEmail(name), null, groupId);
+    }
+
+    private long createAccount(
+            String actorEmail, String name, String email, String description, Long groupId)
+            throws Exception {
+        String descriptionField = description == null
+                ? ""
+                : ",\"description\":\"" + description + "\"";
         MvcResult result = mockMvc.perform(post("/api/v1/mailbox/accounts")
                         .with(user(actorEmail))
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"" + name + "\",\"groupId\":" + groupId + "}"))
+                        .content("{\"name\":\"" + name + "\",\"email\":\"" + email + "\""
+                                + descriptionField + ",\"groupId\":" + groupId + "}"))
                 .andExpect(status().isCreated())
                 .andReturn();
         return ((Number) JsonPath.read(
                 result.getResponse().getContentAsString(), "$.id")).longValue();
+    }
+
+    private static String defaultEmail(String name) {
+        return name + "@example.com";
     }
 
     private String authorize(String actorEmail, long id, MockHttpSession session)
@@ -964,8 +1091,8 @@ class MailboxApiIntegrationTest extends PostgresTestSupport {
 
     private MailAccount saveAccountDirect(String name, Long groupId) {
         return mailAccountRepository.save(new MailAccount(
-                null, name, null, groupId, MailAccountStatus.PENDING_AUTH, null, null, null,
-                null, NOW, 0));
+                null, name, defaultEmail(name), null, groupId, MailAccountStatus.PENDING_AUTH,
+                null, null, null, null, NOW, 0));
     }
 
     private void cleanTestData() {
