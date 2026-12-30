@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-037 (cuentas de correo: email obligatorio/inmutable y descripción) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Pendiente de verify/review |
-| **Verificado (ver Gates)** | Pendiente de verify/review |
-| **Debes mirar tú** | Pendiente de verify/review |
+| **Recomendación del agente** | **Aprobado con observaciones** · Motivo: 11/11 gates aplicables cumplidos, 13/13 criterios de aceptación con evidencia y sin hallazgos Crítico/Alto abiertos; queda 1 hallazgo Media planificado (`REV-039`: PR #31 desactualizada) y los riesgos del DESIGN (RSK-240/241/242) |
+| **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (gates 9 y 10 no aplican, Feature) · hallazgos abiertos: C/A/M/B = 0/0/1/0 · 0 excepciones a estándares |
+| **Debes mirar tú** | 1) Aceptar/ratificar los riesgos del DESIGN: RSK-240 (Media), RSK-241 (Media), RSK-242 (Baja), con su mitigación documentada. 2) `REV-039` (Media): la PR #31 solo contiene `e0b3891` (DESIGN); la rama local va 9 commits por delante de `origin` y el cuerpo aún describe "Tanda 1 de 3 (backend)": antes del merge hay que confirmar el push y actualizar título/cuerpo enlazando `REPORT-037.md`. 3) Asignar revisor técnico distinto del autor (`gh pr view 31`: `reviewers` vacío; `gh pr checks 31`: sin checks). 4) No hay excepciones a estándares pendientes. 5) Evidencia reutilizada de `verify`/`devops` (commits `9697614`/`c53b209`) sin remedición; el historial de commits (`e0b3891`..`fc34e3f`) cumple `tipo: descripción` y cita HIST-037/DESIGN-037 |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen `docs/backlog/HIST-037.md` · Loop Feature · DESIGN `docs/design/DESIGN-037.md` · PR #31 / rama `feature/HIST-037-mail-account-email-description` · Commit verificado `9697614` (operación medida en `c53b209`; ficheros de despliegue sin cambios) · Iteraciones (dev 3, verify 1, devops 1)
+Origen `docs/backlog/HIST-037.md` · Loop Feature · DESIGN `docs/design/DESIGN-037.md` · PR #31 / rama `feature/HIST-037-mail-account-email-description` · Commit verificado `9697614` (operación medida en `c53b209`; ficheros de despliegue sin cambios) · HEAD de revisión `fc34e3f` · Iteraciones (dev 3, verify 1, devops 1, review 1)
 
 ## Gates
 
@@ -35,27 +35,35 @@ Origen `docs/backlog/HIST-037.md` · Loop Feature · DESIGN `docs/design/DESIGN-
 | 10 | Tests intactos (Refactor) | n.a. (Feature) | — | — |
 | 11 | Documentación | ✅ | `backend/README.md:353,367,652,676-703,718-721,1496-1501,1524,1560-1563` (`email` obligatorio/único/inmutable, `description`, `V13`, `prompt=select_account consent`, `login_hint`, `MAIL_ACCOUNT_EMAIL_MISMATCH`, `409 MAIL_ACCOUNT_EMAIL_DUPLICATED`, RSK-240/242); `frontend/README.md:378-469,1005-1011` (formulario, `emailReadonly`, detalle con descripción, 409); `docs/api/error-codes.md:47,69,98-104` (`MAIL_ACCOUNT_EMAIL_DUPLICATED` 409, `ValidEmail`→`PATTERN`, motivos de callback); `docs/api/openapi.json` (email obligatorio, `description`, `409` de alta, descripciones de `PUT`/`authorize`/callback); cliente generado regenerado y `npm run api:check` OK (137 ficheros); `translation-catalog.spec.ts` actualizado | 9697614 |
 | 12 | Operación | ✅ | `dind`: build backend + frontend OK; build reproducible bit a bit con builder `docker-container` y `rewrite-timestamp=true` (dos `--no-cache` → mismo `image ID` `sha256:2097027c…b004eb`, tamaño `290865507` B, `Created=2026-12-29T00:00:00Z`, `sha256` del jar `b0b2ca6d…c88ebd`); `docker compose up -d --wait` 22.525 s con `backend`/`nginx`/`postgres` healthy; `GET /actuator/health/readiness` 200 `{"status":"UP"}`; reinicio de `backend` y vuelta a healthy en 4.139 s con readiness 200; migración Flyway `V13` aplicada (`description character varying(500)` nullable, `email` sin cambios e índice `ux_mail_account_email` intacto); versiones/digests de bases sin cambios; 0 secretos; sin cambios en ficheros de despliegue (`git diff --quiet 21a8dc2 -- docker-compose.yml backend/Dockerfile frontend/Dockerfile` exit 0) | c53b209 |
-| 13 | Trazabilidad | ✅ | `docs/backlog/HIST-037.md` → `docs/design/DESIGN-037.md` → commits `e0b3891..9697614` → pruebas (dominio/persistencia/MockMvc/Vitest/Playwright) → `docs/reports/REPORT-037.md` → PR #31 | 9697614 |
+| 13 | Trazabilidad | ✅ | `docs/backlog/HIST-037.md` (CA1-CA13) → `docs/design/DESIGN-037.md` → commits `e0b3891..fc34e3f` (código `e0b3891..c53b209`, REPORT `c53b209..fc34e3f`; todos `tipo: descripción` y con `Refs: HIST-037, DESIGN-037` en el cuerpo) → pruebas de la sección 8 del DESIGN (dominio/persistencia/MockMvc/Vitest/Playwright) → `docs/reports/REPORT-037.md` → PR #31 (`OPEN`, autor GitHub `LuisMiguel`, commits `lld16f`, sin revisores asignados). `git diff --stat 9697614..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío: lo verificado sigue vigente. Observación Media `REV-039`: la rama local va 9 commits por delante de `origin` y la PR solo muestra `e0b3891` | fc34e3f |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
-| — | — | Ninguno nuevo en operación (`DEP-`) ni en verificación (`VAL-`/`SEC-`). | — |
+| REV-039 | Media | PR #31 desactualizada: el remoto solo tiene `e0b3891` (`docs: add DESIGN-037`); los 9 commits locales (código, pruebas, docs y REPORT) no están pusheados y el cuerpo sigue diciendo "Tanda 1 de 3 (backend)" sin enlazar `REPORT-037.md` | Antes del merge: push de `feature/HIST-037-mail-account-email-description` (requiere confirmación de la persona) y actualizar título/cuerpo de la PR enlazando `REPORT-037.md`. No exige retorno de etapa; no hay defecto de código ni de pruebas |
+
+Sin hallazgos nuevos en operación (`DEP-`) ni en verificación (`VAL-`/`SEC-`). No hay excepciones a estándares pendientes.
 
 ## Riesgos abiertos y excepciones
 
+Riesgos del DESIGN que la persona debe ratificar en G2 (ya aceptados en G1 el 2026-12-30):
+
 | ID | Qué | Severidad | Mitigación / justificación | Aprobada por |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| RSK-240 | Cuentas legadas con `email` nulo no se migran; el dominio ahora exige email y leerlas fallaría | Media | El alcance excluye migrar datos; `backend/README.md` documenta que deben revisarse/recrearse antes de habilitar esta versión; `V13` solo añade `description` (verificado en Operación sobre `c53b209`: `email` sin cambios) | G1 2026-12-30 · pendiente ratificar en G2 |
+| RSK-241 | Cambio de contrato en `POST /accounts`: clientes antiguos sin `email` reciben `400 VALIDATION_ERROR`; `PUT` ya no envía/recibe email | Media | Despliegue coordinado backend/frontend de la misma versión; `docs/api/openapi.json` actualizado y cliente regenerado (`api:check` OK); documentado en README/OpenAPI y cubierto con pruebas de contrato | G1 2026-12-30 · pendiente ratificar en G2 |
+| RSK-242 | `login_hint` incluye el correo de la cuenta en la URL de autorización enviada al navegador/Google | Baja | Parámetro OAuth2 solo de preselección; la URL no se registra en logs ni auditoría (comprobado en revisión: `MailAccountOAuthService` y `GoogleOAuthClient` no registran la URL) y no sustituye la validación del callback; el correo no es un secreto | G1 2026-12-30 · pendiente ratificar en G2 |
+
+Excepciones a estándares: ninguna.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna.
+Ninguna decisión de diseño modificada. Único fichero de soporte fuera de la tabla de componentes: `frontend/src/testing/transloco-testing.ts`, actualizado con las nuevas claves i18n (`mailbox.form.email`, `emailReadonly`, `description`, `mailbox.detail.description`) para los tests; no cambia comportamiento ni diseño.
 
 ## Trazabilidad y PR
 
-Origen → DESIGN → código → tests → REPORT. PR: #31, autor `lld16f`, revisor técnico pendiente.
+`docs/backlog/HIST-037.md` → `docs/design/DESIGN-037.md` (G1 aprobado 2026-12-30) → commits `e0b3891..fc34e3f` (dev tandas 1-3, devops, verify y review; todos `tipo: descripción` y con `Refs: HIST-037, DESIGN-037`) → pruebas de dominio, persistencia PostgreSQL, unitarias, MockMvc/OpenAPI, Vitest y Playwright (`e2e/mailbox.spec.ts`) → `docs/reports/REPORT-037.md` → PR #31 (`OPEN`, rama `feature/HIST-037-mail-account-email-description` → `master`). PR: #31, autor de commits `lld16f` (cuenta GitHub de la PR `LuisMiguel`), revisores asignados: ninguno; revisor técnico pendiente (debe ser persona distinta del autor). `gh pr checks 31`: sin checks. `REV-039` (Media): la rama local va 9 commits por delante de `origin` y la PR solo muestra `e0b3891`.
 
 ## Operación (solo si aplica)
 
@@ -132,4 +140,5 @@ Verificación sobre `9697614` (2026-12-30). Sin hallazgos nuevos; gates 9 y 10 n
 ## Historial
 
 - it.1 (2026-12-30): operación sobre `c53b209` en `dind`: build OK, reproducibilidad bit a bit con buildx `docker-container` (dos builds mismo `image ID`), compose healthy, readiness 200, recuperación OK, Flyway `V13` aplicada y `email`/índice intactos, versiones/digests sin cambios, 0 secretos. Gate 12 ✅; sin hallazgos `DEP-`.
+- it.3 (2026-12-30): revisión sobre `fc34e3f` (sin cambios en `backend/src`, `frontend/src`, manifiestos desde `9697614`): coherencia diseño↔código↔docs comprobada por lectura, 13/13 CA con evidencia, gates 1-8 y 11-12 reutilizados de verify/devops, gate 13 ✅, sin excepciones, riesgos RSK-240/241/242 registrados; hallazgo Media `REV-039` (PR #31 sin los 9 commits locales y cuerpo desactualizado). Recomendación: Aprobado con observaciones; Decisión final pendiente de la persona.
 - it.2 (2026-12-30): verificación sobre `9697614`: `mvn verify` 1094/0, `npm run verify` 821/0, Playwright `e2e/mailbox.spec.ts` 28/28 (escritorio+móvil), cobertura nuevo/modificado backend 98,5 % clase (Sonar new 95,0 %), frontend ficheros tocados ≥ 93,67 % (Sonar new 96,1 %), duplicación Sonar backend 1,2 % / frontend 1,1 % (new 0,51 % / 0,42 %), 0 issues nuevos, 0 hotspots, `secret-scan` 0, OSV 0 vulnerabilidades (179 coords, control 8 avisos), `npm audit` 0, sin cambios de manifiestos ni ficheros de despliegue. Gates 1-8 y 11-13 ✅ (9-10 n.a.); CA1-CA13 ✅; sin hallazgos `VAL-`/`SEC-`.
