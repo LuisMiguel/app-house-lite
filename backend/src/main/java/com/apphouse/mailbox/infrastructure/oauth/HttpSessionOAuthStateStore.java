@@ -4,6 +4,7 @@ import com.apphouse.mailbox.domain.model.OAuthState;
 import com.apphouse.mailbox.domain.port.out.OAuthStateSession;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import java.io.Serializable;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -127,6 +128,9 @@ public class HttpSessionOAuthStateStore implements OAuthStateSession {
         return null;
     }
 
-    private record StoredState(Long accountId, Long actorId, Instant expiresAt) {
+    private record StoredState(Long accountId, Long actorId, Instant expiresAt)
+            implements Serializable {
+
+        private static final long serialVersionUID = 1L;
     }
 }

@@ -6,9 +6,12 @@ import static org.hamcrest.Matchers.not;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -39,6 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -479,6 +483,46 @@ class AuthApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.email").value(email));
         mockMvc.perform(get("/api/v1/ping"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void postOutsideApiWithoutCsrfReturns403CsrfTokenInvalidWithoutCreatingSession()
+            throws Exception {
+        int failedBefore = countAccessLogs("LOGIN_FAILED");
+
+        MvcResult result = mockMvc.perform(post("/login/oauth2/code/google"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("CSRF_TOKEN_INVALID"))
+                .andExpect(jsonPath("$.message").value("Token CSRF inválido"))
+                .andExpect(jsonPath("$.details").isEmpty())
+                .andExpect(jsonPath("$.fieldErrors").isEmpty())
+                .andExpect(jsonPath("$.path").value("/login/oauth2/code/google"))
+                .andExpect(cookie().doesNotExist("JSESSIONID"))
+                .andReturn();
+
+        assertThat(result.getRequest().getSession(false)).isNull();
+        assertThat(countAccessLogs("LOGIN_FAILED")).isEqualTo(failedBefore);
+    }
+
+    @Test
+    void safeMethodsAreExemptFromCsrf() throws Exception {
+        MvcResult getResult = mockMvc.perform(get("/api/v1/ping"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(getResult.getResponse().getContentAsString())
+                .doesNotContain("CSRF_TOKEN_INVALID");
+
+        for (var requestBuilder : List.of(
+                head("/api/v1/ping"),
+                options("/api/v1/ping"),
+                request(HttpMethod.TRACE, "/api/v1/ping"))) {
+            MvcResult result = mockMvc.perform(requestBuilder).andReturn();
+            assertThat(result.getResponse().getStatus()).isNotEqualTo(403);
+            assertThat(result.getResponse().getContentAsString())
+                    .doesNotContain("CSRF_TOKEN_INVALID");
+        }
     }
 
     @Test

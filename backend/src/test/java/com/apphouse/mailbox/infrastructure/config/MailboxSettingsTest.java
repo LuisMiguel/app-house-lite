@@ -46,6 +46,36 @@ class MailboxSettingsTest {
     }
 
     @Test
+    void constructorCopiesInputKeyArray() {
+        byte[] key = Base64.getDecoder().decode(KEY_B64);
+        MailboxSettings settings = new MailboxSettings(
+                "id", "secret", "http://localhost/cb", key, Duration.ofMinutes(10));
+
+        key[0] = 0;
+
+        assertThat(settings.tokenEncryptionKey()[0]).isNotEqualTo((byte) 0);
+    }
+
+    @Test
+    void equalsAndHashCodeCompareEncryptionKeyByContent() {
+        String otherKeyB64 = Base64.getEncoder().encodeToString(
+                "fedcba9876543210fedcba9876543210".getBytes(StandardCharsets.UTF_8));
+        MailboxSettings base = MailboxSettings.from(
+                "id", "secret", "http://localhost/cb", KEY_B64, "10m");
+        MailboxSettings same = MailboxSettings.from(
+                "id", "secret", "http://localhost/cb", KEY_B64, "10m");
+        MailboxSettings differentKey = MailboxSettings.from(
+                "id", "secret", "http://localhost/cb", otherKeyB64, "10m");
+        MailboxSettings differentClientId = MailboxSettings.from(
+                "other", "secret", "http://localhost/cb", KEY_B64, "10m");
+
+        assertThat(base).isEqualTo(same).hasSameHashCodeAs(same);
+        assertThat(base).isNotEqualTo(differentKey)
+                .isNotEqualTo(differentClientId)
+                .isNotEqualTo("other");
+    }
+
+    @Test
     void requiresClientIdAndSecret() {
         assertThatThrownBy(() -> MailboxSettings.from(
                 null, "secret", "http://localhost/cb", KEY_B64, "10m"))

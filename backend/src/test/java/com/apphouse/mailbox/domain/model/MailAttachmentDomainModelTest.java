@@ -222,6 +222,52 @@ class MailAttachmentDomainModelTest {
     }
 
     @Test
+    void attachmentMakesDefensiveCopiesComparesByContentAndRedactsToString() {
+        byte[] source = new byte[] {1, 2, 3};
+        MailAttachment attachment = new MailAttachment(
+                "secret-name.pdf", "application/pdf", source);
+        source[0] = 99;
+        byte[] read = attachment.content();
+        read[1] = 88;
+
+        assertThat(attachment.content()).containsExactly(1, 2, 3);
+        assertThat(attachment.toString())
+                .contains("content=***")
+                .doesNotContain("[1, 2, 3]")
+                .doesNotContain("1, 2, 3");
+
+        MailAttachment same = new MailAttachment(
+                "secret-name.pdf", "application/pdf", new byte[] {1, 2, 3});
+        MailAttachment differentContent = new MailAttachment(
+                "secret-name.pdf", "application/pdf", new byte[] {1, 2, 4});
+        MailAttachment differentFilename = new MailAttachment(
+                "other.pdf", "application/pdf", new byte[] {1, 2, 3});
+        MailAttachment differentMime = new MailAttachment(
+                "secret-name.pdf", "text/plain", new byte[] {1, 2, 3});
+        assertThat(attachment).isEqualTo(same).hasSameHashCodeAs(same);
+        assertThat(attachment).isNotEqualTo(differentContent)
+                .isNotEqualTo(differentFilename)
+                .isNotEqualTo(differentMime)
+                .isNotEqualTo("other");
+    }
+
+    @Test
+    void attachmentSupportsNullContentWithoutLeakingInToString() {
+        MailAttachment nullContent = new MailAttachment(
+                "f.pdf", "application/pdf", null);
+        MailAttachment otherNullContent = new MailAttachment(
+                "f.pdf", "application/pdf", null);
+        MailAttachment withContent = new MailAttachment(
+                "f.pdf", "application/pdf", new byte[] {1});
+
+        assertThat(nullContent.content()).isNull();
+        assertThat(nullContent).isEqualTo(otherNullContent)
+                .hasSameHashCodeAs(otherNullContent)
+                .isNotEqualTo(withContent);
+        assertThat(nullContent.toString()).contains("content=***");
+    }
+
+    @Test
     void exceptionsOutcomesAndReasonConstantsAreExposed() {
         Throwable cause = new IllegalStateException("root");
         assertThat(new MailAttachmentNotFoundException("missing").getMessage())
