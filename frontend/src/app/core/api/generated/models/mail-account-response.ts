@@ -3,6 +3,7 @@
 export interface MailAccountResponse {
   connectedAt?: string;
   createdAt?: string;
+  description?: string;
   email?: string;
   groupId?: number;
   id?: number;

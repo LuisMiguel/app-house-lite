@@ -25,6 +25,7 @@ function rawAccount(overrides: Partial<MailAccountResponse> = {}): MailAccountRe
     id: 5,
     name: 'Support',
     email: 'support@example.com',
+    description: 'Support mailbox',
     groupId: 2,
     status: 'CONNECTED',
     connectedAt: '2026-05-01T10:00:00Z',
@@ -39,6 +40,7 @@ function account(overrides: Partial<MailAccount> = {}): MailAccount {
     id: 5,
     name: 'Support',
     email: 'support@example.com',
+    description: 'Support mailbox',
     groupId: 2,
     status: 'CONNECTED',
     connectedAt: '2026-05-01T10:00:00Z',
@@ -55,6 +57,7 @@ describe('mail-account utilities', () => {
     expect(
       normalizeMailAccount(
         rawAccount({
+          description: '  Support mailbox  ',
           lastErrorAt: '2026-06-01T10:00:00Z',
           lastErrorMessage: 'MAIL_ACCOUNT_EMAIL_DUPLICATED',
         }),
@@ -63,6 +66,7 @@ describe('mail-account utilities', () => {
       id: 5,
       name: 'Support',
       email: 'support@example.com',
+      description: 'Support mailbox',
       groupId: 2,
       status: 'CONNECTED',
       connectedAt: '2026-05-01T10:00:00Z',
@@ -79,6 +83,7 @@ describe('mail-account utilities', () => {
         id: 7,
         name: '  ',
         email: '',
+        description: '   ',
         groupId: 0,
         status: 'FUTURE_STATUS' as MailAccountResponse['status'],
         connectedAt: null as unknown as string,
@@ -91,6 +96,7 @@ describe('mail-account utilities', () => {
       id: 7,
       name: '',
       email: null,
+      description: null,
       groupId: null,
       status: 'UNKNOWN',
       connectedAt: null,
@@ -169,14 +175,20 @@ describe('mail-account utilities', () => {
     expect(mailLastErrorHintKey(null)).toBeNull();
   });
 
-  it('computes previous connection and the allowed edit status options', () => {
+  it('computes previous connection from connectedAt and the allowed edit status options', () => {
     expect(hasPreviousConnection(account())).toBe(true);
     expect(hasPreviousConnection(account({ email: null, connectedAt: '2026-01-01T00:00:00Z' }))).toBe(
       true,
     );
+    expect(hasPreviousConnection(account({ email: 'support@example.com', connectedAt: null }))).toBe(
+      false,
+    );
     expect(hasPreviousConnection(account({ email: null, connectedAt: null }))).toBe(false);
 
     expect(editStatusOptions(account({ status: 'DISABLED' }))).toEqual(['DISABLED', 'CONNECTED']);
+    expect(
+      editStatusOptions(account({ status: 'DISABLED', email: 'support@example.com', connectedAt: null })),
+    ).toEqual(['DISABLED', 'PENDING_AUTH']);
     expect(
       editStatusOptions(account({ status: 'DISABLED', email: null, connectedAt: null })),
     ).toEqual(['DISABLED', 'PENDING_AUTH']);
