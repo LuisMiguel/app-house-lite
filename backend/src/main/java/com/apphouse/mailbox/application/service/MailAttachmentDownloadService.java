@@ -370,14 +370,14 @@ public class MailAttachmentDownloadService implements MailAttachmentDownloadUseC
         }
         try {
             TaskResult result = task.get(settings.downloadTimeout().toNanos(), TimeUnit.NANOSECONDS);
-            return contentOf(record, result.content());
+            return contentOf(result.record(), result.content());
         } catch (TimeoutException ex) {
             cancelled.set(true);
             boolean cancelledTask = task.cancel(true);
             if (!cancelledTask && task.isDone()) {
                 try {
                     TaskResult completed = task.get();
-                    return contentOf(record, completed.content());
+                    return contentOf(completed.record(), completed.content());
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                 } catch (Exception ignored) {
@@ -571,7 +571,23 @@ public class MailAttachmentDownloadService implements MailAttachmentDownloadUseC
             MailAttachmentRecord record, MailMessageRecord message, MailAccount account) {
     }
 
-    private record TaskResult(MailAttachmentRecord record, byte[] content) {
+    private static final class TaskResult {
+
+        private final MailAttachmentRecord record;
+        private final byte[] content;
+
+        private TaskResult(MailAttachmentRecord record, byte[] content) {
+            this.record = record;
+            this.content = content;
+        }
+
+        private MailAttachmentRecord record() {
+            return record;
+        }
+
+        private byte[] content() {
+            return content;
+        }
     }
 
     private record LockWaitResult(MailAttachmentLock lock, MailAttachmentContent content) {

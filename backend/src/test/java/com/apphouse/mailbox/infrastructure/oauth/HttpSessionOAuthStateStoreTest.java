@@ -4,6 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.apphouse.mailbox.domain.model.OAuthState;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -167,6 +172,62 @@ class HttpSessionOAuthStateStoreTest {
 
         assertThat(secondResult).contains(new OAuthState(2L, 2L));
         assertThat(firstResult).isEmpty();
+    }
+
+    @Test
+    void serializedStateMapKeepsAccountActorExpiryAndSingleUse() throws Exception {
+        MockHttpSession original = new MockHttpSession();
+        bindRequest(original);
+        HttpSessionOAuthStateStore store = new HttpSessionOAuthStateStore(TTL, fixed(T0));
+        String state = store.createState(10L, 20L);
+        Map<?, ?> sessionMap = (Map<?, ?>) original.getAttribute(
+                HttpSessionOAuthStateStore.SESSION_ATTRIBUTE);
+        assertThat(sessionMap.containsKey(state)).isTrue();
+
+        Map<?, ?> restored = roundTrip(sessionMap);
+        assertThat(Serializable.class.isAssignableFrom(
+                restored.get(state).getClass())).isTrue();
+
+        MockHttpSession restoredSession = new MockHttpSession();
+        restoredSession.setAttribute(HttpSessionOAuthStateStore.SESSION_ATTRIBUTE, restored);
+        bindRequest(restoredSession);
+
+        assertThat(store.consumeState(state)).contains(new OAuthState(10L, 20L));
+        assertThat(store.consumeState(state)).isEmpty();
+        assertThat(restoredSession.getAttribute(HttpSessionOAuthStateStore.SESSION_ATTRIBUTE))
+                .isNull();
+    }
+
+    @Test
+    void deserializedExpiredStateIsRejectedAndRemoved() throws Exception {
+        MockHttpSession original = new MockHttpSession();
+        bindRequest(original);
+        HttpSessionOAuthStateStore store = new HttpSessionOAuthStateStore(TTL, fixed(T0));
+        String state = store.createState(10L, 20L);
+        Map<?, ?> sessionMap = (Map<?, ?>) original.getAttribute(
+                HttpSessionOAuthStateStore.SESSION_ATTRIBUTE);
+
+        MockHttpSession restoredSession = new MockHttpSession();
+        restoredSession.setAttribute(
+                HttpSessionOAuthStateStore.SESSION_ATTRIBUTE, roundTrip(sessionMap));
+        bindRequest(restoredSession);
+        HttpSessionOAuthStateStore later =
+                new HttpSessionOAuthStateStore(TTL, fixed(T0.plus(TTL).plusSeconds(1)));
+
+        assertThat(later.consumeState(state)).isEmpty();
+        assertThat(restoredSession.getAttribute(HttpSessionOAuthStateStore.SESSION_ATTRIBUTE))
+                .isNull();
+    }
+
+    private static Map<?, ?> roundTrip(Map<?, ?> source) throws Exception {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (ObjectOutputStream output = new ObjectOutputStream(buffer)) {
+            output.writeObject(source);
+        }
+        try (ObjectInputStream input =
+                new ObjectInputStream(new ByteArrayInputStream(buffer.toByteArray()))) {
+            return (Map<?, ?>) input.readObject();
+        }
     }
 
     private static MockHttpServletRequest bindRequest(MockHttpSession session) {

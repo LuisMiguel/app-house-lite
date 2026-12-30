@@ -100,8 +100,7 @@ src/main/java/com/apphouse/
 │       └── security/                       SecurityConfiguration, ApprovedUserFilter,
 │                                           OAuth2LoginSuccessHandler,
 │                                           OAuth2LoginFailureHandler, FrontendRedirects,
-│                                           ApiCsrfProtectionMatcher, SessionCookie,
-│                                           GoogleIdentityMapper,
+│                                           SessionCookie, GoogleIdentityMapper,
 │                                           AuthEntryPoint, AuthAccessDeniedHandler
 ├── authorization/
 │   ├── domain/
@@ -587,9 +586,10 @@ Sesión, cookies y CSRF:
   (`APP_SESSION_TIMEOUT`, `30m` por defecto) mapeado a `server.servlet.session.timeout`.
 - CSRF activo con `CookieCsrfTokenRepository.withHttpOnlyFalse()` (`XSRF-TOKEN` en cookie legible
   por JavaScript y `X-XSRF-TOKEN` en cabecera) y `CsrfTokenRequestAttributeHandler` con atributo de
-  petición desactivado, de modo que la cookie se emite en cada petición, incluidas las `GET`. La
-  protección cubre los métodos `POST`, `PUT`, `PATCH` y `DELETE` de `/api/v1/**` (incluido el
-  logout); las `GET` (y `HEAD`/`OPTIONS`/`TRACE`) quedan exentas. Un token ausente o inválido
+  petición desactivado, de modo que la cookie se emite en cada petición, incluidas las `GET`. Se
+  usa el matcher por defecto de Spring Security: protege todos los métodos no seguros (`POST`,
+  `PUT`, `PATCH`, `DELETE`, etc.) en todas las rutas, incluidas las que no están bajo
+  `/api/v1/**`; `GET`, `HEAD`, `OPTIONS` y `TRACE` quedan exentos. Un token ausente o inválido
   devuelve `403` uniforme `CSRF_TOKEN_INVALID` sin invalidar la sesión. El logout por defecto de
   Spring Security está deshabilitado; el cierre se expone en `AuthController`.
 - Uso del CSRF por el cliente: obtiene la cookie `XSRF-TOKEN` de una petición previa (por ejemplo
@@ -644,9 +644,10 @@ Puertos y adaptadores:
 - `OAuthStateSession` → `HttpSessionOAuthStateStore`: guarda en la sesión HTTP actual hasta 5
   `state` aleatorios (32 bytes de `SecureRandom`, Base64 URL-safe) con `accountId`, `actorId` y
   caducidad (`APP_MAILBOX_OAUTH_STATE_TTL`, `10m` por defecto); poda los caducados y el `state` es
-  de un solo uso (se elimina siempre al consumirse, incluso si está caducado o es ajeno). Al ser
-  sesión en memoria de una instancia, no se comparte entre réplicas y se pierde al reiniciar
-  (RSK-133; despliegue de una instancia y reintento manual).
+  de un solo uso (se elimina siempre al consumirse, incluso si está caducado o es ajeno). El mapa
+  de estados guardado en sesión (`LinkedHashMap`) y `StoredState` son serializables
+  (`serialVersionUID = 1L`). Al ser sesión en memoria de una instancia, no se comparte entre
+  réplicas y se pierde al reiniciar (RSK-133; despliegue de una instancia y reintento manual).
 - `GoogleOAuthPort` → `GoogleOAuthClient`: URL de autorización de Google con
   `response_type=code`, `client_id`, `redirect_uri`, `scope=gmail.readonly`,
   `access_type=offline`, `prompt=select_account consent`, `login_hint=<email>` URL-encoded
@@ -958,7 +959,8 @@ distribuido ShedLock; no ejecuta procesadores (`HIST-023`) ni modifica correos e
 - **Arquitectura hexagonal** (`com.apphouse.mailbox`):
   - Dominio Java puro: `MailAttachmentRecord` con `errorReason` y transiciones `withDownloaded`,
     `withError` y `withPurged`; `MailAttachmentSettings` validado al construir; `MailAttachmentContent`
-    inmutable con copia defensiva; excepciones `MailAttachmentNotFoundException`,
+    inmutable con copia defensiva; `MailAttachment` con copia defensiva de su `content`, igualdad
+    por contenido y `toString` sin bytes; excepciones `MailAttachmentNotFoundException`,
     `MailAccountNotAvailableException`, `MailAttachmentDownloadTimeoutException` y
     `MailAttachmentDownloadException`; puertos `MailAttachmentRepository`, `MailAttachmentStoragePort`,
     `MailAttachmentLockPort`/`MailAttachmentLock`, casos de uso de descarga y retención y códigos
@@ -1196,7 +1198,7 @@ en ese documento.
 | Petición mal formada o error de contenedor no de validación | `400` | `MALFORMED_REQUEST` |
 | Sin sesión, usuario inexistente o usuario no `APPROVED` (revalidado en cada petición) | `401` | `UNAUTHENTICATED` |
 | Escritura con rol distinto de `ADMIN` dentro del alcance | `403` | `FORBIDDEN` |
-| Token CSRF ausente o inválido en `POST`/`PUT`/`PATCH`/`DELETE` de `/api/v1/**` | `403` | `CSRF_TOKEN_INVALID` |
+| Token CSRF ausente o inválido en métodos no seguros (`POST`/`PUT`/`PATCH`/`DELETE`, etc.) de cualquier ruta | `403` | `CSRF_TOKEN_INVALID` |
 | Ruta/recurso inexistente, módulo inaccesible (inactivo, sin fila o `NO_ACCESS`) o elemento/grupo fuera del alcance visible | `404` | `RESOURCE_NOT_FOUND` |
 | Verbo HTTP no permitido | `405` | `METHOD_NOT_ALLOWED` |
 | Conflicto de versión (bloqueo optimista) | `409` | `OPTIMISTIC_LOCK_CONFLICT` |
@@ -1300,7 +1302,7 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `SchedulingConfigurationTest`, `SchedulingLockIntegrationTest`, `SchedulingConfigurationOverrideIntegrationTest` | Configuración ShedLock (anotaciones y `LockProvider` JDBC), exclusión mutua entre dos proveedores sobre PostgreSQL y override de duraciones por tarea |
 | `MailAccountTest`, `MailboxDomainModelTest` | Unitarias de dominio: validaciones, transiciones permitidas/prohibidas, `markConnected`/`markError`/`recordError`, versión y modelos de mensajes |
 | `MailAccountServiceTest`, `MailAccountOAuthServiceTest` | Unitarias (JUnit 5 + Mockito) del CRUD/estado con autorización/auditoría y del flujo OAuth2 (flujo correcto, reconexión, denegación, `state` inválido/caducado, duplicado, mismatch, `invalid_grant`, fallos de perfil/scope, `DISABLED`/inexistente y redirección) |
-| `AesGcmTokenCipherTest`, `HttpSessionOAuthStateStoreTest`, `MailboxFrontendRedirectsTest`, `MailboxSettingsTest`, `MailboxStartupFailureTest`, `MailboxConfigurationTest` | Unitarias de infraestructura: cifrado AES-GCM (IV aleatorio, manipulación, clave inválida, sin token en errores), `state` en sesión (un solo uso, otra sesión, caducidad, poda), redirección fija, validación de configuración y arranque fallido |
+| `AesGcmTokenCipherTest`, `HttpSessionOAuthStateStoreTest`, `MailboxFrontendRedirectsTest`, `MailboxSettingsTest`, `MailboxStartupFailureTest`, `MailboxConfigurationTest` | Unitarias de infraestructura: cifrado AES-GCM (IV aleatorio, manipulación, clave inválida, sin token en errores), `state` en sesión (un solo uso, otra sesión, caducidad, poda y serialización/deserialización del mapa conservando cuenta, actor, caducidad y consumo único), redirección fija, validación de configuración, igualdad por contenido de la clave y arranque fallido |
 | `GoogleOAuthClientTest`, `GmailMailboxGatewayTest` | Adaptadores REST con `MockRestServiceServer`: autorización/token/perfil/revocación, listado y paginación, metadatos, partes, mensaje, adjunto Base64 URL-safe, errores y solo `GET` |
 | `MailAccountPersistenceAdapterTest`, `MailAccountPersistenceIntegrationTest`, `MailboxApiIntegrationTest` | Adaptador JPA, persistencia PostgreSQL (tabla V8, FK, email único case-insensitive, emails nulos múltiples, versión optimista, alcance y paginación) e integración MockMvc del flujo completo crear → authorize → callback → `CONNECTED`, denegación, `state` inválido, duplicado, mismatch, revocación, roles/alcance, CSRF, borrado con/sin datos, OpenAPI y ausencia del token en respuestas/auditoría |
 | `MailSyncDomainModelTest`, `MailMessageServiceTest`, `MailSyncServiceTest`, `MailSyncSchedulerTest`, `MailSyncLockAdapterIntegrationTest` | Dominio de mensajes/adjuntos/sincronización; caso de uso de consultas (filtros, paginación, alcance, detalle, 404); sincronización (primera carga con/sin fecha de inicio, incremental por marca de agua, idempotencia, paginación, fallos parciales, marca de agua sin huecos, descifrado/listado fallidos, `invalid_grant` → cuenta `ERROR`, bloqueo, sincronización manual y `getSyncState`, logs redactados); scheduler (cron configurable y tolerancia a fallos); bloqueo ShedLock por cuenta (exclusión mutua, `isLocked`, liberación idempotente, expiración, validaciones) |
@@ -1419,11 +1421,12 @@ obligatoria fuera de `local`, defecto local, esquemas y componentes inválidos, 
 `FrontendRedirects` (éxito, cada código de denegación, `ERROR` y destino fijo ignorando parámetros
 de la petición), `OAuth2LoginSuccessHandler`/`OAuth2LoginFailureHandler` (redirección 302,
 limpieza de contexto, invalidación de sesión y borrado de `JSESSIONID`, evento `FAILED`),
-`ApiCsrfProtectionMatcher` (solo métodos mutantes de `/api/v1/**`, `GET` exenta),
 `SessionCookie*IntegrationTest` (`HttpOnly`, `SameSite=Lax`, `Secure` por defecto, en `local` y
 con override), `AuthFrontendUrlStartupFailureTest` y `AuthApiIntegrationTest` (cookie `XSRF-TOKEN`
-legible, cabecera `X-XSRF-TOKEN`, `403 CSRF_TOKEN_INVALID`, OpenAPI con la cabecera en operaciones
-mutantes y sin CORS), `UserTest`/`InitialAdminServiceTest`/`GoogleAuthenticationServiceTest`
+legible, cabecera `X-XSRF-TOKEN`, `403 CSRF_TOKEN_INVALID` en métodos no seguros de `/api/v1/**` y
+fuera de `/api/v1/**` con el matcher por defecto, exención de `GET`/`HEAD`/`OPTIONS`/`TRACE`,
+OpenAPI con la cabecera en operaciones mutantes y sin CORS),
+`UserTest`/`InitialAdminServiceTest`/`GoogleAuthenticationServiceTest`
 (par de nombres vacío permitido, uno vacío rechazado y completado desde Google solo en login
 `APPROVED` sin sobrescribir).
 
@@ -1708,6 +1711,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-30 | Development Backend (HIST-038): CSRF con el matcher por defecto de Spring Security (protege los métodos no seguros en todas las rutas y exime `GET`/`HEAD`/`OPTIONS`/`TRACE`; se elimina `ApiCsrfProtectionMatcher` y su test) con pruebas de integración de `403 CSRF_TOKEN_INVALID` fuera de `/api/v1/**` y de métodos seguros; `HttpSessionOAuthStateStore.StoredState` serializable (`serialVersionUID = 1L`) con prueba de serialización/deserialización del mapa de sesión y consumo único; `MailboxSettings` y `MailAttachment` con igualdad/`hashCode` por contenido y copias defensivas (`toString` redactado) y `TaskResult` de `MailAttachmentDownloadService` como clase privada estática sin exponer el contenido; README actualizado sin cambios de API, OpenAPI, base de datos, configuración ni dependencias |
 | 2026-12-30 | Development Backend (HIST-037, tanda 3): README actualizado con `email` obligatorio, normalizado a minúsculas, único sin distinguir mayúsculas y con formato validado, `description` opcional (`V13` solo añade `description`), `email` inmutable en `PUT`, URL de autorización con `prompt=select_account consent` y `login_hint` URL-encoded, callback con coincidencia obligatoria del email de Gmail (`MAIL_ACCOUNT_EMAIL_MISMATCH` + `MAIL_ACCOUNT_ERROR` + `result=ERROR` sin token ni cambio de email), `409 MAIL_ACCOUNT_EMAIL_DUPLICATED`, auditoría sin cambios y notas de cuentas legadas con `email` nulo (RSK-240) y de `login_hint` (RSK-242) |
 | 2026-12-29 | Development Backend (HIST-036, tandas 1 y 2): validación lineal de email en `User` sin regex con backtracking superlineal (mismos mensajes de error) y casos límite en `UserTest`; `project.build.outputTimestamp=2026-12-29T00:00:00Z` en `backend/pom.xml`; sección de build reproducible de la imagen backend con el epoch fijo `SOURCE_DATE_EPOCH=1798502400` (`2026-12-29T00:00:00Z`), el comando `docker build --no-cache --build-arg SOURCE_DATE_EPOCH=1798502400` con export reproducible `rewrite-timestamp=true`, el `build.args.SOURCE_DATE_EPOCH` de `docker-compose.yml` (default `1798502400`) y el límite de `apk upgrade --no-cache`; `backend/Dockerfile`, `docker-compose.yml` y `docs/operations/despliegue.md` son de `devops` |
 | 2026-12-28 | Development Backend (HIST-034, tandas 1 y 2): confianza en cabeceras reenviadas con `server.request.header.forwarded.strategy: web-server` en `application.yml` y prueba `ForwardedHeadersOAuthRedirectIntegrationTest` (redirección OAuth2 con `X-Forwarded-Proto/Host/Port` y configuración de arranque); `.env.example` con `APP_FRONTEND_IMAGE_TAG=0.1.0`, comentarios de que `APP_BIND_ADDR`/`APP_HOST_PORT` publican solo Nginx, relación de tamaño/timeout de adjuntos con Nginx (26m/35s) y todas las variables sin secretos; guía `docs/operations/despliegue.md` (topología, origen público, proxy TLS/HSTS, URIs de Google, cabeceras/caché/límites, compose, recuperación, copias PostgreSQL/volumen y prueba de humo) y README actualizado; los artefactos de despliegue (`docker-compose.yml`, Dockerfile, Nginx y `scripts/smoke-compose.py`) son de `devops` |

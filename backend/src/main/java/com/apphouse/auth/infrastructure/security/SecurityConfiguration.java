@@ -21,8 +21,9 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
 
 /**
  * Configuración de seguridad: login OAuth2/OIDC con Google, sesión HTTP en servidor (ADR-012),
- * redirecciones fijas al frontend, CSRF por cookie/cabecera en las operaciones mutantes de
- * {@code /api/v1/**} (sin CORS, mismo origen) y respuestas 401/403 uniformes vía el
+ * redirecciones fijas al frontend, CSRF por cookie/cabecera con el matcher por defecto de Spring
+ * Security (métodos no seguros en todas las rutas, con {@code GET}/{@code HEAD}/{@code OPTIONS}/
+ * {@code TRACE} exentos; sin CORS, mismo origen) y respuestas 401/403 uniformes vía el
  * {@code @RestControllerAdvice}.
  */
 @Configuration
@@ -117,7 +118,6 @@ public class SecurityConfiguration {
                         .successHandler(successHandler)
                         .failureHandler(failureHandler))
                 .csrf(csrf -> csrf
-                        .requireCsrfProtectionMatcher(new ApiCsrfProtectionMatcher())
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(csrfRequestHandler))
                 .logout(logout -> logout.disable())

@@ -7,7 +7,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -94,6 +96,29 @@ public record MailboxSettings(
     @Override
     public byte[] tokenEncryptionKey() {
         return tokenEncryptionKey == null ? null : tokenEncryptionKey.clone();
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        if (this == other) {
+            return true;
+        }
+        if (!(other instanceof MailboxSettings that)) {
+            return false;
+        }
+        return Objects.equals(clientId, that.clientId)
+                && Objects.equals(clientSecret, that.clientSecret)
+                && Objects.equals(redirectUri, that.redirectUri)
+                && Arrays.equals(tokenEncryptionKey, that.tokenEncryptionKey)
+                && Objects.equals(oauthStateTtl, that.oauthStateTtl)
+                && Objects.equals(syncStartDate, that.syncStartDate);
+    }
+
+    @Override
+    public int hashCode() {
+        int result = Objects.hash(
+                clientId, clientSecret, redirectUri, oauthStateTtl, syncStartDate);
+        return 31 * result + Arrays.hashCode(tokenEncryptionKey);
     }
 
     @Override
