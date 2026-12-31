@@ -578,7 +578,8 @@ relativas al mismo origen.
   periodicidad `{valor, MINUTES|HOURS|DAYS}` ↔ minutos con aritmética entera segura y mínimo,
   formato legible («cada N minutos/horas/días»), límites con fallback documentado (5 minutos y
   200 caracteres), clave de versión `mail-filter:<id>`, código de error HTTP, predicado de
-  histórico y URL de ejecuciones. El cliente OpenAPI regenerado incluye
+  histórico y URL de ejecuciones. Desde HIST-040 normaliza también `hasProcessorPassword` y envía
+  `processorPassword` o `clearProcessorPassword` solo cuando aplica, nunca el valor cifrado. El cliente OpenAPI regenerado incluye
   `GET /api/v1/mail-filters/accounts` y `GET /api/v1/mail-filters/settings`, y el `errorInterceptor`
   central mantiene `SILENCED_ERROR_CODES` y `OPTIMISTIC_LOCK_RELOAD` por petición.
 - **Listado y filtros**: carga en paralelo `GET /api/v1/mail-filters` (página, tamaño,
@@ -614,6 +615,13 @@ relativas al mismo origen.
   `INVALID_PERIODICITY`, `PROCESSOR_NOT_FOUND` y `MAIL_FILTER_NAME_DUPLICATED` se silencian en el
   interceptor y se muestran como `errors.<CODE>` en asunto, periodicidad, procesador y nombre.
   No hay unicidad de criterios: dos filtros con criterios idénticos y distinto nombre son válidos.
+  **Contraseña de procesador (HIST-040)**: campo opcional de tipo `password` (máx. 500,
+  `autocomplete="new-password"`). En alta se envía `processorPassword` solo si no está vacío; en
+  edición se indica si el filtro tiene contraseña configurada (`hasProcessorPassword`) sin
+  rellenar nunca la actual, se puede introducir una nueva (sustituye) o marcar «Eliminar
+  contraseña» (`clearProcessorPassword=true`, solo visible si hay contraseña configurada); si se
+  introducen ambas a la vez se bloquea el envío con `mailFilters.form.passwordConflict` y no se
+  envía nada. Los textos viven en `mailFilters.form.password*` (`es`/`en`).
 - **Periodicidad y versión**: el control numérico y el selector de unidad (minutos, horas, días)
   muestran el mínimo efectivo (`periodicityHelp`) y convierten a minutos con aritmética segura;
   una periodicidad por debajo del mínimo se bloquea con
@@ -726,6 +734,51 @@ relativas al mismo origen.
   `/not-found`, sin desbordamiento a 360 px, axe sin violaciones graves/críticas y foco visible con
   teclado.
 
+## Pantalla de facturas (HIST-040)
+
+Consulta de solo lectura de las facturas extraídas por los filtros de correo (procesador
+`IBERDROLA_ELECTRICITY_BILL`). La API no tiene operaciones de escritura: no hay alta, edición ni
+borrado de facturas.
+
+- **Rutas, menú y guarda**: hijas lazy de `mantenimiento` en `app.routes.ts`:
+  `/mantenimiento/facturas` (`InvoicesPageComponent`) y `/mantenimiento/facturas/:id`
+  (`InvoiceDetailPageComponent`), ambas con `canActivate: [moduleAccessGuard('invoices')]` y
+  `withComponentInputBinding` para el `id`. `MENU_CONFIG['invoices']` apunta a
+  `/mantenimiento/facturas` con icono `receipt_long` y `menu.invoices`; el menú solo la muestra si
+  `canRead('invoices')`. Sin rol en `invoices` la guarda redirige a `/forbidden`; un `404` de la
+  API lo gestiona el interceptor central (`/not-found`) salvo en el detalle, que muestra su propio
+  estado «Factura no encontrada».
+- **API y modelo (`features/invoices`)**: `InvoicesApiService` encapsula `InvoicesService` del
+  cliente generado (`list(params, context?)` y `get(id, context?)`, solo `GET`, sin CSRF ni
+  `HttpClient` en componentes). `invoice.ts` normaliza `InvoicePageResponse`,
+  `InvoiceDetailResponse` y líneas, agrupa las líneas en secciones (Potencia, Energía, Servicios,
+  Totales; tipos desconocidos en Otros), expone claves i18n de estados/tipos/líneas, helpers de
+  URL de detalle y formatos con `LocalizedDatePipe`/`LocalizedNumberPipe`.
+- **Listado `/mantenimiento/facturas`**: filtros por proveedor (`IBERDROLA`/todos), número de
+  factura y rango de fechas (`from`/`to`, validando `from <= to` y formato antes de consultar),
+  con botones aplicar/limpiar y reset de página. Paginación de servidor (20 por defecto;
+  10/20/50). Tabla Material en escritorio y tarjetas `<dl>` en móvil con proveedor, número,
+  fecha de emisión, periodo de facturación y total localizado; estados de carga, vacío, vacío con
+  filtros, error con reintento y enlace accesible al detalle. Los filtros se traducen por clave en
+  `invoices.*`; un `400` de validación se muestra con el mensaje del catálogo de errores.
+- **Detalle `/mantenimiento/facturas/:id`**: carga `GET /api/v1/invoices/{id}`; estados de carga,
+  error con reintento y `404` (`HttpErrorResponse.status === 404`) con mensaje «Factura no
+  encontrada» sin datos sensibles y enlace de vuelta al listado. Muestra todos los datos de
+  cabecera (número, proveedor, tipo, fechas, periodo y días, titular, dirección de suministro,
+  plan, contrato, potencias, importes de energía/descuento/cargos/servicios/IVA/total, moneda,
+  fecha de alta y grupo propietario) y el desglose agrupado de líneas con concepto, tipo,
+  cantidad, unidad, precio unitario, descuento, fin de periodo e importe.
+- **i18n**: fichero `public/i18n/{es,en}/invoices.json` (namespace `invoices`, registro en
+  `FEATURE_TRANSLATION_FILES`), clave `menu.invoices` en `menu.json` y textos `mailFilters.form.password*`
+  en `mail-filters.json`; `translation-catalog.spec.ts` cubre las claves nuevas en `es`/`en`.
+- **Accesibilidad y responsive**: etiquetas `aria-label` en filtros, tabla, tarjetas, paginador y
+  enlaces; tabla con cabecera de sección; sin desbordamiento horizontal a 360 px; la e2e
+  `e2e/invoices.spec.ts` cubre escritorio/móvil, axe y 360 px (tanda 4).
+- **Limitaciones**: solo facturas de electricidad de Iberdrola (`IBERDROLA`/`ELECTRICITY`); sin
+  OCR (los PDF escaneados no generan factura); sin edición, borrado ni importación manual; sin
+  retención propia en esta historia; la contraseña de PDF cifrado se configura en el filtro de
+  correo y nunca se rellena en pantalla.
+
 ## Scripts
 
 | Comando | Uso |
@@ -825,11 +878,11 @@ queda excluido de ESLint y de la cobertura, y las llamadas se encapsulan en serv
 
 ## i18n y localización
 
-Transloco usa `es` por defecto y `en` preparado, con once ficheros por feature en
-`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs,mailbox,mail-filters}.json`.
-El `FeatureTranslocoLoader` combina los once ficheros del idioma activo en un único namespace
+Transloco usa `es` por defecto y `en` preparado, con doce ficheros por feature en
+`public/i18n/{es,en}/{errors,menu,layout,shared,auth,modules,groups,users,logs,mailbox,mail-filters,invoices}.json`.
+El `FeatureTranslocoLoader` combina los doce ficheros del idioma activo en un único namespace
 (`errors.<CODE>`, `menu.*`, `layout.*`, `shared.*`, `auth.*`, `modules.*`, `groups.*`,
-`users.*`, `logs.*`, `mailbox.*`, `mailFilters.*`).
+`users.*`, `logs.*`, `mailbox.*`, `mailFilters.*`, `invoices.*`).
 `LanguageService`
 valida el idioma guardado,
 aplica `lang` al documento, cambia el idioma sin recargar y persiste únicamente la
@@ -841,8 +894,8 @@ Para añadir un idioma:
 
 1. Crea `public/i18n/<codigo>/` con `errors.json`, `menu.json`, `layout.json`,
    `shared.json`, `auth.json`, `modules.json`, `groups.json`, `users.json`, `logs.json`,
-   `mailbox.json` y `mail-filters.json` con la misma estructura de claves que `es`/`en` y todos
-   los códigos de `docs/api/error-codes.md` en `errors.<CODE>`.
+   `mailbox.json`, `mail-filters.json` e `invoices.json` con la misma estructura de claves que
+   `es`/`en` y todos los códigos de `docs/api/error-codes.md` en `errors.<CODE>`.
 2. Añade el código a `AVAILABLE_LANGUAGES` y su locale `Intl` a `LOCALES` en
    `src/app/core/i18n/language.service.ts`.
 3. Añade `layout.languages.<codigo>` en los ficheros `layout.json` de los idiomas existentes.
@@ -921,10 +974,17 @@ límites con fallback, histórico y URL de ejecuciones), `mail-filter-executions
 `MailFiltersPageComponent`, `FilterExecutionsPageComponent` (resumen, pestañas, filtro y
 paginación, tabla/tarjetas, roles, confirmaciones, acciones con CSRF, `409`, refresco manual y
 auto-refresco con temporizadores falsos y destrucción), `MailFilterFormDialogComponent` y
-`MailFilterPreviewDialogComponent`, además de las rutas, el menú y los catálogos de i18n. `translation-catalog.spec.ts` incluye los once ficheros
-(`groups.json`, `users.json`, `logs.json`, `mailbox.json` y `mail-filters.json`), comprueba las
-nuevas claves de mensajes y los estados de adjunto en `es`/`en` y verifica que todos los códigos
-de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y traducidos en `es` y `en`.
+`MailFilterPreviewDialogComponent` (incluida la contraseña de procesador: introducir, indicar
+estado, sustituir, eliminar y conflicto), además de las rutas, el menú y los catálogos de i18n.
+Las de `features/invoices` cubren `invoice.ts` (normalización, agrupación de líneas, claves i18n y
+helpers), `InvoicesApiService` (`list`/`get` con contexto), `InvoicesPageComponent` (filtros,
+validación de rango, paginación, estados, tabla/tarjetas y navegación) e
+`InvoiceDetailPageComponent` (cabecera, líneas agrupadas, 404, error y reintento).
+`translation-catalog.spec.ts` incluye los doce ficheros
+(`groups.json`, `users.json`, `logs.json`, `mailbox.json`, `mail-filters.json` e
+`invoices.json`), comprueba las nuevas claves de mensajes y los estados de adjunto en `es`/`en` y
+verifica que todos los códigos de `docs/api/audit-actions.md` están en `AUDIT_ACTIONS` y
+traducidos en `es` y `en`.
 
 ```bash
 cd frontend

@@ -261,7 +261,7 @@ En Linux/macOS se ejecuta `./mvnw`; en Windows PowerShell, `.\mvnw.cmd`, con los
 | `APP_SESSION_COOKIE_SECURE` → `server.servlet.session.cookie.secure` | `true`; `false` por defecto solo en el perfil `local` | `Secure` de la cookie `JSESSIONID`; una variable explícita prevalece sobre el valor del perfil |
 | `APP_SESSION_TIMEOUT` → `server.servlet.session.timeout` | `30m` | plazo de inactividad de la sesión, documentado y configurable; la cookie de sesión no lleva `Max-Age` persistente |
 | `APP_MAILBOX_OAUTH_REDIRECT_URI` → `app.mailbox.google.redirect-uri` | obligatoria fuera de `local`; en `local` `http://localhost:8080/api/v1/mailbox/oauth/callback` | URL de callback OAuth2 de `mailbox`; debe ser absoluta `http`/`https`, con host y sin credenciales, query ni fragmento; debe coincidir con la registrada en Google Cloud; si falta o es inválida el arranque falla |
-| `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` → `app.mailbox.token-encryption-key` | sin valor por defecto | clave AES-256 en Base64 (exactamente 32 bytes) para cifrar el refresh token con AES-GCM; solo por entorno; si falta o es inválida el arranque falla sin mostrar su valor; rotarla invalida los tokens existentes y obliga a reconectar |
+| `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` → `app.mailbox.token-encryption-key` | sin valor por defecto | clave AES-256 en Base64 (exactamente 32 bytes) para cifrar el refresh token y, desde HIST-040, la contraseña de procesador de cada filtro (`mail_filter.processor_password_encrypted`) con AES-GCM; solo por entorno; si falta o es inválida el arranque falla sin mostrar su valor; rotarla invalida los tokens y contraseñas existentes (estas quedan como `PROCESSOR_PASSWORD_UNAVAILABLE` hasta reconfigurarlas) y obliga a reconectar |
 | `APP_MAILBOX_OAUTH_STATE_TTL` → `app.mailbox.oauth.state-ttl` | `10m` | caducidad del `state` OAuth2 guardado en la sesión; duración positiva (`ms`/`s`/`m`/`h`/`d` o ISO-8601); máximo 5 entradas por sesión con poda de caducadas |
 | `server.servlet.session.cookie.http-only` / `same-site` | `true` / `lax` | cookie de sesión `JSESSIONID` (`HttpOnly`, `SameSite=Lax`) |
 | `APP_MAIL_HOST` → `spring.mail.host` | `localhost` | host SMTP para los correos de usuarios |
@@ -354,6 +354,16 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V14__add_mail_sync_state_attachments_reconciled_at.sql`: añade
   `attachments_reconciled_at TIMESTAMPTZ` nullable a `mail_sync_state` como marca de la
   reconciliación única de adjuntos por cuenta; no modifica otras tablas ni restricciones.
+- `V15__add_mail_filter_processor_password.sql`: añade `processor_password_encrypted TEXT`
+  nullable a `mail_filter` (AES-256-GCM con `APP_MAILBOX_TOKEN_ENCRYPTION_KEY`); sin migración de
+  datos existentes (los filtros previos quedan sin contraseña).
+- `V16__create_invoice_tables.sql`: crea `invoice` e `invoice_line` con FK `RESTRICT` a grupos,
+  correos, adjuntos y filtros, checks de proveedor/tipo/moneda/días/periodo y de tipo de línea,
+  restricción única `(owner_group_id, supplier_code, invoice_number)`, índice
+  `(owner_group_id, issue_date DESC)` y `(invoice_id, sort_order, id)`.
+- `V17__add_invoices_module.sql`: da de alta el módulo de negocio `invoices` activo de forma
+  idempotente y concede `ADMIN` sobre `invoices` a los usuarios `APPROVED` que ya eran `ADMIN` de
+  `users` (mismo patrón que `V6`), sin pisar roles preexistentes.
 
 Tablas:
 
@@ -373,9 +383,12 @@ Tablas:
 | `mail_filter` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `name` (`VARCHAR(120)`); `description` (`VARCHAR(500)` nulable); `criteria` `JSONB` con al menos un criterio; `processor_code` (`VARCHAR(64)` con CHECK `^[A-Z][A-Z0-9_]{0,63}$`); `periodicity_minutes` con CHECK `>= 1`; `active` (falso al crear); `deleted` (borrado lógico); `created_at` `TIMESTAMPTZ`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice único parcial `(account_id, lower(name))` donde `deleted = FALSE`, índices `account_id` e `(account_id, active)` parcial. El grupo propietario es siempre el de la cuenta y no se almacena. |
 | `mail_filter_run` | `id` identity PK; `filter_id` FK a `mail_filter` (`ON DELETE RESTRICT`); `started_at` `TIMESTAMPTZ`; `finished_at` y `result` nulos mientras el run está en curso y ambos fijados al terminar; `trigger_type` con CHECK `SCHEDULED | MANUAL`; `actor_id` nulo en `SCHEDULED` y obligatorio en `MANUAL` (sin FK para conservar histórico); `processed_count` y `error_count` con CHECK `>= 0` y `error_count <= processed_count`; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; índices `ix_mail_filter_run_filter_started (filter_id, started_at DESC, id DESC)` y único parcial `ux_mail_filter_run_filter_running (filter_id) WHERE finished_at IS NULL`. |
 | `mail_filter_execution` | PK compuesta `(filter_id, message_id)`; FKs `RESTRICT` a `mail_filter` y `mail_message`; `status` con CHECK `PENDING | PROCESSED | ERROR | FAILED`; `attempts` con CHECK `>= 0`; `last_error` (`VARCHAR(500)` nulo o no vacío, sin contenido del correo); `last_attempt_at`, `next_attempt_at` y `processed_at` `TIMESTAMPTZ` con CHECK de `processed_at` obligatorio solo en `PROCESSED` y nulo en el resto; índices `(filter_id, status)`, `(filter_id, next_attempt_at)` parcial para `PENDING`/`ERROR` e índice por `message_id`. |
+| `invoice` | `id` identity PK; `owner_group_id` FK `RESTRICT` a `app_group`; `supplier_code` (`VARCHAR(32)`, CHECK `IBERDROLA`); `invoice_type` (`VARCHAR(32)`, CHECK `ELECTRICITY`); `invoice_number` (`VARCHAR(64)`); `holder_name`, `supply_address`, `contracted_plan`, `contract_number`; `peak_power_kw`/`valley_power_kw` `NUMERIC(10,3)`; `billing_period_start`/`billing_period_end` con CHECK `inicio <= fin` si ambos existen; `billed_days` con CHECK `>= 0`; `issue_date` obligatoria; `expected_payment_date`; importes `NUMERIC(12,2)` (`energy_amount`, `energy_discount_amount`, `regulated_charges_amount`, `services_other_amount`, `vat_amount` y `total_amount` obligatorio); `currency` (`VARCHAR(3)`, CHECK `^[A-Z]{3}$`); `source_message_id`/`source_attachment_id`/`source_filter_id` FK `RESTRICT` a `mail_message`/`mail_attachment`/`mail_filter`; `created_at` `TIMESTAMPTZ`; única `ux_invoice_owner_supplier_number (owner_group_id, supplier_code, invoice_number)` e índice `ix_invoice_owner_issue_date (owner_group_id, issue_date DESC)`. |
+| `invoice_line` | `id` identity PK; `invoice_id` FK a `invoice` (`ON DELETE CASCADE`); `line_type` (`VARCHAR(32)`, CHECK con los 15 códigos: `POWER_PEAK`, `POWER_VALLEY`, `POWER_TOTAL`, `ENERGY_CONSUMPTION`, `ENERGY_DISCOUNT`, `REGULATED_BONO_SOCIAL`, `ELECTRICITY_TAX`, `ENERGY_TOTAL`, `SERVICE_METER_RENTAL`, `SERVICE_EMERGENCY_ELECTRIC`, `SERVICE_SMART_HOME`, `SERVICES_TOTAL`, `SUBTOTAL`, `VAT`, `INVOICE_TOTAL`); `concept` (`VARCHAR(255)`); `quantity` `NUMERIC(12,3)`; `unit`; `unit_price` `NUMERIC(12,6)`; `discount_percent` `NUMERIC(6,3)` con CHECK entre 0 y 100 si no es nulo; `amount` `NUMERIC(12,2)` obligatorio; `period_end_date`; `sort_order` con CHECK `>= 0`; índice `ix_invoice_line_invoice_order (invoice_id, sort_order, id)`. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
-`access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`.
+`access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`; `V17` añade
+`invoices`.
 
 La consulta del subárbol de grupos es una CTE recursiva PostgreSQL (`WITH RECURSIVE`) que devuelve
 el propio grupo y todos sus descendientes; la comprobación de ciclos se hace en el dominio
@@ -391,7 +404,7 @@ opcional) y `active` mediante `PUT` con la `version` leída previamente.
 
 - **Declaración en código**: `DeclaredModule` (`modules.domain.model`) es la única fuente de los
   módulos conocidos y de su carácter de sistema: `users`, `groups`, `modules` y `access-logs` son
-  de sistema; `mailbox` y `mail-filters` son de negocio (pueden desactivarse).
+  de sistema; `mailbox`, `mail-filters` e `invoices` son de negocio (pueden desactivarse).
   `InitialAdminService` y la comprobación de rol usan el enum en lugar de literales.
 - **Verificación al arranque**: `ModuleCatalogVerifier` (`ApplicationRunner` con orden preferente
   sobre `InitialAdminRunner`) comprueba que todos los valores de `DeclaredModule` existen en
@@ -910,26 +923,45 @@ y los procesadores reales de facturas quedan fuera de HIST-021.
 - **Contrato de `MailProcessor`** (SPI en `mailfilters.domain.processor`): `getCode()` devuelve un
   código estable compatible con `^[A-Z][A-Z0-9_]{0,63}$`; `process(MailProcessingContext)` recibe
   el `MailMessageRecord`, los adjuntos ya descargados (`MailAttachment`), el `ownerGroupId` de la
-  cuenta y el `MailFilter`, y devuelve `ProcessingResult.success()` o
-  `ProcessingResult.failure(reason)` (motivo no vacío ≤ 500, sin contenido del correo). Las
-  implementaciones son **idempotentes**, no lanzan excepciones para fallos esperados y no incluyen
-  contenido del correo en el motivo. Se registran como beans; `MailProcessorCatalog` falla al
-  arrancar con `IllegalStateException` si hay código nulo, vacío o duplicado. `GET
-  /api/v1/mail-filters/processors` expone los códigos ordenados. Solo existen procesadores de
-  ejemplo en pruebas (`EXAMPLE_LIGHT_INVOICE`, etc.); los reales llegan en historias posteriores.
+  cuenta, el `MailFilter` y la contraseña del procesador redactada (`ProcessorPassword`, HIST-040),
+  y devuelve `ProcessingResult.success()` o `ProcessingResult.failure(reason)` (motivo no vacío
+  ≤ 500, sin contenido del correo). Las implementaciones son **idempotentes**, no lanzan
+  excepciones para fallos esperados y no incluyen contenido del correo ni contraseñas en el
+  motivo. Se registran como beans; `MailProcessorCatalog` falla al arrancar con
+  `IllegalStateException` si hay código nulo, vacío o duplicado. `GET
+  /api/v1/mail-filters/processors` expone los códigos ordenados. En pruebas siguen existiendo
+  procesadores de ejemplo (`EXAMPLE_LIGHT_INVOICE`, etc.) y el primer procesador real es
+  `IBERDROLA_ELECTRICITY_BILL` (HIST-040, ver su sección).
+- **Contraseña de procesador por filtro (HIST-040)**: `mail_filter.processor_password_encrypted`
+  guarda la contraseña cifrada con AES-256-GCM reutilizando `TokenCipher`/`AesGcmTokenCipher` y la
+  clave existente `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` (no hay variable de entorno nueva). La API
+  acepta `processorPassword` opcional de solo escritura (máximo 500) al crear y al modificar: en
+  alta, omitirlo o enviarlo vacío deja `hasProcessorPassword=false`; en actualización, omitirlo o
+  enviarlo vacío conserva la contraseña actual, un valor no vacío la sustituye y
+  `clearProcessorPassword=true` la elimina. Enviar a la vez `clearProcessorPassword=true` y una
+  contraseña no vacía responde `400 VALIDATION_ERROR` sin tocar el filtro. `MailFilterResponse`
+  expone únicamente `hasProcessorPassword`; nunca devuelve la contraseña ni el cifrado, y los
+  DTOs de entrada redactan la contraseña en `toString()`. La auditoría añade
+  `hasProcessorPassword` al snapshot sin secreto. En ejecución, `MailFilterRunProcessor` descifra
+  el valor una vez por run y lo entrega a `MailProcessingContext` mediante un `ProcessorPassword`
+  redactado con estados `ABSENT` (sin cifrado), `PRESENT` (descifrado correcto; texto plano solo en
+  el contexto de esa ejecución y `reveal()` explícito) y `UNAVAILABLE` (fallo de descifrado, se
+  registra solo `filterId` y la clase de excepción). La contraseña nunca aparece en respuestas,
+  auditoría, logs ni `toString()`.
 - **Endpoints** (bajo `/api/v1/mail-filters`, sesión y CSRF en métodos mutantes; `ADMIN` escribe,
   `READER` consulta; respuestas `MailFilterResponse` con `id`, `name`, `description`, `accountId`,
-  `groupId` de la cuenta, `criteria`, `processorCode`, `periodicityMinutes`, `active`,
-  `createdAt`, `version`):
+  `groupId` de la cuenta, `criteria`, `processorCode`, `hasProcessorPassword`,
+  `periodicityMinutes`, `active`, `createdAt`, `version`):
   - `POST /` crea el filtro siempre inactivo (`201`); valida cuenta en alcance, nombre único por
     cuenta entre no eliminados (sin distinguir mayúsculas), al menos un criterio, regex acotada,
-    procesador del catálogo y periodicidad ≥ mínimo configurado.
+    procesador del catálogo, periodicidad ≥ mínimo configurado y contraseña opcional ≤ 500.
   - `GET /` página visible ordenada por `id` ascendente (`page` ≥ 0, `1 ≤ size ≤ 100`, por defecto
     0/20; filtros opcionales `accountId` y `active`); nunca lista eliminados.
   - `GET /{id}` consulta un filtro visible no eliminado; `PUT /{id}` modifica datos editables con
     `version` y bloqueo optimista (`409 OPTIMISTIC_LOCK_CONFLICT`), valida alcance de la cuenta
-    actual y de la nueva si cambia `accountId`, y no altera `active`/`deleted` ni el histórico de
-    procesado ya registrado (CA11).
+    actual y de la nueva si cambia `accountId`, conserva/sustituye/elimina la contraseña del
+    procesador según `processorPassword`/`clearProcessorPassword` y no altera
+    `active`/`deleted` ni el histórico de procesado ya registrado (CA11).
   - `POST /{id}/activate` activa si la cuenta existe y no está `DISABLED` (si lo está, `409
     MAIL_FILTER_ACCOUNT_DISABLED`); si ya estaba activo no cambia ni audita.
   - `POST /{id}/deactivate` desactiva sin comprobar el estado de la cuenta; si ya estaba inactivo
@@ -1212,6 +1244,88 @@ incluye procesadores reales de facturas ni la pantalla (HIST-033).
   `(filterId, messageId)`, resultados, excepciones y bloqueos programables). En las pruebas que no
   miden el planificador se usa `app.mail-filters.execution.poll-cron=-`.
 
+## Procesador de facturas Iberdrola y módulo de facturas (HIST-040)
+
+Extrae los datos de facturas eléctricas de Iberdrola adjuntas en los correos, las guarda de forma
+idempotente en `invoice`/`invoice_line` y las expone en el módulo de solo lectura `invoices`.
+
+- **Dominio y parser** (`com.apphouse.invoices.domain`, Java puro salvo SLF4J si hace falta):
+  modelos `Invoice`, `InvoiceLine`, enums de proveedor/tipo/línea, `InvoiceQuery`, `InvoicePage`,
+  `InvoiceDetail`, excepciones, `IberdrolaInvoiceFailureReasons` y los puertos
+  `PdfDocumentReader`, `InvoiceRepository` e `InvoiceQueryUseCase`.
+  `IberdrolaBillParser` normaliza etiquetas (acentos, mayúsculas, espacios, `Nº`/`N°`, puntos de
+  relleno), interpreta importes y fechas españolas (`1.234,56`, `-12,34`, `€`, `%`, `kWh`, `kW`,
+  `dd/mm/yyyy`), extrae cabecera, resumen y detalle de los 15 tipos de línea y normaliza la moneda
+  a `EUR`. Si no reconoce la factura devuelve `NOT_IBERDROLA_INVOICE`; si no hay texto,
+  `PDF_TEXT_UNAVAILABLE`; si `SUBTOTAL + IVA` no coincide con el total de factura o el total de
+  cabecera difiere, `INVOICE_TOTALS_MISMATCH`.
+- **PDFBox aislado** (`infrastructure/pdf.PdfBoxDocumentReader`, ADR-031): PDFBox 3.0.8 y
+  BouncyCastle `bcprov-jdk18on`/`bcpkix-jdk18on` 1.86 fijados en `pom.xml`; lee texto por líneas y
+  posición con `PDFTextStripper.setSortByPosition(true)` y `canExtractContent()`. Sin OCR. Devuelve
+  resultados tipados de contraseña (`PASSWORD_REQUIRED`, `PASSWORD_INVALID`) y `TEXT_UNAVAILABLE`.
+  `application.yml` fija `logging.level.org.apache.pdfbox` y `org.apache.fontbox` a `ERROR`; los
+  errores no incluyen bytes, texto ni contraseña.
+- **Procesador `IBERDROLA_ELECTRICITY_BILL`** (`invoices.application.service`,
+  `IberdrolaElectricityBillProcessor`): bean descubierto por `MailProcessorCatalog`. Solo considera
+  adjuntos PDF (`application/pdf` o extensión `.pdf`); si no hay, `NO_PDF_ATTACHMENT`. Procesa cada
+  PDF de forma independiente: intenta abrirlo sin contraseña; si está cifrado aplica el estado del
+  contexto (`ABSENT` → `PDF_PASSWORD_REQUIRED`, `UNAVAILABLE` →
+  `PROCESSOR_PASSWORD_UNAVAILABLE`, `PRESENT` → reintenta con la contraseña y si PDFBox la rechaza
+  `PDF_PASSWORD_INVALID`). Parsea, valida la coherencia y persiste con `InvoiceIngestionService`
+  de forma idempotente: si existe la clave única `(owner_group_id, supplier_code,
+  invoice_number)` devuelve éxito sin insertar, y una carrera contra el índice único se trata como
+  existente (sin duplicar ni 500). Los PDFs válidos se guardan aunque otro adjunto falle (sin
+  transacción común); el resultado es éxito solo si todos los PDFs considerados son válidos; si
+  alguno falla devuelve `failure(primer motivo)` conservando los válidos ya guardados, y los
+  reintentos posteriores son idempotentes (RSK-250, RSK-251). Nunca registra importes, nombres,
+  direcciones, contraseñas ni contenido de adjuntos.
+- **Persistencia `invoices`**: `InvoiceJpaEntity`/`InvoiceLineJpaEntity`, mappers explícitos,
+  `InvoiceSpringDataRepository` (`JpaSpecificationExecutor`), `InvoiceLineSpringDataRepository` e
+  `InvoicePersistenceAdapter` (alta de cabecera y líneas, detección de clave única, página con
+  alcance de grupo, orden `issue_date DESC, id DESC`, filtros por proveedor y número parcial
+  insensible a mayúsculas con comodines escapados y rango inclusivo de `issue_date`, detalle con
+  líneas ordenadas). `InvoicesConfiguration` decide el wiring.
+- **Módulo y permisos**: `DeclaredModule.INVOICES("invoices", false)`; `V17` inserta la fila
+  activa y concede `ADMIN` a los administradores actuales; `ModuleCatalogVerifier` sigue
+  arrancando. La política de `invoices` es de solo lectura con alcance `GROUP_SUBTREE`. No hay
+  endpoints de escritura.
+- **API REST** (`InvoiceController`, tag `invoices`, solo `GET`):
+  - `GET /api/v1/invoices` (rol `READER` o `ADMIN` en `invoices`): página `InvoicePageResponse`
+    con `content` de `InvoiceSummaryResponse` (`id`, `supplierCode`, `invoiceType`,
+    `invoiceNumber`, `issueDate`, `billingPeriodStart`, `billingPeriodEnd`, `totalAmount`,
+    `currency`), orden `issue_date DESC, id DESC`; parámetros `page` (≥ 0, defecto 0), `size`
+    (1..100, defecto 20), `supplier?`, `invoiceNumber?`, `from?`, `to?` (`yyyy-MM-dd`); fechas
+    inválidas o `from > to` → `400 VALIDATION_ERROR`.
+  - `GET /api/v1/invoices/{id}`: `InvoiceDetailResponse` con todos los campos de cabecera (sin
+    `source_*`) y `lines` (`InvoiceLineResponse` con todos los campos de `invoice_line`);
+    inexistente o fuera del alcance de grupo → `404 RESOURCE_NOT_FOUND`; sin sesión → `401
+    UNAUTHENTICATED`.
+  - `InvoiceQueryService` aplica `AuthorizationUseCase.authorizeModule(..., "invoices")`,
+    `requireScopeAvailable` y `requireElementInScope`. Sin códigos de error nuevos; los motivos
+    estables del procesador se documentan en `docs/api/error-codes.md`.
+- **Auditoría y logs**: la auditoría de filtros añade `hasProcessorPassword` sin contraseña ni
+  cifrado (`docs/api/audit-actions.md`); no hay acciones de auditoría propias de facturas. Los logs
+  solo contienen ids, estados y motivos, nunca datos personales, importes ni contenido.
+- **Configuración**: sin variables de entorno nuevas; la contraseña del filtro reutiliza
+  `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` (rotarla invalida las contraseñas guardadas, que quedan como
+  `PROCESSOR_PASSWORD_UNAVAILABLE` hasta reconfigurarlas). `docker-compose.yml`, Dockerfile y CI
+  no requieren cambios por esta historia.
+- **Limitaciones**: solo Iberdrola electricidad (`IBERDROLA`, `ELECTRICITY`); sin OCR (PDFs
+  escaneados fallan con `PDF_TEXT_UNAVAILABLE`); sin edición ni borrado manual de facturas; sin
+  importación manual de PDFs; sin retención propia de facturas en esta historia (RSK-249); el
+  número de factura es único por grupo y proveedor (RSK-250).
+- **Pruebas**: dominio y parser (`InvoiceDomainModelTest`, `IberdrolaBillParserTest`), PDFBox
+  (`PdfBoxDocumentReaderTest` con PDF normal, cifrado correcto/incorrecto/ausente y sin texto),
+  procesador (`IberdrolaElectricityBillProcessorTest` con todos los motivos, varios PDFs y
+  fallo aislado), alta (`InvoiceIngestionServiceTest` con idempotencia y carrera), persistencia
+  PostgreSQL (`InvoicePersistenceIntegrationTest`), consulta y API
+  (`InvoiceQueryServiceTest`, `InvoiceControllerTest`, `InvoiceApiIntegrationTest` con roles,
+  alcance, filtros, paginación, validaciones, 401/404 y OpenAPI), procesado de extremo a extremo
+  (`InvoiceProcessingIntegrationTest` con PDF válido, reproceso sin duplicar, varios PDFs, PDF
+  cifrado y ausencia de secretos/datos personales en logs, respuestas y auditoría),
+  `FlywayMigrationsIntegrationTest` (V15–V17 con `ddl-auto=validate`) y
+  `HexagonalArchitectureTest` ampliado para `invoices`.
+
 ## Errores, códigos estables y bloqueo optimista
 
 Todas las respuestas de error usan `ErrorResponse` con `status`, `code`, `message`, `details`,
@@ -1328,7 +1442,7 @@ En Windows PowerShell: `.\mvnw.cmd verify`.
 | `AuthorizationServiceTest`, `ScopeFilterTest`, `ExampleResourceAuthorizationTest`, `ApprovedUserFilterTest` | Unitarias (JUnit 5 + Mockito) del motor de autorización, política por módulo/operación, árbol de tres niveles, alcance, precedencia 401/404/403, filtro de consultas en memoria, recurso de ejemplo en `src/test` y filtro de sesión `ApprovedUserFilter` |
 | `UserAdministrationServiceTest`, `UserAdministrationControllerTest`, `UserAdministrationDomainModelsTest`, `UserAdministrationResponseMapperTest`, `SmtpUserNotificationAdapterTest` | Unitarias (JUnit 5 + Mockito) de caso de uso, controlador, dominio, mapper y adaptador SMTP |
 | `ModuleCatalogStartupFailureTest` | Arranque fallido cuando falta un módulo declarado en código |
-| `FlywayMigrationsIntegrationTest` | Integración PostgreSQL con Flyway programático sobre esquemas dedicados: V5 (módulos idempotentes), V6 (concesión `ADMIN` idempotente sin pisar roles), V7 (tabla `shedlock`) y V14 (`attachments_reconciled_at` nullable en `mail_sync_state`) |
+| `FlywayMigrationsIntegrationTest` | Integración PostgreSQL con Flyway programático sobre esquemas dedicados: V5 (módulos idempotentes), V6 (concesión `ADMIN` idempotente sin pisar roles), V7 (tabla `shedlock`), V14 (`attachments_reconciled_at` nullable en `mail_sync_state`) y V15–V17 (`processor_password_encrypted`, `invoice`/`invoice_line`, módulo `invoices` y `ADMIN` inicial) |
 | `SchedulingConfigurationTest`, `SchedulingLockIntegrationTest`, `SchedulingConfigurationOverrideIntegrationTest` | Configuración ShedLock (anotaciones y `LockProvider` JDBC), exclusión mutua entre dos proveedores sobre PostgreSQL y override de duraciones por tarea |
 | `MailAccountTest`, `MailboxDomainModelTest` | Unitarias de dominio: validaciones, transiciones permitidas/prohibidas, `markConnected`/`markError`/`recordError`, versión y modelos de mensajes |
 | `MailAccountServiceTest`, `MailAccountOAuthServiceTest` | Unitarias (JUnit 5 + Mockito) del CRUD/estado con autorización/auditoría y del flujo OAuth2 (flujo correcto, reconexión, denegación, `state` inválido/caducado, duplicado, mismatch, `invalid_grant`, fallos de perfil/scope, `DISABLED`/inexistente y redirección) |
@@ -1488,6 +1602,14 @@ la misma tarea: solo una ejecuta; la siguiente adquiere tras liberar) y
 `HexagonalArchitectureTest` amplía `net.javacrumbs..` en `audit.infrastructure` y añade la regla
 de `shared.scheduling`.
 
+HIST-040 añade pruebas de dominio y parser Iberdrola, `PdfBoxDocumentReader` (PDF normal,
+cifrado y sin texto), `IberdrolaElectricityBillProcessor`, `InvoiceIngestionService`,
+`InvoiceQueryService`, persistencia PostgreSQL e integración MockMvc (`InvoiceApiIntegrationTest`,
+`InvoiceProcessingIntegrationTest`), contraseña de filtro cifrada en alta/edición/omisión/borrado
+y conflicto, entrega redactada al procesador (`ProcessorPassword`), migraciones V15–V17,
+`invoices` en `HexagonalArchitectureTest` y comprobaciones con valor centinela de que la
+contraseña no aparece en respuestas, auditoría, logs ni `toString`, ni datos personales en logs.
+
 JaCoCo genera CSV, HTML y XML en `target/site/jacoco/jacoco.*` y comprueba una cobertura de línea
 global `>= 0.80` en `verify`. La única exclusión del check es `com.apphouse.Application` (bootstrap
 sin lógica). Además, el código nuevo/modificado de HIST-009 se mide por separado y debe mantener
@@ -1537,10 +1659,10 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mailbox/accounts/{id}/messages` | `200` con `MailMessagePageResponse` (`content`, `page`, `size`, `totalElements`, `totalPages`) ordenado por `receivedAt DESC, id DESC`; filtros opcionales `sender`, `subject`, `from`, `to` y paginación `page`/`size`; requiere rol `READER`/`ADMIN` y alcance; `400`/`401`/`404` |
 | `GET /api/v1/mailbox/messages/{id}` | `200` con `MailMessageDetailResponse` y sus adjuntos (`partId`, `filename`, `mimeType`, `sizeBytes`, `sha256`, `status`, `downloadedAt`); sin `gmailMessageId`, `gmailAttachmentId` ni `localPath`; `404` si no existe o la cuenta propietaria está fuera de alcance; requiere rol `READER`/`ADMIN`; `401`/`404` |
 | `POST /api/v1/mailbox/attachments/{id}/download` | `200` con el contenido binario del adjunto, `Content-Type` guardado (o `application/octet-stream`), `Content-Length`, `X-Content-Type-Options: nosniff` y `Content-Disposition` seguro con fallback ASCII y `filename*`; sirve de local si ya está descargado o lo recupera de Gmail si la cuenta está `CONNECTED`; requiere rol `READER`/`ADMIN` sobre `mailbox`, sesión y CSRF; `401`/`403 CSRF_TOKEN_INVALID`/`404 RESOURCE_NOT_FOUND`/`409 MAIL_ACCOUNT_NOT_AVAILABLE`/`504 ATTACHMENT_DOWNLOAD_TIMEOUT` |
-| `POST /api/v1/mail-filters` | `201` con `MailFilterResponse` siempre inactivo; cuerpo `{name, description?, accountId, criteria, processorCode, periodicityMinutes}`; nombre único por cuenta, criterios válidos, regex acotada, procesador del catálogo y periodicidad ≥ mínima; requiere rol `ADMIN` sobre `mail-filters`, sesión y CSRF; `400 INVALID_REGEX`/`PROCESSOR_NOT_FOUND`/`INVALID_PERIODICITY`/`VALIDATION_ERROR`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED` |
+| `POST /api/v1/mail-filters` | `201` con `MailFilterResponse` siempre inactivo; cuerpo `{name, description?, accountId, criteria, processorCode, periodicityMinutes, processorPassword?}` (`processorPassword` opcional de solo escritura ≤500, se cifra y nunca se devuelve); nombre único por cuenta, criterios válidos, regex acotada, procesador del catálogo y periodicidad ≥ mínima; requiere rol `ADMIN` sobre `mail-filters`, sesión y CSRF; `400 INVALID_REGEX`/`PROCESSOR_NOT_FOUND`/`INVALID_PERIODICITY`/`VALIDATION_ERROR`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED` |
 | `GET /api/v1/mail-filters` | `200` con `MailFilterPageResponse` de filtros no eliminados visibles ordenados por `id` ascendente; filtros opcionales `accountId`, `active` y paginación `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN` sobre `mail-filters`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` (`groupId` de la cuenta); `401`/`404` si no existe, está eliminado o queda fuera del subárbol visible; requiere rol `READER`/`ADMIN` |
-| `PUT /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` y nueva `version`; cuerpo igual al alta más `version`; no altera `active`/`deleted` ni histórico; valida alcance en cuenta actual y nueva; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED`/`OPTIMISTIC_LOCK_CONFLICT` |
+| `PUT /api/v1/mail-filters/{id}` | `200` con `MailFilterResponse` y nueva `version`; cuerpo igual al alta más `version` y `clearProcessorPassword?`: omitir o enviar vacío conserva la contraseña, un valor no vacío la sustituye y `clearProcessorPassword=true` la elimina (ambos a la vez → `400 VALIDATION_ERROR`); no altera `active`/`deleted` ni histórico; valida alcance en cuenta actual y nueva; requiere rol `ADMIN`, sesión y CSRF; `400`/`401`/`403`/`404`/`409 MAIL_FILTER_NAME_DUPLICATED`/`OPTIMISTIC_LOCK_CONFLICT` |
 | `POST /api/v1/mail-filters/{id}/activate` | `200` con `MailFilterResponse`; si la cuenta está `DISABLED` responde `409 MAIL_FILTER_ACCOUNT_DISABLED`; si ya estaba activo no cambia; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404`/`409` |
 | `POST /api/v1/mail-filters/{id}/deactivate` | `200` con `MailFilterResponse`; si ya estaba inactivo no cambia; no comprueba el estado de la cuenta; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` |
 | `DELETE /api/v1/mail-filters/{id}` | `204` sin cuerpo; borrado físico sin histórico o lógico (`deleted=true`, `active=false`) conservando histórico y liberando el nombre; audita `MAIL_FILTER_DELETED`; requiere rol `ADMIN`, sesión y CSRF; `401`/`403`/`404` |
@@ -1554,6 +1676,8 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mail-filters/{id}/executions` | `200` con `MailFilterExecutionPageResponse` (`filterId`, `messageId`, `status`, `attempts`, `lastError`, fechas, `subject`, `sender`, `receivedAt`) ordenada por fecha del correo descendente; filtro opcional `status` (`PENDING`/`PROCESSED`/`ERROR`/`FAILED`), `page` (`>= 0`) y `size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/runs` | `200` con `MailFilterRunPageResponse` del histórico de runs ordenado por inicio descendente; `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/summary` | `200` con `MailFilterSummaryResponse` (`lastRunAt`, `running`, `pending`, `processed`, `error`, `failed`); requiere rol `READER`/`ADMIN`; `401`/`404` |
+| `GET /api/v1/invoices` | `200` con `InvoicePageResponse` (`content` de `InvoiceSummaryResponse` ordenada por `issueDate DESC, id DESC`, `page`, `size`, `totalElements`, `totalPages`); parámetros `page` (≥ 0, defecto 0), `size` (`1..100`, defecto 20), `supplier?`, `invoiceNumber?` (parcial sin distinguir mayúsculas), `from?`/`to?` (`yyyy-MM-dd` inclusivos); requiere rol `READER`/`ADMIN` sobre `invoices` y alcance de subárbol; `400 VALIDATION_ERROR` (fecha inválida, `from > to` o paginación), `401`/`404` |
+| `GET /api/v1/invoices/{id}` | `200` con `InvoiceDetailResponse` (cabecera completa sin `source_*` y `lines` ordenadas por `sortOrder`/`id`); requiere rol `READER`/`ADMIN` sobre `invoices`; `404 RESOURCE_NOT_FOUND` si no existe, el módulo es inaccesible o queda fuera del alcance de grupo; `401`/`400` (id no numérico) |
 | `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino; exige que el email de Gmail coincida sin distinguir mayúsculas con el registrado (si no, `MAIL_ACCOUNT_EMAIL_MISMATCH` con `result=ERROR` y sin tocar la cuenta) |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
@@ -1622,7 +1746,13 @@ respuestas de error `ErrorResponse` (401/403/404/409/504) para
 (400/401/403/404/409/500 según la operación). HIST-032 añade al contrato
 `GET /api/v1/mail-filters/accounts` y `GET /api/v1/mail-filters/settings` con `sessionCookie`,
 respuestas `200`/`401`/`404` y los esquemas `MailFilterAccountOptionResponse` y
-`MailFilterLimitsResponse`, sin códigos de error nuevos.
+`MailFilterLimitsResponse`, sin códigos de error nuevos. HIST-040 añade al contrato las operaciones
+de solo lectura `GET /api/v1/invoices` y `GET /api/v1/invoices/{id}` con `sessionCookie` y los
+esquemas `InvoicePageResponse`, `InvoiceSummaryResponse`, `InvoiceDetailResponse` y
+`InvoiceLineResponse`; amplía `CreateMailFilterRequest`/`UpdateMailFilterRequest` con
+`processorPassword` (solo escritura) y `clearProcessorPassword`, y `MailFilterResponse` con
+`hasProcessorPassword`. El snapshot `docs/api/openapi.json` y el cliente generado del frontend se
+actualizan desde `/v3/api-docs`.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1741,6 +1871,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-31 | Development Backend (HIST-040): contraseña de procesador cifrada por filtro (`V15`, AES-256-GCM con la clave existente), entrega redactada en `MailProcessingContext`, procesador real `IBERDROLA_ELECTRICITY_BILL` con PDFBox 3.0.8/BouncyCastle 1.86 y parser Iberdrola, tablas `invoice`/`invoice_line` (`V16`), módulo `invoices` y `ADMIN` inicial (`V17`), API de consulta `GET /api/v1/invoices*`, OpenAPI/cliente, catálogos de error/auditoría, pruebas de dominio/aplicación/integración y README; sin variables de entorno nuevas |
 | 2026-12-30 | Development Backend (HIST-039, tanda 2): `MailSyncService` deriva `hasAttachments` de los adjuntos extraídos en correos nuevos y reconcilia los correos existentes sin adjuntos una vez por cuenta con `attachments_reconciled_at` (lotes keyset de 100, `getMessage` con `format=full`, actualización y alta de faltantes preservando adjuntos existentes, fallo aislado por mensaje con logs sin contenido, marca solo si se revisan todos sin fallos, reintento si falla parcialmente, conservación de la marca previa en `SUCCESS`/`PARTIAL`/`FAILED`, marca de agua y `result` sin alterar por reconciliación); pruebas unitarias, de integración API (adjunto raíz `root` en detalle, reconciliación conservando adjuntos existentes, fallo que no marca y reintenta) y README actualizado con `format=full`, cuota, reconciliación, tabla `mail_sync_state`, tests y notas de logs; sin cambios de API, OpenAPI, frontend ni configuración |
 | 2026-12-30 | Development Backend (HIST-038): CSRF con el matcher por defecto de Spring Security (protege los métodos no seguros en todas las rutas y exime `GET`/`HEAD`/`OPTIONS`/`TRACE`; se elimina `ApiCsrfProtectionMatcher` y su test) con pruebas de integración de `403 CSRF_TOKEN_INVALID` fuera de `/api/v1/**` y de métodos seguros; `HttpSessionOAuthStateStore.StoredState` serializable (`serialVersionUID = 1L`) con prueba de serialización/deserialización del mapa de sesión y consumo único; `MailboxSettings` y `MailAttachment` con igualdad/`hashCode` por contenido y copias defensivas (`toString` redactado) y `TaskResult` de `MailAttachmentDownloadService` como clase privada estática sin exponer el contenido; README actualizado sin cambios de API, OpenAPI, base de datos, configuración ni dependencias |
 | 2026-12-30 | Development Backend (HIST-037, tanda 3): README actualizado con `email` obligatorio, normalizado a minúsculas, único sin distinguir mayúsculas y con formato validado, `description` opcional (`V13` solo añade `description`), `email` inmutable en `PUT`, URL de autorización con `prompt=select_account consent` y `login_hint` URL-encoded, callback con coincidencia obligatoria del email de Gmail (`MAIL_ACCOUNT_EMAIL_MISMATCH` + `MAIL_ACCOUNT_ERROR` + `result=ERROR` sin token ni cambio de email), `409 MAIL_ACCOUNT_EMAIL_DUPLICATED`, auditoría sin cambios y notas de cuentas legadas con `email` nulo (RSK-240) y de `login_hint` (RSK-242) |

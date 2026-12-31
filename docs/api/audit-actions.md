@@ -28,11 +28,11 @@ de datos.
 | `MAIL_ACCOUNT_CONNECTED` | `MAIL_ACCOUNT` | Conectar o reconectar la cuenta por OAuth2 | `{status}` | `{status}` |
 | `MAIL_ACCOUNT_ERROR` | `MAIL_ACCOUNT` | Error o denegación en el flujo OAuth2 | `{status}` (si existe la cuenta) | `{status, reason}` (sin `status` si la cuenta no existe) |
 | `MAIL_ACCOUNT_DELETED` | `MAIL_ACCOUNT` | Eliminar cuenta de correo | `{name, groupId, status}` | `null` |
-| `MAIL_FILTER_CREATED` | `MAIL_FILTER` | Crear filtro de correo | `null` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
-| `MAIL_FILTER_UPDATED` | `MAIL_FILTER` | Modificar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
-| `MAIL_FILTER_ACTIVATED` | `MAIL_FILTER` | Activar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
-| `MAIL_FILTER_DEACTIVATED` | `MAIL_FILTER` | Desactivar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` |
-| `MAIL_FILTER_DELETED` | `MAIL_FILTER` | Eliminar filtro de correo | `{name, accountId, processorCode, periodicityMinutes, active, criteria}` | `null` (borrado físico) o `{deleted: true, active: false}` (borrado lógico con histórico) |
+| `MAIL_FILTER_CREATED` | `MAIL_FILTER` | Crear filtro de correo | `null` | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_UPDATED` | `MAIL_FILTER` | Modificar filtro de correo | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_ACTIVATED` | `MAIL_FILTER` | Activar filtro de correo | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_DEACTIVATED` | `MAIL_FILTER` | Desactivar filtro de correo | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` |
+| `MAIL_FILTER_DELETED` | `MAIL_FILTER` | Eliminar filtro de correo | `{name, accountId, processorCode, hasProcessorPassword, periodicityMinutes, active, criteria}` | `null` (borrado físico) o `{deleted: true, active: false}` (borrado lógico con histórico) |
 | `MAIL_FILTER_RUN_MANUAL` | `MAIL_FILTER` | Lanzar una ejecución manual de un filtro de correo | `null` | `{runId, trigger: "MANUAL", startedAt}` |
 | `MAIL_FILTER_REPROCESSED` | `MAIL_FILTER` | Reprocesar ejecuciones de un filtro de correo | `null` | `{scope, affected, runId}` (`scope` = `FAILED`, `ALL` o `SINGLE`; con `SINGLE` incluye `messageId`) |
 | `MAIL_ATTACHMENT_DOWNLOADED` | `MAIL_ATTACHMENT` | Descargar bajo demanda un adjunto de correo | `null` | `{status: "DOWNLOADED", sizeBytes}` (sin contenido ni nombre) |
@@ -52,6 +52,9 @@ Notas de los valores de `mailfilters`:
 - `criteria` es el objeto JSON de criterios con la misma forma que expone la API
   (`sender`, `subject`, `hasAttachment`, `attachment`, `receivedFrom`); nunca incluye contenido de
   correos, asunto, remitente ni adjuntos concretos.
+- `hasProcessorPassword` es un booleano (HIST-040) que indica si el filtro tiene contraseña de
+  procesador configurada. Los snapshots nunca incluyen la contraseña en claro ni su valor cifrado
+  (`processor_password_encrypted`); sustituirla o eliminarla solo se refleja en el booleano.
 - Activar o desactivar un filtro ya en ese estado no genera entrada de auditoría.
 - En `MAIL_FILTER_DELETED` con histórico de procesado (borrado lógico) `new_value` se reduce a
   `{deleted: true, active: false}`.
