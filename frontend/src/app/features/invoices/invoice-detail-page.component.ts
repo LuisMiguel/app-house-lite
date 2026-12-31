@@ -43,7 +43,12 @@ const LINE_COLUMNS = [
   'unitPrice',
   'discount',
   'periodEndDate',
+  'limitQuantity',
+  'taxBaseAmount',
+  'vatRate',
+  'vatAmount',
   'amount',
+  'totalAmount',
 ] as const;
 
 const DATE_TIME_FORMAT: Intl.DateTimeFormatOptions = {
@@ -125,8 +130,20 @@ function parseInvoiceRouteId(value: string): number | null {
               <dd>{{ detail.invoiceNumber || emptyLabel() }}</dd>
             </div>
             <div class="app-invoice-detail-page__field">
+              <dt>{{ 'invoices.detail.documentNumber' | transloco }}</dt>
+              <dd>{{ detail.documentNumber ?? emptyLabel() }}</dd>
+            </div>
+            <div class="app-invoice-detail-page__field">
               <dt>{{ 'invoices.detail.supplier' | transloco }}</dt>
               <dd>{{ supplierKey(detail.supplierCode) | transloco }}</dd>
+            </div>
+            <div class="app-invoice-detail-page__field">
+              <dt>{{ 'invoices.detail.issuerName' | transloco }}</dt>
+              <dd>{{ detail.issuerName ?? emptyLabel() }}</dd>
+            </div>
+            <div class="app-invoice-detail-page__field">
+              <dt>{{ 'invoices.detail.issuerTaxId' | transloco }}</dt>
+              <dd>{{ detail.issuerTaxId ?? emptyLabel() }}</dd>
             </div>
             <div class="app-invoice-detail-page__field">
               <dt>{{ 'invoices.detail.invoiceType' | transloco }}</dt>
@@ -277,6 +294,19 @@ function parseInvoiceRouteId(value: string): number | null {
               </dd>
             </div>
             <div class="app-invoice-detail-page__field">
+              <dt>{{ 'invoices.detail.paymentTotalAmount' | transloco }}</dt>
+              <dd>
+                @if (detail.paymentTotalAmount !== null) {
+                  {{
+                    detail.paymentTotalAmount
+                      | localizedNumber: moneyOptions(detail.currency)
+                  }}
+                } @else {
+                  {{ emptyLabel() }}
+                }
+              </dd>
+            </div>
+            <div class="app-invoice-detail-page__field">
               <dt>{{ 'invoices.detail.currency' | transloco }}</dt>
               <dd>{{ detail.currency ?? emptyLabel() }}</dd>
             </div>
@@ -302,6 +332,159 @@ function parseInvoiceRouteId(value: string): number | null {
             </div>
           </dl>
         </section>
+
+        @if (detail.waterDetail; as water) {
+          <section
+            class="app-invoice-detail-page__section"
+            aria-labelledby="invoice-water-title"
+          >
+            <h2 id="invoice-water-title" class="app-invoice-detail-page__section-title">
+              {{ 'invoices.waterDetail.title' | transloco }}
+            </h2>
+            <dl class="app-invoice-detail-page__grid">
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.billingPeriodLabel' | transloco }}</dt>
+                <dd>{{ water.billingPeriodLabel ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.meterNumber' | transloco }}</dt>
+                <dd>{{ water.meterNumber ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.caliber' | transloco }}</dt>
+                <dd>{{ water.caliber ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.maxFlowM3h' | transloco }}</dt>
+                <dd>
+                  @if (water.maxFlowM3h !== null) {
+                    {{ water.maxFlowM3h | localizedNumber: decimalFormat }}
+                    {{ 'invoices.waterDetail.units.maxFlow' | transloco }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.meterType' | transloco }}</dt>
+                <dd>{{ water.meterType ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.previousReading' | transloco }}</dt>
+                <dd>
+                  @if (water.previousReading !== null) {
+                    {{ water.previousReading | localizedNumber: decimalFormat }}
+                    {{ 'invoices.waterDetail.units.volume' | transloco }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.previousReadingDate' | transloco }}</dt>
+                <dd>
+                  @if (water.previousReadingDate) {
+                    {{ water.previousReadingDate | localizedDate }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.currentReading' | transloco }}</dt>
+                <dd>
+                  @if (water.currentReading !== null) {
+                    {{ water.currentReading | localizedNumber: decimalFormat }}
+                    {{ 'invoices.waterDetail.units.volume' | transloco }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.currentReadingDate' | transloco }}</dt>
+                <dd>
+                  @if (water.currentReadingDate) {
+                    {{ water.currentReadingDate | localizedDate }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.consumptionM3' | transloco }}</dt>
+                <dd>
+                  @if (water.consumptionM3 !== null) {
+                    {{ water.consumptionM3 | localizedNumber: decimalFormat }}
+                    {{ 'invoices.waterDetail.units.consumption' | transloco }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.readingType' | transloco }}</dt>
+                <dd>{{ water.readingType ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.billedDays' | transloco }}</dt>
+                <dd>
+                  @if (water.billedDays !== null) {
+                    {{ water.billedDays | localizedNumber }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.tariff' | transloco }}</dt>
+                <dd>{{ water.tariff ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.category' | transloco }}</dt>
+                <dd>{{ water.category ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.mainActivity' | transloco }}</dt>
+                <dd>{{ water.mainActivity ?? emptyLabel() }}</dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.users' | transloco }}</dt>
+                <dd>
+                  @if (water.users !== null) {
+                    {{ water.users | localizedNumber }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.averageDailyConsumptionM3' | transloco }}</dt>
+                <dd>
+                  @if (water.averageDailyConsumptionM3 !== null) {
+                    {{ water.averageDailyConsumptionM3 | localizedNumber: decimalFormat }}
+                    {{ 'invoices.waterDetail.units.dailyConsumption' | transloco }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+              <div class="app-invoice-detail-page__field">
+                <dt>{{ 'invoices.waterDetail.averageDailyAmount' | transloco }}</dt>
+                <dd>
+                  @if (water.averageDailyAmount !== null) {
+                    {{
+                      water.averageDailyAmount
+                        | localizedNumber: moneyOptions(detail.currency)
+                    }}
+                  } @else {
+                    {{ emptyLabel() }}
+                  }
+                </dd>
+              </div>
+            </dl>
+          </section>
+        }
 
         <section
           class="app-invoice-detail-page__section"
@@ -431,6 +614,76 @@ function parseInvoiceRouteId(value: string): number | null {
                         }
                       </td>
                     </ng-container>
+                    <ng-container matColumnDef="limitQuantity">
+                      <th mat-header-cell *matHeaderCellDef scope="col">
+                        {{ 'invoices.lines.limitQuantity' | transloco }}
+                      </th>
+                      <td
+                        mat-cell
+                        *matCellDef="let line"
+                        class="app-invoice-detail-page__cell--wrap"
+                      >
+                        @if (line.limitQuantity !== null) {
+                          {{ line.limitQuantity | localizedNumber: decimalFormat }}
+                        } @else {
+                          {{ emptyLabel() }}
+                        }
+                      </td>
+                    </ng-container>
+                    <ng-container matColumnDef="taxBaseAmount">
+                      <th mat-header-cell *matHeaderCellDef scope="col">
+                        {{ 'invoices.lines.taxBaseAmount' | transloco }}
+                      </th>
+                      <td
+                        mat-cell
+                        *matCellDef="let line"
+                        class="app-invoice-detail-page__cell--wrap"
+                      >
+                        @if (line.taxBaseAmount !== null) {
+                          {{
+                            line.taxBaseAmount
+                              | localizedNumber: moneyOptions(detail.currency)
+                          }}
+                        } @else {
+                          {{ emptyLabel() }}
+                        }
+                      </td>
+                    </ng-container>
+                    <ng-container matColumnDef="vatRate">
+                      <th mat-header-cell *matHeaderCellDef scope="col">
+                        {{ 'invoices.lines.vatRate' | transloco }}
+                      </th>
+                      <td
+                        mat-cell
+                        *matCellDef="let line"
+                        class="app-invoice-detail-page__cell--wrap"
+                      >
+                        @if (line.vatRate !== null) {
+                          {{ line.vatRate | localizedNumber: decimalFormat }}%
+                        } @else {
+                          {{ emptyLabel() }}
+                        }
+                      </td>
+                    </ng-container>
+                    <ng-container matColumnDef="vatAmount">
+                      <th mat-header-cell *matHeaderCellDef scope="col">
+                        {{ 'invoices.lines.vatAmount' | transloco }}
+                      </th>
+                      <td
+                        mat-cell
+                        *matCellDef="let line"
+                        class="app-invoice-detail-page__cell--wrap"
+                      >
+                        @if (line.vatAmount !== null) {
+                          {{
+                            line.vatAmount
+                              | localizedNumber: moneyOptions(detail.currency)
+                          }}
+                        } @else {
+                          {{ emptyLabel() }}
+                        }
+                      </td>
+                    </ng-container>
                     <ng-container matColumnDef="amount">
                       <th mat-header-cell *matHeaderCellDef scope="col">
                         {{ 'invoices.lines.amount' | transloco }}
@@ -443,6 +696,25 @@ function parseInvoiceRouteId(value: string): number | null {
                         @if (line.amount !== null) {
                           {{
                             line.amount
+                              | localizedNumber: moneyOptions(detail.currency)
+                          }}
+                        } @else {
+                          {{ emptyLabel() }}
+                        }
+                      </td>
+                    </ng-container>
+                    <ng-container matColumnDef="totalAmount">
+                      <th mat-header-cell *matHeaderCellDef scope="col">
+                        {{ 'invoices.lines.totalAmount' | transloco }}
+                      </th>
+                      <td
+                        mat-cell
+                        *matCellDef="let line"
+                        class="app-invoice-detail-page__cell--wrap"
+                      >
+                        @if (line.totalAmount !== null) {
+                          {{
+                            line.totalAmount
                               | localizedNumber: moneyOptions(detail.currency)
                           }}
                         } @else {

@@ -34,12 +34,14 @@ import { ErrorStateComponent } from '../../shared/ui/states/error-state.componen
 import { LoadingStateComponent } from '../../shared/ui/states/loading-state.component';
 import {
   DEFAULT_INVOICE_PAGE_SIZE,
+  INVOICE_DOCUMENT_NUMBER_MAX_LENGTH,
   INVOICE_NUMBER_MAX_LENGTH,
   INVOICE_PAGE_SIZE_OPTIONS,
   INVOICE_SUPPLIERS,
   invoiceCurrency,
   invoiceDetailUrl,
   invoiceSupplierKey,
+  invoiceTypeKey,
   normalizeInvoicePage,
   type InvoiceSummary,
 } from './invoice';
@@ -48,15 +50,18 @@ import { InvoicesApiService } from './invoices-api.service';
 const DISPLAYED_COLUMNS = [
   'number',
   'supplier',
+  'type',
   'issueDate',
   'billingPeriod',
   'total',
+  'paymentTotal',
   'actions',
 ] as const;
 
 type InvoicesFiltersForm = FormGroup<{
   supplier: FormControl<string | null>;
   invoiceNumber: FormControl<string>;
+  documentNumber: FormControl<string>;
   from: FormControl<string>;
   to: FormControl<string>;
 }>;
@@ -64,6 +69,7 @@ type InvoicesFiltersForm = FormGroup<{
 interface InvoiceListFilters {
   readonly supplier: string | null;
   readonly invoiceNumber: string | null;
+  readonly documentNumber: string | null;
   readonly from: string | null;
   readonly to: string | null;
 }
@@ -71,6 +77,7 @@ interface InvoiceListFilters {
 const EMPTY_FILTERS: InvoiceListFilters = {
   supplier: null,
   invoiceNumber: null,
+  documentNumber: null,
   from: null,
   to: null,
 };
@@ -161,6 +168,30 @@ function normalizeText(value: string): string | null {
 
         <div class="app-invoices-page__filter-field">
           <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'invoices.filters.documentNumber' | transloco }}</mat-label>
+            <input
+              matInput
+              type="text"
+              autocomplete="off"
+              formControlName="documentNumber"
+              [attr.aria-label]="'invoices.filters.documentNumber' | transloco"
+            />
+          </mat-form-field>
+          @if (
+            form.controls.documentNumber.hasError('maxlength') &&
+            (form.controls.documentNumber.touched || submitted())
+          ) {
+            <p class="app-invoices-page__filter-error" role="alert">
+              {{
+                'invoices.filters.documentNumberTooLong'
+                  | transloco: { max: maxDocumentNumberLength }
+              }}
+            </p>
+          }
+        </div>
+
+        <div class="app-invoices-page__filter-field">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
             <mat-label>{{ 'invoices.filters.from' | transloco }}</mat-label>
             <input
               matInput
@@ -240,6 +271,14 @@ function normalizeText(value: string): string | null {
                   {{ supplierKey(invoice.supplierCode) | transloco }}
                 </td>
               </ng-container>
+              <ng-container matColumnDef="type">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'invoices.table.type' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let invoice" class="app-invoices-page__cell--wrap">
+                  {{ typeKey(invoice.invoiceType) | transloco }}
+                </td>
+              </ng-container>
               <ng-container matColumnDef="issueDate">
                 <th mat-header-cell *matHeaderCellDef scope="col">
                   {{ 'invoices.table.issueDate' | transloco }}
@@ -272,6 +311,21 @@ function normalizeText(value: string): string | null {
                 <td mat-cell *matCellDef="let invoice" class="app-invoices-page__cell--wrap">
                   @if (invoice.totalAmount !== null) {
                     {{ invoice.totalAmount | localizedNumber: moneyOptions(invoice.currency) }}
+                  } @else {
+                    {{ 'invoices.values.empty' | transloco }}
+                  }
+                </td>
+              </ng-container>
+              <ng-container matColumnDef="paymentTotal">
+                <th mat-header-cell *matHeaderCellDef scope="col">
+                  {{ 'invoices.table.paymentTotal' | transloco }}
+                </th>
+                <td mat-cell *matCellDef="let invoice" class="app-invoices-page__cell--wrap">
+                  @if (invoice.paymentTotalAmount !== null) {
+                    {{
+                      invoice.paymentTotalAmount
+                        | localizedNumber: moneyOptions(invoice.currency)
+                    }}
                   } @else {
                     {{ 'invoices.values.empty' | transloco }}
                   }
@@ -314,6 +368,10 @@ function normalizeText(value: string): string | null {
                     <dd>{{ supplierKey(invoice.supplierCode) | transloco }}</dd>
                   </div>
                   <div class="app-invoices-page__card-item">
+                    <dt>{{ 'invoices.table.type' | transloco }}</dt>
+                    <dd>{{ typeKey(invoice.invoiceType) | transloco }}</dd>
+                  </div>
+                  <div class="app-invoices-page__card-item">
                     <dt>{{ 'invoices.table.issueDate' | transloco }}</dt>
                     <dd>
                       @if (invoice.issueDate) {
@@ -340,6 +398,19 @@ function normalizeText(value: string): string | null {
                       @if (invoice.totalAmount !== null) {
                         {{
                           invoice.totalAmount | localizedNumber: moneyOptions(invoice.currency)
+                        }}
+                      } @else {
+                        {{ 'invoices.values.empty' | transloco }}
+                      }
+                    </dd>
+                  </div>
+                  <div class="app-invoices-page__card-item">
+                    <dt>{{ 'invoices.table.paymentTotal' | transloco }}</dt>
+                    <dd>
+                      @if (invoice.paymentTotalAmount !== null) {
+                        {{
+                          invoice.paymentTotalAmount
+                            | localizedNumber: moneyOptions(invoice.currency)
                         }}
                       } @else {
                         {{ 'invoices.values.empty' | transloco }}
@@ -489,7 +560,9 @@ export class InvoicesPageComponent implements OnInit {
   protected readonly pageSizeOptions = INVOICE_PAGE_SIZE_OPTIONS;
   protected readonly suppliers = INVOICE_SUPPLIERS;
   protected readonly maxInvoiceNumberLength = INVOICE_NUMBER_MAX_LENGTH;
+  protected readonly maxDocumentNumberLength = INVOICE_DOCUMENT_NUMBER_MAX_LENGTH;
   protected readonly supplierKey = invoiceSupplierKey;
+  protected readonly typeKey = invoiceTypeKey;
 
   protected readonly loading = signal(true);
   protected readonly errorKey = signal<string | null>(null);
@@ -507,6 +580,10 @@ export class InvoicesPageComponent implements OnInit {
         nonNullable: true,
         validators: [Validators.maxLength(INVOICE_NUMBER_MAX_LENGTH)],
       }),
+      documentNumber: new FormControl<string>('', {
+        nonNullable: true,
+        validators: [Validators.maxLength(INVOICE_DOCUMENT_NUMBER_MAX_LENGTH)],
+      }),
       from: new FormControl<string>('', { nonNullable: true }),
       to: new FormControl<string>('', { nonNullable: true }),
     },
@@ -518,6 +595,7 @@ export class InvoicesPageComponent implements OnInit {
     return (
       filters.supplier !== null ||
       filters.invoiceNumber !== null ||
+      filters.documentNumber !== null ||
       filters.from !== null ||
       filters.to !== null
     );
@@ -537,6 +615,7 @@ export class InvoicesPageComponent implements OnInit {
         size: this.pageSize(),
         supplier: filters.supplier,
         invoiceNumber: filters.invoiceNumber,
+        documentNumber: filters.documentNumber,
         from: filters.from,
         to: filters.to,
       })
@@ -567,6 +646,7 @@ export class InvoicesPageComponent implements OnInit {
     this.appliedFilters.set({
       supplier: normalizeText(value.supplier ?? ''),
       invoiceNumber: normalizeText(value.invoiceNumber),
+      documentNumber: normalizeText(value.documentNumber),
       from: normalizeText(value.from),
       to: normalizeText(value.to),
     });
@@ -575,7 +655,7 @@ export class InvoicesPageComponent implements OnInit {
   }
 
   protected clearFilters(): void {
-    this.form.reset({ supplier: null, invoiceNumber: '', from: '', to: '' });
+    this.form.reset({ supplier: null, invoiceNumber: '', documentNumber: '', from: '', to: '' });
     this.submitted.set(false);
     this.appliedFilters.set(EMPTY_FILTERS);
     this.pageIndex.set(0);
@@ -589,6 +669,9 @@ export class InvoicesPageComponent implements OnInit {
   }
 
   protected invoiceLabel(invoice: InvoiceSummary): string {
+    if (invoice.documentNumber !== null) {
+      return invoice.documentNumber;
+    }
     return invoice.invoiceNumber.length > 0 ? invoice.invoiceNumber : `#${invoice.id}`;
   }
 

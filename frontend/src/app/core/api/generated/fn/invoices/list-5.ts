@@ -13,6 +13,7 @@ export interface List5$Params {
   size?: number;
   supplier?: string;
   invoiceNumber?: string;
+  documentNumber?: string;
   from?: string;
   to?: string;
 }
@@ -24,6 +25,7 @@ export function list5(http: HttpClient, rootUrl: string, params?: List5$Params, 
     rb.query('size', params.size, {});
     rb.query('supplier', params.supplier, {});
     rb.query('invoiceNumber', params.invoiceNumber, {});
+    rb.query('documentNumber', params.documentNumber, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
   }

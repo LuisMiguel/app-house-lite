@@ -2,16 +2,18 @@ import type { InvoiceDetailResponse } from '../../core/api/generated/models/invo
 import type { InvoiceLineResponse } from '../../core/api/generated/models/invoice-line-response';
 import type { InvoicePageResponse } from '../../core/api/generated/models/invoice-page-response';
 import type { InvoiceSummaryResponse } from '../../core/api/generated/models/invoice-summary-response';
+import type { WaterInvoiceDetailResponse } from '../../core/api/generated/models/water-invoice-detail-response';
 
 export const INVOICE_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 export const DEFAULT_INVOICE_PAGE_SIZE = 20;
 export const INVOICE_NUMBER_MAX_LENGTH = 64;
+export const INVOICE_DOCUMENT_NUMBER_MAX_LENGTH = 64;
 export const INVOICES_LIST_URL = '/mantenimiento/facturas';
 
-export const INVOICE_SUPPLIERS = ['IBERDROLA'] as const;
+export const INVOICE_SUPPLIERS = ['IBERDROLA', 'AQUALIA'] as const;
 export type InvoiceSupplier = (typeof INVOICE_SUPPLIERS)[number];
 
-export const INVOICE_TYPES = ['ELECTRICITY'] as const;
+export const INVOICE_TYPES = ['ELECTRICITY', 'WATER', 'WASTE'] as const;
 export type InvoiceType = (typeof INVOICE_TYPES)[number];
 
 export const INVOICE_LINE_TYPES = [
@@ -30,6 +32,15 @@ export const INVOICE_LINE_TYPES = [
   'SUBTOTAL',
   'VAT',
   'INVOICE_TOTAL',
+  'WATER_CONSUMPTION',
+  'METER_CANON',
+  'SUPPLY_CONNECTION',
+  'WATER_SUBTOTAL',
+  'WATER_VAT',
+  'WATER_TOTAL',
+  'WASTE_COLLECTION',
+  'WASTE_TOTAL',
+  'TOTAL_TO_PAY',
 ] as const;
 export type InvoiceLineType = (typeof INVOICE_LINE_TYPES)[number];
 
@@ -37,6 +48,9 @@ export const INVOICE_LINE_GROUPS = [
   'POWER',
   'ENERGY',
   'SERVICES',
+  'WATER',
+  'WATER_CONCEPTS',
+  'WASTE',
   'TOTALS',
   'OTHER',
 ] as const;
@@ -58,6 +72,15 @@ const LINE_GROUP_BY_TYPE: Readonly<Record<InvoiceLineType, InvoiceLineGroupId>> 
   SUBTOTAL: 'TOTALS',
   VAT: 'TOTALS',
   INVOICE_TOTAL: 'TOTALS',
+  WATER_CONSUMPTION: 'WATER',
+  METER_CANON: 'WATER_CONCEPTS',
+  SUPPLY_CONNECTION: 'WATER_CONCEPTS',
+  WATER_SUBTOTAL: 'TOTALS',
+  WATER_VAT: 'TOTALS',
+  WATER_TOTAL: 'TOTALS',
+  WASTE_COLLECTION: 'WASTE',
+  WASTE_TOTAL: 'TOTALS',
+  TOTAL_TO_PAY: 'TOTALS',
 };
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -68,10 +91,12 @@ export interface InvoiceSummary {
   readonly supplierCode: string;
   readonly invoiceType: string;
   readonly invoiceNumber: string;
+  readonly documentNumber: string | null;
   readonly issueDate: string | null;
   readonly billingPeriodStart: string | null;
   readonly billingPeriodEnd: string | null;
   readonly totalAmount: number | null;
+  readonly paymentTotalAmount: number | null;
   readonly currency: string | null;
 }
 
@@ -83,14 +108,42 @@ export interface InvoiceLine {
   readonly unit: string | null;
   readonly unitPrice: number | null;
   readonly discountPercent: number | null;
+  readonly limitQuantity: number | null;
+  readonly taxBaseAmount: number | null;
+  readonly vatRate: number | null;
+  readonly vatAmount: number | null;
   readonly amount: number | null;
+  readonly totalAmount: number | null;
   readonly periodEndDate: string | null;
   readonly sortOrder: number;
+}
+
+export interface WaterInvoiceDetail {
+  readonly billingPeriodLabel: string | null;
+  readonly meterNumber: string | null;
+  readonly caliber: string | null;
+  readonly maxFlowM3h: number | null;
+  readonly meterType: string | null;
+  readonly previousReading: number | null;
+  readonly previousReadingDate: string | null;
+  readonly currentReading: number | null;
+  readonly currentReadingDate: string | null;
+  readonly consumptionM3: number | null;
+  readonly readingType: string | null;
+  readonly billedDays: number | null;
+  readonly tariff: string | null;
+  readonly category: string | null;
+  readonly mainActivity: string | null;
+  readonly users: number | null;
+  readonly averageDailyConsumptionM3: number | null;
+  readonly averageDailyAmount: number | null;
 }
 
 export interface InvoiceDetail extends InvoiceSummary {
   readonly holderName: string | null;
   readonly supplyAddress: string | null;
+  readonly issuerName: string | null;
+  readonly issuerTaxId: string | null;
   readonly contractedPlan: string | null;
   readonly contractNumber: string | null;
   readonly peakPowerKw: number | null;
@@ -105,6 +158,7 @@ export interface InvoiceDetail extends InvoiceSummary {
   readonly ownerGroupId: number | null;
   readonly createdAt: string | null;
   readonly lines: readonly InvoiceLine[];
+  readonly waterDetail: WaterInvoiceDetail | null;
 }
 
 export interface InvoicePage {
@@ -138,6 +192,11 @@ function normalizeString(value: unknown): string | null {
 
 function normalizeNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function normalizePercentage(value: unknown): number | null {
+  const number = normalizeNumber(value);
+  return number !== null && number >= 0 && number <= 100 ? number : null;
 }
 
 function normalizeDateOnly(value: unknown): string | null {
@@ -191,10 +250,12 @@ function normalizeSummary(raw: InvoiceSummaryResponse): InvoiceSummary | null {
     supplierCode: normalizeString(raw.supplierCode) ?? '',
     invoiceType: normalizeString(raw.invoiceType) ?? '',
     invoiceNumber: normalizeString(raw.invoiceNumber) ?? '',
+    documentNumber: normalizeString(raw.documentNumber),
     issueDate: normalizeDateOnly(raw.issueDate),
     billingPeriodStart: normalizeDateOnly(raw.billingPeriodStart),
     billingPeriodEnd: normalizeDateOnly(raw.billingPeriodEnd),
     totalAmount: normalizeNumber(raw.totalAmount),
+    paymentTotalAmount: normalizeNumber(raw.paymentTotalAmount),
     currency: normalizeCurrency(raw.currency),
   };
 }
@@ -264,7 +325,12 @@ export function normalizeInvoiceLine(
     unit: normalizeString(raw.unit),
     unitPrice: normalizeNumber(raw.unitPrice),
     discountPercent: normalizeNumber(raw.discountPercent),
+    limitQuantity: normalizeNumber(raw.limitQuantity),
+    taxBaseAmount: normalizeNumber(raw.taxBaseAmount),
+    vatRate: normalizePercentage(raw.vatRate),
+    vatAmount: normalizeNumber(raw.vatAmount),
     amount: normalizeNumber(raw.amount),
+    totalAmount: normalizeNumber(raw.totalAmount),
     periodEndDate: normalizeDateOnly(raw.periodEndDate),
     sortOrder: isNonNegativeInteger(raw.sortOrder) ? raw.sortOrder : 0,
   };
@@ -287,6 +353,34 @@ export function normalizeInvoiceLines(
   return lines;
 }
 
+export function normalizeWaterInvoiceDetail(
+  raw: WaterInvoiceDetailResponse | null | undefined,
+): WaterInvoiceDetail | null {
+  if (raw === null || raw === undefined) {
+    return null;
+  }
+  return {
+    billingPeriodLabel: normalizeString(raw.billingPeriodLabel),
+    meterNumber: normalizeString(raw.meterNumber),
+    caliber: normalizeString(raw.caliber),
+    maxFlowM3h: normalizeNumber(raw.maxFlowM3h),
+    meterType: normalizeString(raw.meterType),
+    previousReading: normalizeNumber(raw.previousReading),
+    previousReadingDate: normalizeDateOnly(raw.previousReadingDate),
+    currentReading: normalizeNumber(raw.currentReading),
+    currentReadingDate: normalizeDateOnly(raw.currentReadingDate),
+    consumptionM3: normalizeNumber(raw.consumptionM3),
+    readingType: normalizeString(raw.readingType),
+    billedDays: isNonNegativeInteger(raw.billedDays) ? raw.billedDays : null,
+    tariff: normalizeString(raw.tariff),
+    category: normalizeString(raw.category),
+    mainActivity: normalizeString(raw.mainActivity),
+    users: isNonNegativeInteger(raw.users) ? raw.users : null,
+    averageDailyConsumptionM3: normalizeNumber(raw.averageDailyConsumptionM3),
+    averageDailyAmount: normalizeNumber(raw.averageDailyAmount),
+  };
+}
+
 export function normalizeInvoiceDetail(
   raw: InvoiceDetailResponse | null | undefined,
 ): InvoiceDetail | null {
@@ -301,6 +395,8 @@ export function normalizeInvoiceDetail(
     ...summary,
     holderName: normalizeString(raw.holderName),
     supplyAddress: normalizeString(raw.supplyAddress),
+    issuerName: normalizeString(raw.issuerName),
+    issuerTaxId: normalizeString(raw.issuerTaxId),
     contractedPlan: normalizeString(raw.contractedPlan),
     contractNumber: normalizeString(raw.contractNumber),
     peakPowerKw: normalizeNumber(raw.peakPowerKw),
@@ -315,6 +411,7 @@ export function normalizeInvoiceDetail(
     ownerGroupId: isPositiveInteger(raw.ownerGroupId) ? raw.ownerGroupId : null,
     createdAt: normalizeDateTime(raw.createdAt),
     lines: normalizeInvoiceLines(raw.lines),
+    waterDetail: normalizeWaterInvoiceDetail(raw.waterDetail),
   };
 }
 
@@ -323,6 +420,9 @@ export function groupInvoiceLines(lines: readonly InvoiceLine[]): InvoiceLineGro
     POWER: [],
     ENERGY: [],
     SERVICES: [],
+    WATER: [],
+    WATER_CONCEPTS: [],
+    WASTE: [],
     TOTALS: [],
     OTHER: [],
   };

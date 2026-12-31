@@ -11,6 +11,7 @@ export interface InvoicesListParams {
   readonly size: number;
   readonly supplier?: string | null;
   readonly invoiceNumber?: string | null;
+  readonly documentNumber?: string | null;
   readonly from?: string | null;
   readonly to?: string | null;
 }
@@ -39,6 +40,10 @@ export class InvoicesApiService {
     const invoiceNumber = normalizeQueryValue(params.invoiceNumber);
     if (invoiceNumber !== null) {
       query.invoiceNumber = invoiceNumber;
+    }
+    const documentNumber = normalizeQueryValue(params.documentNumber);
+    if (documentNumber !== null) {
+      query.documentNumber = documentNumber;
     }
     const from = normalizeQueryValue(params.from);
     if (from !== null) {

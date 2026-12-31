@@ -6,6 +6,11 @@ export interface InvoiceSummaryResponse {
   currency?: string;
 
   /**
+   * Número de documento común a varias facturas del mismo PDF
+   */
+  documentNumber?: string;
+
+  /**
    * Identificador interno de la factura
    */
   id?: number;
@@ -16,6 +21,11 @@ export interface InvoiceSummaryResponse {
    */
   invoiceType?: string;
   issueDate?: string;
+
+  /**
+   * Total a pagar del documento, si la factura lo expone
+   */
+  paymentTotalAmount?: number;
 
   /**
    * Código del proveedor

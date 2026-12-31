@@ -59,3 +59,4 @@ export type { UserDetailResponse } from './models/user-detail-response';
 export type { UserModuleResponse } from './models/user-module-response';
 export type { UserPageResponse } from './models/user-page-response';
 export type { UserResponse } from './models/user-response';
+export type { WaterInvoiceDetailResponse } from './models/water-invoice-detail-response';

@@ -47,6 +47,7 @@
     "PROCESSOR_INVALID_RESULT": "The email processor returned an invalid result.",
     "NO_PDF_ATTACHMENT": "The email has no PDF attachments.",
     "NOT_IBERDROLA_INVOICE": "The PDF is not an Iberdrola invoice.",
+    "NOT_AQUALIA_INVOICE": "The PDF is not a valid Aqualia invoice.",
     "PDF_TEXT_UNAVAILABLE": "The PDF has no extractable text (for example, it is scanned).",
     "PDF_PASSWORD_REQUIRED": "The PDF is password protected and the filter has no password configured.",
     "PDF_PASSWORD_INVALID": "The password configured in the filter does not open the PDF.",
