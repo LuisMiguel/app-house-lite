@@ -1,7 +1,7 @@
 {
   "invoices": {
     "title": "Facturas",
-    "subtitle": "Consulta las facturas de electricidad recibidas en tus filtros de correo.",
+    "subtitle": "Consulta las facturas de electricidad y agua recibidas en tus filtros de correo.",
     "values": {
       "empty": "—"
     },
@@ -9,10 +9,13 @@
       "label": "Proveedor",
       "all": "Todos los proveedores",
       "IBERDROLA": "Iberdrola",
+      "AQUALIA": "Aqualia",
       "UNKNOWN": "Proveedor desconocido"
     },
     "types": {
       "ELECTRICITY": "Electricidad",
+      "WATER": "Agua",
+      "WASTE": "Basura",
       "UNKNOWN": "Tipo desconocido"
     },
     "lineTypes": {
@@ -31,12 +34,24 @@
       "SUBTOTAL": "Subtotal",
       "VAT": "IVA",
       "INVOICE_TOTAL": "Total factura",
+      "WATER_CONSUMPTION": "Consumo de agua",
+      "METER_CANON": "Canon del contador",
+      "SUPPLY_CONNECTION": "Conexión de suministro",
+      "WATER_SUBTOTAL": "Subtotal agua",
+      "WATER_VAT": "IVA agua",
+      "WATER_TOTAL": "Total agua",
+      "WASTE_COLLECTION": "Recogida de basura",
+      "WASTE_TOTAL": "Total basura",
+      "TOTAL_TO_PAY": "Total a pagar",
       "UNKNOWN": "Otro concepto"
     },
     "lineGroups": {
       "POWER": "Potencia",
       "ENERGY": "Energía",
       "SERVICES": "Servicios",
+      "WATER": "Bloques de consumo",
+      "WATER_CONCEPTS": "Canon y conexión",
+      "WASTE": "Basura",
       "TOTALS": "Totales",
       "OTHER": "Otros"
     },
@@ -45,6 +60,8 @@
       "supplierAria": "Filtrar por proveedor",
       "invoiceNumber": "Nº de factura",
       "invoiceNumberTooLong": "El número de factura no puede superar {{ max }} caracteres.",
+      "documentNumber": "Nº de documento",
+      "documentNumberTooLong": "El número de documento no puede superar {{ max }} caracteres.",
       "from": "Desde",
       "fromAria": "Fecha de emisión desde",
       "to": "Hasta",
@@ -55,11 +72,13 @@
     },
     "table": {
       "label": "Listado de facturas",
-      "number": "Nº de factura",
+      "number": "Documento / Nº de factura",
       "supplier": "Proveedor",
+      "type": "Tipo de factura",
       "issueDate": "Fecha de emisión",
       "billingPeriod": "Periodo de facturación",
       "total": "Importe total",
+      "paymentTotal": "Total a pagar",
       "actions": "Acciones",
       "empty": "No hay facturas que mostrar.",
       "emptyFiltered": "No hay facturas que coincidan con los filtros seleccionados."
@@ -88,10 +107,11 @@
     },
     "detail": {
       "title": "Detalle de factura",
-      "subtitle": "Consulta la cabecera y el desglose de líneas de la factura.",
+      "subtitle": "Consulta la cabecera, el detalle de agua y el desglose de líneas de la factura.",
       "headerTitle": "Cabecera de la factura",
       "linesTitle": "Desglose de líneas",
       "invoiceNumber": "Nº de factura",
+      "documentNumber": "Nº de documento",
       "supplier": "Proveedor",
       "invoiceType": "Tipo de factura",
       "issueDate": "Fecha de emisión",
@@ -100,6 +120,8 @@
       "billedDays": "Días facturados",
       "holderName": "Titular",
       "supplyAddress": "Dirección de suministro",
+      "issuerName": "Emisor",
+      "issuerTaxId": "CIF del emisor",
       "contractedPlan": "Plan contratado",
       "contractNumber": "Nº de contrato",
       "peakPowerKw": "Potencia punta",
@@ -110,9 +132,37 @@
       "servicesOtherAmount": "Servicios y otros",
       "vatAmount": "IVA",
       "totalAmount": "Importe total",
+      "paymentTotalAmount": "Total a pagar",
       "currency": "Moneda",
       "createdAt": "Fecha de alta",
       "ownerGroupId": "Grupo"
+    },
+    "waterDetail": {
+      "title": "Detalle de agua",
+      "billingPeriodLabel": "Periodo",
+      "meterNumber": "Nº de contador",
+      "caliber": "Calibre",
+      "maxFlowM3h": "Caudal máximo",
+      "meterType": "Tipo de contador",
+      "previousReading": "Lectura anterior",
+      "previousReadingDate": "Fecha de lectura anterior",
+      "currentReading": "Lectura actual",
+      "currentReadingDate": "Fecha de lectura actual",
+      "consumptionM3": "Consumo",
+      "readingType": "Tipo de lectura",
+      "billedDays": "Días facturados",
+      "tariff": "Tarifa",
+      "category": "Categoría",
+      "mainActivity": "Actividad principal",
+      "users": "Usuarios",
+      "averageDailyConsumptionM3": "Consumo medio diario",
+      "averageDailyAmount": "Importe medio diario",
+      "units": {
+        "maxFlow": "m³/h",
+        "volume": "m³",
+        "consumption": "m³",
+        "dailyConsumption": "m³/día"
+      }
     },
     "lines": {
       "tableLabel": "Líneas de la factura",
@@ -124,7 +174,12 @@
       "unitPrice": "Precio unitario",
       "discount": "Descuento",
       "periodEndDate": "Fin de periodo",
+      "limitQuantity": "Límite",
+      "taxBaseAmount": "Base imponible",
+      "vatRate": "% IVA",
+      "vatAmount": "Importe de IVA",
       "amount": "Importe",
+      "totalAmount": "Total",
       "empty": "Esta factura no tiene líneas de detalle."
     }
   }

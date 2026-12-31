@@ -30,6 +30,9 @@ public class InvoiceLineJpaEntity {
     @Column(name = "concept", nullable = false, length = 255)
     private String concept;
 
+    @Column(name = "limit_quantity", precision = 12, scale = 3)
+    private BigDecimal limitQuantity;
+
     @Column(name = "quantity", precision = 12, scale = 3)
     private BigDecimal quantity;
 
@@ -42,8 +45,20 @@ public class InvoiceLineJpaEntity {
     @Column(name = "discount_percent", precision = 6, scale = 3)
     private BigDecimal discountPercent;
 
+    @Column(name = "tax_base_amount", precision = 12, scale = 2)
+    private BigDecimal taxBaseAmount;
+
+    @Column(name = "vat_rate", precision = 6, scale = 3)
+    private BigDecimal vatRate;
+
+    @Column(name = "vat_amount", precision = 12, scale = 2)
+    private BigDecimal vatAmount;
+
     @Column(name = "amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal amount;
+
+    @Column(name = "total_amount", precision = 12, scale = 2)
+    private BigDecimal totalAmount;
 
     @Column(name = "period_end_date")
     private LocalDate periodEndDate;
@@ -60,22 +75,32 @@ public class InvoiceLineJpaEntity {
             Long invoiceId,
             String lineType,
             String concept,
+            BigDecimal limitQuantity,
             BigDecimal quantity,
             String unit,
             BigDecimal unitPrice,
             BigDecimal discountPercent,
+            BigDecimal taxBaseAmount,
+            BigDecimal vatRate,
+            BigDecimal vatAmount,
             BigDecimal amount,
+            BigDecimal totalAmount,
             LocalDate periodEndDate,
             int sortOrder) {
         this.id = id;
         this.invoiceId = invoiceId;
         this.lineType = lineType;
         this.concept = concept;
+        this.limitQuantity = limitQuantity;
         this.quantity = quantity;
         this.unit = unit;
         this.unitPrice = unitPrice;
         this.discountPercent = discountPercent;
+        this.taxBaseAmount = taxBaseAmount;
+        this.vatRate = vatRate;
+        this.vatAmount = vatAmount;
         this.amount = amount;
+        this.totalAmount = totalAmount;
         this.periodEndDate = periodEndDate;
         this.sortOrder = sortOrder;
     }
@@ -96,6 +121,10 @@ public class InvoiceLineJpaEntity {
         return concept;
     }
 
+    public BigDecimal getLimitQuantity() {
+        return limitQuantity;
+    }
+
     public BigDecimal getQuantity() {
         return quantity;
     }
@@ -112,8 +141,24 @@ public class InvoiceLineJpaEntity {
         return discountPercent;
     }
 
+    public BigDecimal getTaxBaseAmount() {
+        return taxBaseAmount;
+    }
+
+    public BigDecimal getVatRate() {
+        return vatRate;
+    }
+
+    public BigDecimal getVatAmount() {
+        return vatAmount;
+    }
+
     public BigDecimal getAmount() {
         return amount;
+    }
+
+    public BigDecimal getTotalAmount() {
+        return totalAmount;
     }
 
     public LocalDate getPeriodEndDate() {

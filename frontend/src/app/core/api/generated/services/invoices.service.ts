@@ -28,7 +28,7 @@ export class InvoicesService extends BaseService {
   /**
    * Listar facturas visibles.
    *
-   * Devuelve las facturas del módulo en el subárbol visible del actor, ordenadas por fecha de emisión descendente y luego por id descendente. Admite filtros opcionales por proveedor, número de factura parcial insensible a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
+   * Devuelve las facturas del módulo en el subárbol visible del actor, ordenadas por fecha de emisión descendente y luego por id descendente. Admite filtros opcionales por proveedor, número de factura y número de documento parciales insensibles a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `list5()` instead.
@@ -41,7 +41,7 @@ export class InvoicesService extends BaseService {
   /**
    * Listar facturas visibles.
    *
-   * Devuelve las facturas del módulo en el subárbol visible del actor, ordenadas por fecha de emisión descendente y luego por id descendente. Admite filtros opcionales por proveedor, número de factura parcial insensible a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
+   * Devuelve las facturas del módulo en el subárbol visible del actor, ordenadas por fecha de emisión descendente y luego por id descendente. Admite filtros opcionales por proveedor, número de factura y número de documento parciales insensibles a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `list5$Response()` instead.
@@ -60,7 +60,7 @@ export class InvoicesService extends BaseService {
   /**
    * Consultar una factura.
    *
-   * Devuelve la cabecera y las líneas ordenadas de una factura si pertenece al subárbol visible del actor; si no existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
+   * Devuelve la cabecera, las líneas ordenadas y, si existe, el detalle de agua de una factura si pertenece al subárbol visible del actor; si no existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `get5()` instead.
@@ -73,7 +73,7 @@ export class InvoicesService extends BaseService {
   /**
    * Consultar una factura.
    *
-   * Devuelve la cabecera y las líneas ordenadas de una factura si pertenece al subárbol visible del actor; si no existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
+   * Devuelve la cabecera, las líneas ordenadas y, si existe, el detalle de agua de una factura si pertenece al subárbol visible del actor; si no existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el módulo 'invoices'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `get5$Response()` instead.

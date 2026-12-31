@@ -48,7 +48,7 @@ class InvoiceQueryServiceTest {
 
     @Test
     void listAuthorizesInvoicesModuleScopeAndQueriesVisibleGroups() {
-        InvoiceQuery query = new InvoiceQuery(0, 20, "iberdrola", "fact", null, null);
+        InvoiceQuery query = new InvoiceQuery(0, 20, "iberdrola", "fact", "doc-1", null, null);
         InvoicePage page = new InvoicePage(List.of(invoice(1L, 99L)), 0, 20, 1, 1);
         given(authorization.authorizeModule(ACTOR, "invoices")).willReturn(context);
         given(repository.findPage(Set.of(10L, 11L), query)).willReturn(page);
@@ -61,7 +61,7 @@ class InvoiceQueryServiceTest {
 
     @Test
     void listAllowsAdminRoleAndRejectsNullQuery() {
-        InvoiceQuery query = new InvoiceQuery(0, 20, null, null, null, null);
+        InvoiceQuery query = new InvoiceQuery(0, 20, null, null, null, null, null);
         AuthorizationContext adminContext = context(ModuleRole.ADMIN);
         given(authorization.authorizeModule(ACTOR, "invoices")).willReturn(adminContext);
         given(repository.findPage(Set.of(10L, 11L), query))
@@ -77,20 +77,20 @@ class InvoiceQueryServiceTest {
         given(authorization.authorizeModule(ACTOR, "invoices"))
                 .willThrow(new AuthenticationRequiredException("auth"));
         assertThatThrownBy(() -> service.listInvoices(
-                ACTOR, new InvoiceQuery(0, 20, null, null, null, null)))
+                ACTOR, new InvoiceQuery(0, 20, null, null, null, null, null)))
                 .isInstanceOf(AuthenticationRequiredException.class);
 
         willThrow(new ModuleInaccessibleException("module"))
                 .given(authorization).authorizeModule(ACTOR, "invoices");
         assertThatThrownBy(() -> service.listInvoices(
-                ACTOR, new InvoiceQuery(0, 20, null, null, null, null)))
+                ACTOR, new InvoiceQuery(0, 20, null, null, null, null, null)))
                 .isInstanceOf(ModuleInaccessibleException.class);
 
         willReturn(context).given(authorization).authorizeModule(ACTOR, "invoices");
         doThrow(new ScopeViolationException("scope"))
                 .when(authorization).requireScopeAvailable(context);
         assertThatThrownBy(() -> service.listInvoices(
-                ACTOR, new InvoiceQuery(0, 20, null, null, null, null)))
+                ACTOR, new InvoiceQuery(0, 20, null, null, null, null, null)))
                 .isInstanceOf(ScopeViolationException.class);
         verifyNoInteractions(repository);
     }
@@ -157,6 +157,9 @@ class InvoiceQueryServiceTest {
                 null,
                 null,
                 null,
+                null,
+                null,
+                null,
                 LocalDate.of(2026, 11, 25),
                 null,
                 null,
@@ -165,6 +168,7 @@ class InvoiceQueryServiceTest {
                 null,
                 null,
                 new BigDecimal("65.07"),
+                null,
                 "EUR",
                 1L,
                 2L,

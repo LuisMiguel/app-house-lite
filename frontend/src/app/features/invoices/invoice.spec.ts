@@ -2,8 +2,10 @@ import type { InvoiceDetailResponse } from '../../core/api/generated/models/invo
 import type { InvoiceLineResponse } from '../../core/api/generated/models/invoice-line-response';
 import type { InvoicePageResponse } from '../../core/api/generated/models/invoice-page-response';
 import type { InvoiceSummaryResponse } from '../../core/api/generated/models/invoice-summary-response';
+import type { WaterInvoiceDetailResponse } from '../../core/api/generated/models/water-invoice-detail-response';
 import {
   DEFAULT_INVOICE_PAGE_SIZE,
+  INVOICE_DOCUMENT_NUMBER_MAX_LENGTH,
   INVOICE_LINE_GROUPS,
   INVOICE_LINE_TYPES,
   INVOICE_NUMBER_MAX_LENGTH,
@@ -25,6 +27,7 @@ import {
   normalizeInvoicePage,
   normalizeInvoiceSummary,
   normalizeInvoices,
+  normalizeWaterInvoiceDetail,
 } from './invoice';
 
 function summary(overrides: Partial<InvoiceSummaryResponse> = {}): InvoiceSummaryResponse {
@@ -33,10 +36,12 @@ function summary(overrides: Partial<InvoiceSummaryResponse> = {}): InvoiceSummar
     supplierCode: ' IBERDROLA ',
     invoiceType: ' ELECTRICITY ',
     invoiceNumber: ' 2026-0001 ',
+    documentNumber: ' DOC-2026 ',
     issueDate: '2026-01-15',
     billingPeriodStart: '2025-12-01',
     billingPeriodEnd: '2025-12-31',
     totalAmount: 123.45,
+    paymentTotalAmount: 130.5,
     currency: ' eur ',
     ...overrides,
   };
@@ -51,9 +56,40 @@ function line(overrides: Partial<InvoiceLineResponse> = {}): InvoiceLineResponse
     unit: ' kW ',
     unitPrice: 2.5,
     discountPercent: 0,
+    limitQuantity: 15,
+    taxBaseAmount: 8.63,
+    vatRate: 21,
+    vatAmount: 1.81,
     amount: 8.63,
+    totalAmount: 10.44,
     periodEndDate: '2025-12-31',
     sortOrder: 0,
+    ...overrides,
+  };
+}
+
+function waterDetail(
+  overrides: Partial<WaterInvoiceDetailResponse> = {},
+): WaterInvoiceDetailResponse {
+  return {
+    billingPeriodLabel: ' 01/2026 ',
+    meterNumber: ' M-1 ',
+    caliber: ' 13 ',
+    maxFlowM3h: 5.5,
+    meterType: ' Contador ',
+    previousReading: 1000.125,
+    previousReadingDate: '2025-12-01',
+    currentReading: 1020.5,
+    currentReadingDate: '2026-01-01',
+    consumptionM3: 20.375,
+    readingType: ' Real ',
+    billedDays: 31,
+    tariff: ' Tarifa ',
+    category: ' Doméstico ',
+    mainActivity: ' Vivienda ',
+    users: 3,
+    averageDailyConsumptionM3: 0.657,
+    averageDailyAmount: 1.25,
     ...overrides,
   };
 }
@@ -63,6 +99,8 @@ function detail(overrides: Partial<InvoiceDetailResponse> = {}): InvoiceDetailRe
     ...summary(),
     holderName: ' Ana ',
     supplyAddress: ' Calle Mayor 1 ',
+    issuerName: ' Aqualia ',
+    issuerTaxId: ' A-12345678 ',
     contractedPlan: ' 2.0TD ',
     contractNumber: ' C-1 ',
     peakPowerKw: 3.45,
@@ -77,6 +115,7 @@ function detail(overrides: Partial<InvoiceDetailResponse> = {}): InvoiceDetailRe
     ownerGroupId: 3,
     createdAt: '2026-01-15T10:00:00Z',
     lines: [line()],
+    waterDetail: waterDetail(),
     ...overrides,
   };
 }
@@ -86,11 +125,21 @@ describe('invoice model', () => {
     expect(INVOICE_PAGE_SIZE_OPTIONS).toEqual([10, 20, 50]);
     expect(DEFAULT_INVOICE_PAGE_SIZE).toBe(20);
     expect(INVOICE_NUMBER_MAX_LENGTH).toBe(64);
+    expect(INVOICE_DOCUMENT_NUMBER_MAX_LENGTH).toBe(64);
     expect(INVOICES_LIST_URL).toBe('/mantenimiento/facturas');
-    expect(INVOICE_SUPPLIERS).toEqual(['IBERDROLA']);
-    expect(INVOICE_TYPES).toEqual(['ELECTRICITY']);
-    expect(INVOICE_LINE_TYPES).toHaveLength(15);
-    expect(INVOICE_LINE_GROUPS).toEqual(['POWER', 'ENERGY', 'SERVICES', 'TOTALS', 'OTHER']);
+    expect(INVOICE_SUPPLIERS).toEqual(['IBERDROLA', 'AQUALIA']);
+    expect(INVOICE_TYPES).toEqual(['ELECTRICITY', 'WATER', 'WASTE']);
+    expect(INVOICE_LINE_TYPES).toHaveLength(24);
+    expect(INVOICE_LINE_GROUPS).toEqual([
+      'POWER',
+      'ENERGY',
+      'SERVICES',
+      'WATER',
+      'WATER_CONCEPTS',
+      'WASTE',
+      'TOTALS',
+      'OTHER',
+    ]);
   });
 
   it('normalizes invoice summaries and rejects invalid ids', () => {
@@ -99,10 +148,12 @@ describe('invoice model', () => {
       supplierCode: 'IBERDROLA',
       invoiceType: 'ELECTRICITY',
       invoiceNumber: '2026-0001',
+      documentNumber: 'DOC-2026',
       issueDate: '2026-01-15',
       billingPeriodStart: '2025-12-01',
       billingPeriodEnd: '2025-12-31',
       totalAmount: 123.45,
+      paymentTotalAmount: 130.5,
       currency: 'EUR',
     });
 
@@ -119,10 +170,12 @@ describe('invoice model', () => {
         supplierCode: '   ',
         invoiceType: undefined,
         invoiceNumber: '',
+        documentNumber: '   ',
         issueDate: '15/01/2026',
         billingPeriodStart: '2026-02-30',
         billingPeriodEnd: null as unknown as string,
         totalAmount: Number.NaN,
+        paymentTotalAmount: Number.POSITIVE_INFINITY,
         currency: 'EURO',
       }),
     );
@@ -132,10 +185,12 @@ describe('invoice model', () => {
       supplierCode: '',
       invoiceType: '',
       invoiceNumber: '',
+      documentNumber: null,
       issueDate: null,
       billingPeriodStart: null,
       billingPeriodEnd: null,
       totalAmount: null,
+      paymentTotalAmount: null,
       currency: null,
     });
   });
@@ -206,6 +261,15 @@ describe('invoice model', () => {
     expect(invoiceLineGroupId('SUBTOTAL')).toBe('TOTALS');
     expect(invoiceLineGroupId('VAT')).toBe('TOTALS');
     expect(invoiceLineGroupId('INVOICE_TOTAL')).toBe('TOTALS');
+    expect(invoiceLineGroupId('WATER_CONSUMPTION')).toBe('WATER');
+    expect(invoiceLineGroupId('METER_CANON')).toBe('WATER_CONCEPTS');
+    expect(invoiceLineGroupId('SUPPLY_CONNECTION')).toBe('WATER_CONCEPTS');
+    expect(invoiceLineGroupId('WATER_SUBTOTAL')).toBe('TOTALS');
+    expect(invoiceLineGroupId('WATER_VAT')).toBe('TOTALS');
+    expect(invoiceLineGroupId('WATER_TOTAL')).toBe('TOTALS');
+    expect(invoiceLineGroupId('WASTE_COLLECTION')).toBe('WASTE');
+    expect(invoiceLineGroupId('WASTE_TOTAL')).toBe('TOTALS');
+    expect(invoiceLineGroupId('TOTAL_TO_PAY')).toBe('TOTALS');
     expect(invoiceLineGroupId('UNKNOWN_TYPE')).toBe('OTHER');
     expect(invoiceLineGroupId(null)).toBe('OTHER');
     expect(invoiceLineGroupId('  ')).toBe('OTHER');
@@ -225,7 +289,12 @@ describe('invoice model', () => {
       unit: 'kW',
       unitPrice: 2.5,
       discountPercent: 0,
+      limitQuantity: 15,
+      taxBaseAmount: 8.63,
+      vatRate: 21,
+      vatAmount: 1.81,
       amount: 8.63,
+      totalAmount: 10.44,
       periodEndDate: '2025-12-31',
       sortOrder: 2,
     });
@@ -239,7 +308,12 @@ describe('invoice model', () => {
           quantity: null as unknown as number,
           unitPrice: Number.POSITIVE_INFINITY,
           discountPercent: Number.NaN,
+          limitQuantity: Number.NaN,
+          taxBaseAmount: Number.POSITIVE_INFINITY,
+          vatRate: 101,
+          vatAmount: null as unknown as number,
           amount: null as unknown as number,
+          totalAmount: undefined,
           periodEndDate: 'bad-date',
           sortOrder: -2,
         }),
@@ -252,10 +326,25 @@ describe('invoice model', () => {
       unit: null,
       unitPrice: null,
       discountPercent: null,
+      limitQuantity: null,
+      taxBaseAmount: null,
+      vatRate: null,
+      vatAmount: null,
       amount: null,
+      totalAmount: null,
       periodEndDate: null,
       sortOrder: 0,
     });
+
+    expect(
+      normalizeInvoiceLine(line({ id: 7, vatRate: 0, lineType: 'WASTE_COLLECTION' }))?.vatRate,
+    ).toBe(0);
+    expect(
+      normalizeInvoiceLine(line({ id: 8, vatRate: 100, lineType: 'WATER_VAT' }))?.vatRate,
+    ).toBe(100);
+    expect(
+      normalizeInvoiceLine(line({ id: 9, vatRate: -1, lineType: 'WATER_VAT' }))?.vatRate,
+    ).toBeNull();
 
     expect(normalizeInvoiceLine(null)).toBeNull();
     expect(normalizeInvoiceLine(undefined)).toBeNull();
@@ -273,12 +362,16 @@ describe('invoice model', () => {
     expect(lines.map((entry) => entry.id)).toEqual([1, 2, 3]);
   });
 
-  it('normalizes invoice details with their lines', () => {
+  it('normalizes invoice details with their lines and water detail', () => {
     const normalized = normalizeInvoiceDetail(detail());
     expect(normalized).toMatchObject({
       id: 7,
       holderName: 'Ana',
       supplyAddress: 'Calle Mayor 1',
+      issuerName: 'Aqualia',
+      issuerTaxId: 'A-12345678',
+      documentNumber: 'DOC-2026',
+      paymentTotalAmount: 130.5,
       contractedPlan: '2.0TD',
       contractNumber: 'C-1',
       peakPowerKw: 3.45,
@@ -292,6 +385,26 @@ describe('invoice model', () => {
       vatAmount: 20,
       ownerGroupId: 3,
       createdAt: '2026-01-15T10:00:00.000Z',
+      waterDetail: {
+        billingPeriodLabel: '01/2026',
+        meterNumber: 'M-1',
+        caliber: '13',
+        maxFlowM3h: 5.5,
+        meterType: 'Contador',
+        previousReading: 1000.125,
+        previousReadingDate: '2025-12-01',
+        currentReading: 1020.5,
+        currentReadingDate: '2026-01-01',
+        consumptionM3: 20.375,
+        readingType: 'Real',
+        billedDays: 31,
+        tariff: 'Tarifa',
+        category: 'Doméstico',
+        mainActivity: 'Vivienda',
+        users: 3,
+        averageDailyConsumptionM3: 0.657,
+        averageDailyAmount: 1.25,
+      },
     });
     expect(normalized?.lines).toHaveLength(1);
 
@@ -303,6 +416,10 @@ describe('invoice model', () => {
       detail({
         holderName: '  ',
         supplyAddress: undefined,
+        issuerName: '',
+        issuerTaxId: null as unknown as string,
+        documentNumber: undefined,
+        paymentTotalAmount: Number.NaN,
         contractedPlan: null as unknown as string,
         contractNumber: '',
         peakPowerKw: Number.NaN,
@@ -317,11 +434,16 @@ describe('invoice model', () => {
         ownerGroupId: 0,
         createdAt: 'invalid',
         lines: undefined,
+        waterDetail: undefined,
       }),
     );
     expect(minimal).toMatchObject({
       holderName: null,
       supplyAddress: null,
+      issuerName: null,
+      issuerTaxId: null,
+      documentNumber: null,
+      paymentTotalAmount: null,
       contractedPlan: null,
       contractNumber: null,
       peakPowerKw: null,
@@ -336,7 +458,61 @@ describe('invoice model', () => {
       ownerGroupId: null,
       createdAt: null,
       lines: [],
+      waterDetail: null,
     });
+  });
+
+  it('normalizes water detail defensively and returns null when absent', () => {
+    expect(normalizeWaterInvoiceDetail(null)).toBeNull();
+    expect(normalizeWaterInvoiceDetail(undefined)).toBeNull();
+
+    expect(
+      normalizeWaterInvoiceDetail(
+        waterDetail({
+          billingPeriodLabel: '  ',
+          meterNumber: undefined,
+          caliber: null as unknown as string,
+          maxFlowM3h: Number.NaN,
+          meterType: '',
+          previousReading: null as unknown as number,
+          previousReadingDate: 'bad-date',
+          currentReading: Number.POSITIVE_INFINITY,
+          currentReadingDate: '2026-02-30',
+          consumptionM3: undefined,
+          readingType: null as unknown as string,
+          billedDays: -1,
+          tariff: '',
+          category: null as unknown as string,
+          mainActivity: undefined,
+          users: 1.5,
+          averageDailyConsumptionM3: Number.NaN,
+          averageDailyAmount: null as unknown as number,
+        }),
+      ),
+    ).toEqual({
+      billingPeriodLabel: null,
+      meterNumber: null,
+      caliber: null,
+      maxFlowM3h: null,
+      meterType: null,
+      previousReading: null,
+      previousReadingDate: null,
+      currentReading: null,
+      currentReadingDate: null,
+      consumptionM3: null,
+      readingType: null,
+      billedDays: null,
+      tariff: null,
+      category: null,
+      mainActivity: null,
+      users: null,
+      averageDailyConsumptionM3: null,
+      averageDailyAmount: null,
+    });
+
+    expect(
+      normalizeWaterInvoiceDetail(waterDetail({ billedDays: 0, users: 0 })),
+    ).toMatchObject({ billedDays: 0, users: 0 });
   });
 
   it('groups lines preserving group order and skipping empty groups', () => {
@@ -346,34 +522,53 @@ describe('invoice model', () => {
       line({ id: 3, lineType: 'UNKNOWN_X', sortOrder: 20 }),
       line({ id: 4, lineType: 'ENERGY_CONSUMPTION', sortOrder: 3 }),
       line({ id: 5, lineType: 'VAT', sortOrder: 13 }),
+      line({ id: 6, lineType: 'WATER_CONSUMPTION', sortOrder: 5 }),
+      line({ id: 7, lineType: 'METER_CANON', sortOrder: 6 }),
+      line({ id: 8, lineType: 'WASTE_COLLECTION', sortOrder: 15 }),
+      line({ id: 9, lineType: 'TOTAL_TO_PAY', sortOrder: 16 }),
     ]);
 
     const groups = groupInvoiceLines(lines);
-    expect(groups.map((group) => group.id)).toEqual(['POWER', 'ENERGY', 'TOTALS', 'OTHER']);
+    expect(groups.map((group) => group.id)).toEqual([
+      'POWER',
+      'ENERGY',
+      'WATER',
+      'WATER_CONCEPTS',
+      'WASTE',
+      'TOTALS',
+      'OTHER',
+    ]);
     expect(groups.map((group) => group.lines.map((entry) => entry.id))).toEqual([
       [2],
       [4],
-      [1, 5],
+      [6],
+      [7],
+      [8],
+      [1, 5, 9],
       [3],
     ]);
   });
 
   it('builds translation keys with safe fallbacks', () => {
     expect(invoiceSupplierKey('iberdrola')).toBe('invoices.suppliers.IBERDROLA');
-    expect(invoiceSupplierKey('  IBERDROLA ')).toBe('invoices.suppliers.IBERDROLA');
+    expect(invoiceSupplierKey('  AQUALIA ')).toBe('invoices.suppliers.AQUALIA');
     expect(invoiceSupplierKey('OTHER')).toBe('invoices.suppliers.UNKNOWN');
     expect(invoiceSupplierKey(null)).toBe('invoices.suppliers.UNKNOWN');
     expect(invoiceSupplierKey('')).toBe('invoices.suppliers.UNKNOWN');
 
     expect(invoiceTypeKey('electricity')).toBe('invoices.types.ELECTRICITY');
+    expect(invoiceTypeKey('water')).toBe('invoices.types.WATER');
+    expect(invoiceTypeKey('waste')).toBe('invoices.types.WASTE');
     expect(invoiceTypeKey('OTHER')).toBe('invoices.types.UNKNOWN');
     expect(invoiceTypeKey(undefined)).toBe('invoices.types.UNKNOWN');
 
     expect(invoiceLineTypeKey('vat')).toBe('invoices.lineTypes.VAT');
+    expect(invoiceLineTypeKey('total_to_pay')).toBe('invoices.lineTypes.TOTAL_TO_PAY');
     expect(invoiceLineTypeKey('SOMETHING')).toBe('invoices.lineTypes.UNKNOWN');
     expect(invoiceLineTypeKey(null)).toBe('invoices.lineTypes.UNKNOWN');
 
     expect(invoiceLineGroupKey('TOTALS')).toBe('invoices.lineGroups.TOTALS');
+    expect(invoiceLineGroupKey('WATER_CONCEPTS')).toBe('invoices.lineGroups.WATER_CONCEPTS');
     expect(invoiceLineGroupKey('OTHER')).toBe('invoices.lineGroups.OTHER');
 
     expect(invoiceCurrency('eur')).toBe('EUR');

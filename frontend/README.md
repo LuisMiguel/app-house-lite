@@ -737,11 +737,11 @@ relativas al mismo origen.
   `/not-found`, sin desbordamiento a 360 px, axe sin violaciones graves/críticas y foco visible con
   teclado.
 
-## Pantalla de facturas (HIST-040)
+## Pantalla de facturas (HIST-040 y HIST-041)
 
-Consulta de solo lectura de las facturas extraídas por los filtros de correo (procesador
-`IBERDROLA_ELECTRICITY_BILL`). La API no tiene operaciones de escritura: no hay alta, edición ni
-borrado de facturas.
+Consulta de solo lectura de las facturas extraídas por los filtros de correo (procesadores
+`IBERDROLA_ELECTRICITY_BILL` de electricidad y `AQUALIA_WATER_BILL` de agua y basura). La API no
+tiene operaciones de escritura: no hay alta, edición ni borrado de facturas.
 
 - **Rutas, menú y guarda**: hijas lazy de `mantenimiento` en `app.routes.ts`:
   `/mantenimiento/facturas` (`InvoicesPageComponent`) y `/mantenimiento/facturas/:id`
@@ -753,41 +753,55 @@ borrado de facturas.
   estado «Factura no encontrada».
 - **API y modelo (`features/invoices`)**: `InvoicesApiService` encapsula `InvoicesService` del
   cliente generado (`list(params, context?)` y `get(id, context?)`, solo `GET`, sin CSRF ni
-  `HttpClient` en componentes). `invoice.ts` normaliza `InvoicePageResponse`,
-  `InvoiceDetailResponse` y líneas, agrupa las líneas en secciones (Potencia, Energía, Servicios,
-  Totales; tipos desconocidos en Otros), expone claves i18n de estados/tipos/líneas, helpers de
-  URL de detalle y formatos con `LocalizedDatePipe`/`LocalizedNumberPipe`.
-- **Listado `/mantenimiento/facturas`**: filtros por proveedor (`IBERDROLA`/todos), número de
-  factura y rango de fechas (`from`/`to`, validando `from <= to` y formato antes de consultar),
-  con botones aplicar/limpiar y reset de página. Paginación de servidor (20 por defecto;
-  10/20/50). Tabla Material en escritorio y tarjetas `<dl>` en móvil con proveedor, número,
-  fecha de emisión, periodo de facturación y total localizado; estados de carga, vacío, vacío con
-  filtros, error con reintento y enlace accesible al detalle. Los filtros se traducen por clave en
+  `HttpClient` en componentes) y envía `documentNumber` en el listado. `invoice.ts` normaliza
+  `InvoicePageResponse`, `InvoiceDetailResponse`, `waterDetail` (18 campos) y las líneas con los
+  campos nuevos (`limitQuantity`, `taxBaseAmount`, `vatRate`, `vatAmount`, `totalAmount`), añade
+  `AQUALIA`, `WATER`/`WASTE` y los 9 tipos de línea nuevos, agrupa las líneas en secciones
+  (Potencia, Energía, Servicios, Agua, Conceptos de agua, Basura, Totales; tipos desconocidos en
+  Otros), expone claves i18n de estados/tipos/líneas, helpers de URL de detalle y formatos con
+  `LocalizedDatePipe`/`LocalizedNumberPipe`.
+- **Listado `/mantenimiento/facturas`**: filtros por proveedor (`IBERDROLA`/`AQUALIA`/todos), número
+  de factura, documento (`documentNumber`, máximo 64, validado antes de consultar) y rango de fechas
+  (`from`/`to`, validando `from <= to` y formato antes de consultar), con botones aplicar/limpiar y
+  reset de página. Paginación de servidor (20 por defecto; 10/20/50). Tabla Material en escritorio
+  y tarjetas `<dl>` en móvil con proveedor, identificación por documento cuando existe (y por número
+  si no), tipo legible (electricidad, agua, basura), fecha de emisión, periodo de facturación, total
+  y total a pagar (`paymentTotalAmount`) cuando existe; estados de carga, vacío, vacío con filtros,
+  error con reintento y enlace accesible al detalle. Los filtros se traducen por clave en
   `invoices.*`; un `400` de validación se muestra con el mensaje del catálogo de errores.
 - **Detalle `/mantenimiento/facturas/:id`**: carga `GET /api/v1/invoices/{id}`; estados de carga,
   error con reintento y `404` (`HttpErrorResponse.status === 404`) con mensaje «Factura no
   encontrada» sin datos sensibles y enlace de vuelta al listado. Muestra todos los datos de
-  cabecera (número, proveedor, tipo, fechas, periodo y días, titular, dirección de suministro,
-  plan, contrato, potencias, importes de energía/descuento/cargos/servicios/IVA/total, moneda,
-  fecha de alta y grupo propietario) y el desglose agrupado de líneas con concepto, tipo,
-  cantidad, unidad, precio unitario, descuento, fin de periodo e importe.
+  cabecera (número, documento, proveedor, emisor, CIF del emisor, tipo, fechas, periodo y días,
+  titular, dirección de suministro, plan, contrato, potencias, importes de energía/descuento/cargos/
+  servicios/IVA/total, total a pagar, moneda, fecha de alta y grupo propietario), la sección de
+  detalle de agua cuando `waterDetail` existe (periodo, contador, calibre, caudal máximo, tipo de
+  contador, lecturas anterior/actual con fechas, consumo, tipo de lectura, días, tarifa, categoría,
+  actividad principal, usuarios y medias diarias) y el desglose agrupado de líneas con concepto,
+  tipo, cantidad, unidad, precio unitario, descuento, fin de periodo, límite, base imponible, % IVA,
+  importe de IVA, importe y total.
 - **i18n**: fichero `public/i18n/{es,en}/invoices.json` (namespace `invoices`, registro en
-  `FEATURE_TRANSLATION_FILES`), clave `menu.invoices` en `menu.json` y textos `mailFilters.form.password*`
-  en `mail-filters.json`; `translation-catalog.spec.ts` cubre las claves nuevas en `es`/`en`.
+  `FEATURE_TRANSLATION_FILES`), con los textos nuevos de Aqualia (proveedor, tipos, tipos de línea,
+  grupos, filtro de documento, cabecera, detalle de agua y columnas), clave `menu.invoices` en
+  `menu.json` y textos `mailFilters.form.password*` en `mail-filters.json`; `translation-catalog.spec.ts`
+  cubre las claves nuevas en `es`/`en`.
 - **Accesibilidad y responsive**: etiquetas `aria-label` en filtros, tabla, tarjetas, paginador y
   enlaces; tabla con cabecera de sección; sin desbordamiento horizontal a 360 px; los contenedores
   de líneas con scroll horizontal son enfocables por teclado (`tabindex="0"`).
   `e2e/invoices.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules` (`ADMIN`, `READER`,
   `NO_ACCESS` y anónimo) y `/api/v1/invoices*` en `desktop-chromium` y `mobile-chromium`: listado
-  paginado (tabla/tarjetas), filtros por proveedor, número y rango de fechas con validación y vacío
-  filtrado, paginación de servidor, detalle con cabecera y líneas agrupadas, vacío de líneas, `404`
-  en listado y detalle (id inexistente o no numérico), estados de carga, vacío y error con reintento,
-  roles (`READER`/`ADMIN`, sin módulo → `/forbidden` con menú oculto, anónimo → `/login`), axe sin
-  violaciones graves/críticas, 360 px sin desbordamiento y sin sesión en web storage.
-- **Limitaciones**: solo facturas de electricidad de Iberdrola (`IBERDROLA`/`ELECTRICITY`); sin
-  OCR (los PDF escaneados no generan factura); sin edición, borrado ni importación manual; sin
-  retención propia en esta historia; la contraseña de PDF cifrado se configura en el filtro de
-  correo y nunca se rellena en pantalla.
+  paginado (tabla/tarjetas), filtros por proveedor, número, documento y rango de fechas con
+  validación y vacío filtrado, paginación de servidor, listado y detalle de Aqualia (dos facturas
+  del mismo documento, bloques/conceptos, campos fiscales y total a pagar), detalle con cabecera y
+  líneas agrupadas, vacío de líneas, `404` en listado y detalle (id inexistente o no numérico),
+  estados de carga, vacío y error con reintento, roles (`READER`/`ADMIN`, sin módulo → `/forbidden`
+  con menú oculto, anónimo → `/login`), axe sin violaciones graves/críticas, 360 px sin
+  desbordamiento y sin sesión en web storage.
+- **Limitaciones**: solo facturas de electricidad de Iberdrola (`IBERDROLA`/`ELECTRICITY`) y
+  documentos de Aqualia con dos facturas (`AQUALIA`/`WATER` y `WASTE`); el total a pagar de Aqualia
+  se muestra en ambas facturas del mismo documento; sin OCR (los PDF escaneados no generan factura);
+  sin edición, borrado ni importación manual; sin retención propia en esta historia; la contraseña de
+  PDF cifrado se configura en el filtro de correo y nunca se rellena en pantalla.
 
 ## Scripts
 

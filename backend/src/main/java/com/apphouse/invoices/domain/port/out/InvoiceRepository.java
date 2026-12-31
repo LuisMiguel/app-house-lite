@@ -2,6 +2,7 @@ package com.apphouse.invoices.domain.port.out;
 
 import com.apphouse.invoices.domain.model.Invoice;
 import com.apphouse.invoices.domain.model.InvoiceDetail;
+import com.apphouse.invoices.domain.model.InvoiceDocument;
 import com.apphouse.invoices.domain.model.InvoiceLine;
 import com.apphouse.invoices.domain.model.InvoicePage;
 import com.apphouse.invoices.domain.model.InvoiceQuery;
@@ -24,6 +25,14 @@ public interface InvoiceRepository {
      * error.
      */
     Invoice save(Invoice invoice, List<InvoiceLine> lines);
+
+    /**
+     * Guarda en una única transacción todas las facturas de un documento con sus líneas y su
+     * detalle de agua, de forma idempotente por la clave única de cada factura. Si una factura ya
+     * existe no se duplica; si falta solo una fila se inserta; una carrera contra el índice único
+     * se resuelve devolviendo las filas existentes.
+     */
+    InvoiceDocument saveDocument(InvoiceDocument document);
 
     InvoicePage findPage(Set<Long> visibleGroupIds, InvoiceQuery query);
 

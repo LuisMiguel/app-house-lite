@@ -1,7 +1,7 @@
 {
   "invoices": {
     "title": "Invoices",
-    "subtitle": "Review the electricity invoices received by your mail filters.",
+    "subtitle": "Review the electricity and water invoices received by your mail filters.",
     "values": {
       "empty": "—"
     },
@@ -9,10 +9,13 @@
       "label": "Supplier",
       "all": "All suppliers",
       "IBERDROLA": "Iberdrola",
+      "AQUALIA": "Aqualia",
       "UNKNOWN": "Unknown supplier"
     },
     "types": {
       "ELECTRICITY": "Electricity",
+      "WATER": "Water",
+      "WASTE": "Waste",
       "UNKNOWN": "Unknown type"
     },
     "lineTypes": {
@@ -31,12 +34,24 @@
       "SUBTOTAL": "Subtotal",
       "VAT": "VAT",
       "INVOICE_TOTAL": "Invoice total",
+      "WATER_CONSUMPTION": "Water consumption",
+      "METER_CANON": "Meter charge",
+      "SUPPLY_CONNECTION": "Supply connection",
+      "WATER_SUBTOTAL": "Water subtotal",
+      "WATER_VAT": "Water VAT",
+      "WATER_TOTAL": "Water total",
+      "WASTE_COLLECTION": "Waste collection",
+      "WASTE_TOTAL": "Waste total",
+      "TOTAL_TO_PAY": "Total to pay",
       "UNKNOWN": "Other concept"
     },
     "lineGroups": {
       "POWER": "Power",
       "ENERGY": "Energy",
       "SERVICES": "Services",
+      "WATER": "Consumption blocks",
+      "WATER_CONCEPTS": "Meter charge and connection",
+      "WASTE": "Waste",
       "TOTALS": "Totals",
       "OTHER": "Other"
     },
@@ -45,6 +60,8 @@
       "supplierAria": "Filter by supplier",
       "invoiceNumber": "Invoice number",
       "invoiceNumberTooLong": "The invoice number cannot exceed {{ max }} characters.",
+      "documentNumber": "Document number",
+      "documentNumberTooLong": "The document number cannot exceed {{ max }} characters.",
       "from": "From",
       "fromAria": "Issue date from",
       "to": "To",
@@ -55,11 +72,13 @@
     },
     "table": {
       "label": "Invoices list",
-      "number": "Invoice number",
+      "number": "Document / Invoice number",
       "supplier": "Supplier",
+      "type": "Invoice type",
       "issueDate": "Issue date",
       "billingPeriod": "Billing period",
       "total": "Total amount",
+      "paymentTotal": "Total to pay",
       "actions": "Actions",
       "empty": "There are no invoices to display.",
       "emptyFiltered": "There are no invoices matching the selected filters."
@@ -88,10 +107,11 @@
     },
     "detail": {
       "title": "Invoice details",
-      "subtitle": "Review the invoice header and line breakdown.",
+      "subtitle": "Review the invoice header, water details and line breakdown.",
       "headerTitle": "Invoice header",
       "linesTitle": "Line breakdown",
       "invoiceNumber": "Invoice number",
+      "documentNumber": "Document number",
       "supplier": "Supplier",
       "invoiceType": "Invoice type",
       "issueDate": "Issue date",
@@ -100,6 +120,8 @@
       "billedDays": "Billed days",
       "holderName": "Holder",
       "supplyAddress": "Supply address",
+      "issuerName": "Issuer",
+      "issuerTaxId": "Issuer tax ID",
       "contractedPlan": "Contracted plan",
       "contractNumber": "Contract number",
       "peakPowerKw": "Peak power",
@@ -110,9 +132,37 @@
       "servicesOtherAmount": "Services and other",
       "vatAmount": "VAT",
       "totalAmount": "Total amount",
+      "paymentTotalAmount": "Total to pay",
       "currency": "Currency",
       "createdAt": "Created on",
       "ownerGroupId": "Group"
+    },
+    "waterDetail": {
+      "title": "Water details",
+      "billingPeriodLabel": "Period",
+      "meterNumber": "Meter number",
+      "caliber": "Caliber",
+      "maxFlowM3h": "Maximum flow",
+      "meterType": "Meter type",
+      "previousReading": "Previous reading",
+      "previousReadingDate": "Previous reading date",
+      "currentReading": "Current reading",
+      "currentReadingDate": "Current reading date",
+      "consumptionM3": "Consumption",
+      "readingType": "Reading type",
+      "billedDays": "Billed days",
+      "tariff": "Tariff",
+      "category": "Category",
+      "mainActivity": "Main activity",
+      "users": "Users",
+      "averageDailyConsumptionM3": "Average daily consumption",
+      "averageDailyAmount": "Average daily amount",
+      "units": {
+        "maxFlow": "m³/h",
+        "volume": "m³",
+        "consumption": "m³",
+        "dailyConsumption": "m³/day"
+      }
     },
     "lines": {
       "tableLabel": "Invoice lines",
@@ -124,7 +174,12 @@
       "unitPrice": "Unit price",
       "discount": "Discount",
       "periodEndDate": "Period end date",
+      "limitQuantity": "Limit",
+      "taxBaseAmount": "Tax base",
+      "vatRate": "VAT %",
+      "vatAmount": "VAT amount",
       "amount": "Amount",
+      "totalAmount": "Total",
       "empty": "This invoice has no detail lines."
     }
   }

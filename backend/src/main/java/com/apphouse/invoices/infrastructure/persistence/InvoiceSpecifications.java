@@ -11,8 +11,8 @@ import org.springframework.data.jpa.domain.Specification;
 
 /**
  * Especificaciones JPA de facturas visibles para el alcance de grupos del actor, con filtros
- * opcionales por proveedor, número de factura parcial insensible a mayúsculas y rango inclusivo de
- * fecha de emisión.
+ * opcionales por proveedor, número de factura y documento parciales insensibles a mayúsculas y
+ * rango inclusivo de fecha de emisión.
  */
 public final class InvoiceSpecifications {
 
@@ -33,6 +33,13 @@ public final class InvoiceSpecifications {
                 String escaped = escapeLike(query.invoiceNumber().toLowerCase(Locale.ROOT));
                 predicates.add(criteriaBuilder.like(
                         criteriaBuilder.lower(root.get("invoiceNumber")),
+                        "%" + escaped + "%",
+                        '\\'));
+            }
+            if (query.documentNumber() != null) {
+                String escaped = escapeLike(query.documentNumber().toLowerCase(Locale.ROOT));
+                predicates.add(criteriaBuilder.like(
+                        criteriaBuilder.lower(root.get("documentNumber")),
                         "%" + escaped + "%",
                         '\\'));
             }

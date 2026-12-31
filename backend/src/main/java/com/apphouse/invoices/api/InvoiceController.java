@@ -59,9 +59,9 @@ public class InvoiceController {
             summary = "Listar facturas visibles",
             description = "Devuelve las facturas del módulo en el subárbol visible del actor, "
                     + "ordenadas por fecha de emisión descendente y luego por id descendente. "
-                    + "Admite filtros opcionales por proveedor, número de factura parcial "
-                    + "insensible a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol "
-                    + "READER o ADMIN sobre el módulo 'invoices'.",
+                    + "Admite filtros opcionales por proveedor, número de factura y número de "
+                    + "documento parciales insensibles a mayúsculas y rango inclusivo de fecha "
+                    + "de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.",
             tags = "invoices",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(
@@ -94,6 +94,7 @@ public class InvoiceController {
             @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size,
             @RequestParam(name = "supplier", required = false) String supplier,
             @RequestParam(name = "invoiceNumber", required = false) String invoiceNumber,
+            @RequestParam(name = "documentNumber", required = false) String documentNumber,
             @RequestParam(name = "from", required = false) String from,
             @RequestParam(name = "to", required = false) String to,
             Authentication authentication) {
@@ -103,6 +104,7 @@ public class InvoiceController {
                     size,
                     supplier,
                     invoiceNumber,
+                    documentNumber,
                     parseDate("from", from),
                     parseDate("to", to));
             return mapper.toPageResponse(
@@ -114,9 +116,10 @@ public class InvoiceController {
 
     @Operation(
             summary = "Consultar una factura",
-            description = "Devuelve la cabecera y las líneas ordenadas de una factura si pertenece "
-                    + "al subárbol visible del actor; si no existe o queda fuera responde 404. "
-                    + "Requiere rol READER o ADMIN sobre el módulo 'invoices'.",
+            description = "Devuelve la cabecera, las líneas ordenadas y, si existe, el detalle de "
+                    + "agua de una factura si pertenece al subárbol visible del actor; si no "
+                    + "existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el "
+                    + "módulo 'invoices'.",
             tags = "invoices",
             security = @SecurityRequirement(name = SESSION_COOKIE_SCHEME))
     @ApiResponse(

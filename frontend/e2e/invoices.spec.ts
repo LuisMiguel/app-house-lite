@@ -25,9 +25,35 @@ interface MockLine {
   unit: string | null;
   unitPrice: number | null;
   discountPercent: number | null;
-  amount: number;
+  amount: number | null;
   periodEndDate: string | null;
   sortOrder: number;
+  limitQuantity?: number | null;
+  taxBaseAmount?: number | null;
+  vatRate?: number | null;
+  vatAmount?: number | null;
+  totalAmount?: number | null;
+}
+
+interface MockWaterDetail {
+  billingPeriodLabel: string;
+  meterNumber: string;
+  caliber: string;
+  maxFlowM3h: number;
+  meterType: string;
+  previousReading: number;
+  previousReadingDate: string;
+  currentReading: number;
+  currentReadingDate: string;
+  consumptionM3: number;
+  readingType: string;
+  billedDays: number;
+  tariff: string;
+  category: string;
+  mainActivity: string;
+  users: number;
+  averageDailyConsumptionM3: number;
+  averageDailyAmount: number;
 }
 
 interface MockInvoice {
@@ -35,12 +61,17 @@ interface MockInvoice {
   supplierCode: string;
   invoiceType: string;
   invoiceNumber: string;
+  documentNumber?: string;
   issueDate: string;
   billingPeriodStart: string;
   billingPeriodEnd: string;
   totalAmount: number;
+  paymentTotalAmount?: number;
   currency: string;
+  issuerName?: string;
+  issuerTaxId?: string;
   lines: MockLine[];
+  waterDetail?: MockWaterDetail;
 }
 
 interface RecordedRequest {
@@ -140,6 +171,208 @@ const DETAIL_LINES: readonly MockLine[] = [
   },
 ];
 
+const AQUALIA_WATER_LINES: readonly MockLine[] = [
+  {
+    id: 101,
+    lineType: 'WATER_CONSUMPTION',
+    concept: 'Bloque 1 hasta 15 m³',
+    quantity: 10,
+    unit: 'm³',
+    unitPrice: 1.5,
+    discountPercent: null,
+    limitQuantity: 15,
+    amount: 15,
+    periodEndDate: null,
+    sortOrder: 0,
+  },
+  {
+    id: 102,
+    lineType: 'WATER_CONSUMPTION',
+    concept: 'Bloque 2 exceso',
+    quantity: 5,
+    unit: 'm³',
+    unitPrice: 2.2,
+    discountPercent: null,
+    limitQuantity: 20,
+    amount: 11,
+    periodEndDate: null,
+    sortOrder: 1,
+  },
+  {
+    id: 103,
+    lineType: 'METER_CANON',
+    concept: 'Canon de contador',
+    quantity: 1,
+    unit: 'ud',
+    unitPrice: 10,
+    discountPercent: null,
+    taxBaseAmount: 10,
+    vatRate: 21,
+    vatAmount: 2.1,
+    amount: 10,
+    totalAmount: 12.1,
+    periodEndDate: null,
+    sortOrder: 2,
+  },
+  {
+    id: 104,
+    lineType: 'SUPPLY_CONNECTION',
+    concept: 'Conexión de suministro',
+    quantity: 1,
+    unit: 'ud',
+    unitPrice: 7,
+    discountPercent: null,
+    taxBaseAmount: 7,
+    vatRate: 21,
+    vatAmount: 1.47,
+    amount: 7,
+    totalAmount: 8.47,
+    periodEndDate: null,
+    sortOrder: 3,
+  },
+  {
+    id: 105,
+    lineType: 'WATER_SUBTOTAL',
+    concept: 'Subtotal agua',
+    quantity: null,
+    unit: null,
+    unitPrice: null,
+    discountPercent: null,
+    amount: 43.15,
+    periodEndDate: null,
+    sortOrder: 4,
+  },
+  {
+    id: 106,
+    lineType: 'WATER_VAT',
+    concept: 'IVA agua',
+    quantity: null,
+    unit: null,
+    unitPrice: null,
+    discountPercent: null,
+    amount: 5.17,
+    periodEndDate: null,
+    sortOrder: 5,
+  },
+  {
+    id: 107,
+    lineType: 'WATER_TOTAL',
+    concept: 'Total agua',
+    quantity: null,
+    unit: null,
+    unitPrice: null,
+    discountPercent: null,
+    amount: 48.32,
+    totalAmount: 48.32,
+    periodEndDate: null,
+    sortOrder: 6,
+  },
+  {
+    id: 108,
+    lineType: 'TOTAL_TO_PAY',
+    concept: 'Total a pagar',
+    quantity: null,
+    unit: null,
+    unitPrice: null,
+    discountPercent: null,
+    amount: 58.65,
+    totalAmount: 58.65,
+    periodEndDate: null,
+    sortOrder: 7,
+  },
+];
+
+const AQUALIA_WASTE_LINES: readonly MockLine[] = [
+  {
+    id: 201,
+    lineType: 'WASTE_COLLECTION',
+    concept: 'Recogida de basura',
+    quantity: 1,
+    unit: 'ud',
+    unitPrice: 10.33,
+    discountPercent: null,
+    taxBaseAmount: 10.33,
+    vatRate: 0,
+    vatAmount: 0,
+    amount: 10.33,
+    totalAmount: 10.33,
+    periodEndDate: null,
+    sortOrder: 0,
+  },
+  {
+    id: 202,
+    lineType: 'WASTE_TOTAL',
+    concept: 'Total basura',
+    quantity: null,
+    unit: null,
+    unitPrice: null,
+    discountPercent: null,
+    amount: 10.33,
+    totalAmount: 10.33,
+    periodEndDate: null,
+    sortOrder: 1,
+  },
+];
+
+const AQUALIA_WATER_DETAIL: MockWaterDetail = {
+  billingPeriodLabel: '01/2026',
+  meterNumber: 'M-123',
+  caliber: '13',
+  maxFlowM3h: 5.5,
+  meterType: 'Contador',
+  previousReading: 1000.125,
+  previousReadingDate: '2025-12-01',
+  currentReading: 1020.5,
+  currentReadingDate: '2026-01-01',
+  consumptionM3: 20.375,
+  readingType: 'Real',
+  billedDays: 31,
+  tariff: 'Tarifa',
+  category: 'Doméstico',
+  mainActivity: 'Vivienda',
+  users: 3,
+  averageDailyConsumptionM3: 0.657,
+  averageDailyAmount: 1.25,
+};
+
+function aqualiaInvoices(): MockInvoice[] {
+  return [
+    {
+      id: 26,
+      supplierCode: 'AQUALIA',
+      invoiceType: 'WATER',
+      invoiceNumber: 'AGUA-2026-001',
+      documentNumber: 'DOC-AQ-2026-001',
+      issueDate: '2026-02-15',
+      billingPeriodStart: '2026-01-01',
+      billingPeriodEnd: '2026-01-31',
+      totalAmount: 48.32,
+      paymentTotalAmount: 58.65,
+      currency: 'EUR',
+      issuerName: 'Aqualia',
+      issuerTaxId: 'A-12345678',
+      lines: [...AQUALIA_WATER_LINES],
+      waterDetail: AQUALIA_WATER_DETAIL,
+    },
+    {
+      id: 27,
+      supplierCode: 'AQUALIA',
+      invoiceType: 'WASTE',
+      invoiceNumber: 'BASURA-2026-001',
+      documentNumber: 'DOC-AQ-2026-001',
+      issueDate: '2026-02-15',
+      billingPeriodStart: '2026-01-01',
+      billingPeriodEnd: '2026-01-31',
+      totalAmount: 10.33,
+      paymentTotalAmount: 58.65,
+      currency: 'EUR',
+      issuerName: 'Ayuntamiento de Madrid',
+      issuerTaxId: 'P-2807900B',
+      lines: [...AQUALIA_WASTE_LINES],
+    },
+  ];
+}
+
 function isoDay(offsetDays: number): string {
   return new Date(Date.UTC(2026, 0, 1 + offsetDays)).toISOString().slice(0, 10);
 }
@@ -194,34 +427,44 @@ function summaryResponse(invoice: MockInvoice): Record<string, unknown> {
     supplierCode: invoice.supplierCode,
     invoiceType: invoice.invoiceType,
     invoiceNumber: invoice.invoiceNumber,
+    documentNumber: invoice.documentNumber,
     issueDate: invoice.issueDate,
     billingPeriodStart: invoice.billingPeriodStart,
     billingPeriodEnd: invoice.billingPeriodEnd,
     totalAmount: invoice.totalAmount,
+    paymentTotalAmount: invoice.paymentTotalAmount,
     currency: invoice.currency,
   };
 }
 
 function detailResponse(invoice: MockInvoice): Record<string, unknown> {
   const isFirst = invoice.id === 1;
+  const isAqualia = invoice.supplierCode === 'AQUALIA';
   return {
     ...summaryResponse(invoice),
-    holderName: isFirst ? 'Ana Pérez' : null,
-    supplyAddress: isFirst ? 'Calle Mayor 1, Madrid' : null,
+    holderName: isFirst ? 'Ana Pérez' : isAqualia ? 'Titular de prueba' : null,
+    supplyAddress: isFirst
+      ? 'Calle Mayor 1, Madrid'
+      : isAqualia
+        ? 'Calle Agua 5, Madrid'
+        : null,
+    issuerName: invoice.issuerName ?? null,
+    issuerTaxId: invoice.issuerTaxId ?? null,
     contractedPlan: isFirst ? 'Plan Hogar' : null,
-    contractNumber: isFirst ? 'C-123456' : null,
+    contractNumber: isFirst ? 'C-123456' : isAqualia ? 'CTR-001' : null,
     peakPowerKw: isFirst ? 3.45 : null,
     valleyPowerKw: isFirst ? 3.45 : null,
-    billedDays: isFirst ? 30 : null,
+    billedDays: isFirst ? 30 : isAqualia ? 31 : null,
     expectedPaymentDate: isFirst ? '2026-02-10' : null,
     energyAmount: isFirst ? 55.5 : null,
     energyDiscountAmount: isFirst ? -5.5 : null,
     regulatedChargesAmount: isFirst ? 10.25 : null,
     servicesOtherAmount: isFirst ? 3.75 : null,
-    vatAmount: isFirst ? 12.34 : null,
+    vatAmount: isFirst ? 12.34 : isAqualia && invoice.invoiceType === 'WATER' ? 5.17 : null,
     ownerGroupId: 1,
     createdAt: '2026-01-02T08:00:00Z',
     lines: invoice.lines,
+    waterDetail: invoice.waterDetail ?? null,
   };
 }
 
@@ -291,6 +534,7 @@ async function setupApi(
       const size = Number(url.searchParams.get('size') ?? '20');
       const supplier = url.searchParams.get('supplier');
       const invoiceNumber = url.searchParams.get('invoiceNumber')?.toLowerCase() ?? null;
+      const documentNumber = url.searchParams.get('documentNumber')?.toLowerCase() ?? null;
       const from = url.searchParams.get('from');
       const to = url.searchParams.get('to');
       const filtered = [...state.invoices]
@@ -301,6 +545,12 @@ async function setupApi(
           if (
             invoiceNumber !== null &&
             !invoice.invoiceNumber.toLowerCase().includes(invoiceNumber)
+          ) {
+            return false;
+          }
+          if (
+            documentNumber !== null &&
+            !(invoice.documentNumber ?? '').toLowerCase().includes(documentNumber)
           ) {
             return false;
           }
@@ -666,6 +916,187 @@ test('shows invoice detail header, grouped lines, empty lines, not found and err
   await expect(page.getByText('No se pudo cargar la factura.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Reintentar', exact: true }).click();
   await expect(page.locator('.app-invoice-detail-page__grid')).toContainText('Ana Pérez');
+});
+
+test('lists and filters Aqualia invoices by document, type and payment total', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  state.invoices = [...aqualiaInvoices(), ...initialInvoices()];
+  await openInvoicesFromMenu(page, testInfo);
+
+  const entries = page
+    .locator('table tr[mat-row], li.app-invoices-page__card')
+    .filter({ hasText: 'DOC-AQ-2026-001' });
+  await expect(entries).toHaveCount(2);
+  const wasteEntry = entries.filter({ hasText: 'Basura' });
+  await expect(wasteEntry).toHaveCount(1);
+  await expect(wasteEntry).toContainText('Aqualia');
+  await expect(wasteEntry).toContainText('10,33');
+  await expect(wasteEntry).toContainText('58,65');
+  const waterEntry = entries.filter({ hasText: 'Agua' });
+  await expect(waterEntry).toHaveCount(1);
+  await expect(waterEntry).toContainText('48,32');
+  await expect(waterEntry).toContainText('58,65');
+  await expect(entries.getByRole('link', { name: 'Ver detalle de la factura DOC-AQ-2026-001' })).toHaveCount(2);
+
+  await page.locator('input[formcontrolname="documentNumber"]').fill('x'.repeat(65));
+  await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
+  await expect(
+    page.getByRole('alert').filter({
+      hasText: 'El número de documento no puede superar 64 caracteres.',
+    }),
+  ).toBeVisible();
+  expect(listRequests(state)).toHaveLength(1);
+
+  await chooseSupplier(page, 'Aqualia');
+  await page.locator('input[formcontrolname="documentNumber"]').fill('DOC-AQ-2026-001');
+  await page.getByRole('button', { name: 'Aplicar', exact: true }).click();
+  await expect(entries).toHaveCount(2);
+  await expect(invoiceEntry(page, '2026-0025')).toHaveCount(0);
+  expect(listRequests(state)).toHaveLength(2);
+  const filtered = searchParams(lastListRequest(state));
+  expect(filtered.get('supplier')).toBe('AQUALIA');
+  expect(filtered.get('documentNumber')).toBe('DOC-AQ-2026-001');
+  expect(filtered.has('invoiceNumber')).toBe(false);
+
+  await page.getByRole('button', { name: 'Limpiar', exact: true }).click();
+  await expect(invoiceEntry(page, '2026-0025')).toBeVisible();
+  await expect(page.locator('input[formcontrolname="documentNumber"]')).toHaveValue('');
+  const cleared = searchParams(lastListRequest(state));
+  expect(cleared.has('supplier')).toBe(false);
+  expect(cleared.has('documentNumber')).toBe(false);
+
+  await expectNoHorizontalOverflow(page);
+  await expectNoSessionInWebStorage(page);
+  await expectNoSeriousAxeViolations(page);
+});
+
+test('shows Aqualia water detail with blocks, concepts, fiscal columns and waste invoice', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const state = await setupApi(page, context, baseURL, 'READER');
+  state.invoices = [...aqualiaInvoices(), ...initialInvoices()];
+
+  await page.goto('/mantenimiento/facturas/26');
+  await expect(page.getByRole('heading', { name: 'Detalle de factura', exact: true })).toBeVisible();
+  const header = page.locator('.app-invoice-detail-page__grid').first();
+  await expect(header).toContainText('DOC-AQ-2026-001');
+  await expect(header).toContainText('AGUA-2026-001');
+  await expect(header).toContainText('Aqualia');
+  await expect(header).toContainText('A-12345678');
+  await expect(header).toContainText('58,65');
+
+  const waterSection = page.locator('section[aria-labelledby="invoice-water-title"]');
+  await expect(
+    waterSection.getByRole('heading', { name: 'Detalle de agua', exact: true }),
+  ).toBeVisible();
+  for (const label of [
+    'Periodo',
+    'Nº de contador',
+    'Calibre',
+    'Caudal máximo',
+    'Tipo de contador',
+    'Lectura anterior',
+    'Fecha de lectura anterior',
+    'Lectura actual',
+    'Fecha de lectura actual',
+    'Consumo',
+    'Tipo de lectura',
+    'Días facturados',
+    'Tarifa',
+    'Categoría',
+    'Actividad principal',
+    'Usuarios',
+    'Consumo medio diario',
+    'Importe medio diario',
+  ]) {
+    await expect(waterSection).toContainText(label);
+  }
+  for (const value of [
+    '01/2026',
+    'M-123',
+    '13',
+    '5,5',
+    'Contador',
+    '1000,125',
+    '1020,5',
+    '20,375',
+    'Real',
+    'Tarifa',
+    'Doméstico',
+    'Vivienda',
+    '0,657',
+    '1,25',
+  ]) {
+    await expect(waterSection).toContainText(value);
+  }
+
+  for (const groupName of ['Bloques de consumo', 'Canon y conexión', 'Totales']) {
+    await expect(page.getByRole('heading', { name: groupName, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('heading', { name: 'Basura', exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole('columnheader', { name: 'Límite', exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('columnheader', { name: 'Base imponible', exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('columnheader', { name: '% IVA', exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('columnheader', { name: 'Importe de IVA', exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('columnheader', { name: 'Total', exact: true }).first(),
+  ).toBeVisible();
+
+  const waterGroup = page
+    .locator('section.app-invoice-detail-page__group')
+    .filter({ has: page.getByRole('heading', { name: 'Bloques de consumo', exact: true }) });
+  await expect(waterGroup).toContainText('Bloque 1 hasta 15 m³');
+  await expect(waterGroup).toContainText('Bloque 2 exceso');
+  await expect(waterGroup).toContainText('15');
+  const conceptsGroup = page
+    .locator('section.app-invoice-detail-page__group')
+    .filter({ has: page.getByRole('heading', { name: 'Canon y conexión', exact: true }) });
+  await expect(conceptsGroup).toContainText('Canon de contador');
+  await expect(conceptsGroup).toContainText('Conexión de suministro');
+  await expect(conceptsGroup).toContainText('21%');
+  await expect(conceptsGroup).toContainText('12,10');
+  const totalsGroup = page
+    .locator('section.app-invoice-detail-page__group')
+    .filter({ has: page.getByRole('heading', { name: 'Totales', exact: true }) });
+  await expect(totalsGroup).toContainText('Total a pagar');
+  await expect(totalsGroup).toContainText('58,65');
+
+  await expectNoHorizontalOverflow(page);
+  await expectNoSessionInWebStorage(page);
+  await expectNoSeriousAxeViolations(page);
+
+  await page.goto('/mantenimiento/facturas/27');
+  await expect(page.getByRole('heading', { name: 'Detalle de factura', exact: true })).toBeVisible();
+  const wasteHeader = page.locator('.app-invoice-detail-page__grid').first();
+  await expect(wasteHeader).toContainText('DOC-AQ-2026-001');
+  await expect(wasteHeader).toContainText('Ayuntamiento de Madrid');
+  await expect(wasteHeader).toContainText('P-2807900B');
+  await expect(wasteHeader).toContainText('58,65');
+  await expect(page.locator('section[aria-labelledby="invoice-water-title"]')).toHaveCount(0);
+  for (const groupName of ['Basura', 'Totales']) {
+    await expect(page.getByRole('heading', { name: groupName, exact: true })).toBeVisible();
+  }
+  const wasteGroup = page
+    .locator('section.app-invoice-detail-page__group')
+    .filter({ has: page.getByRole('heading', { name: 'Basura', exact: true }) });
+  await expect(wasteGroup).toContainText('Recogida de basura');
+  await expect(wasteGroup).toContainText('0%');
+  await expectNoHorizontalOverflow(page);
+  await expectNoSeriousAxeViolations(page);
 });
 
 test('allows READER role to browse the list and open invoice detail without mutations', async ({

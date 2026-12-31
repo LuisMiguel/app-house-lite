@@ -1,7 +1,7 @@
 package com.apphouse.invoices.domain.model;
 
 /**
- * Tipos de línea de una factura eléctrica. Java puro.
+ * Tipos de línea de una factura. Java puro.
  */
 public enum InvoiceLineType {
     POWER_PEAK,
@@ -18,7 +18,16 @@ public enum InvoiceLineType {
     SERVICES_TOTAL,
     SUBTOTAL,
     VAT,
-    INVOICE_TOTAL;
+    INVOICE_TOTAL,
+    WATER_CONSUMPTION,
+    METER_CANON,
+    SUPPLY_CONNECTION,
+    WATER_SUBTOTAL,
+    WATER_VAT,
+    WATER_TOTAL,
+    WASTE_COLLECTION,
+    WASTE_TOTAL,
+    TOTAL_TO_PAY;
 
     public String code() {
         return name();

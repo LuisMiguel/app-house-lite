@@ -138,3 +138,31 @@ pareja queda en error con el motivo del primer fallo (los reintentos son idempot
 | `PROCESSOR_PASSWORD_UNAVAILABLE` | El PDF está cifrado y la contraseña cifrada del filtro no se pudo descifrar (clave ausente o inválida/cambio de clave). |
 | `PDF_PASSWORD_INVALID` | El PDF está cifrado y PDFBox rechazó la contraseña descifrada del filtro. |
 | `INVOICE_TOTALS_MISMATCH` | Los importes de la factura no cuadran: `SUBTOTAL + IVA` no coincide con el total de factura o el total de cabecera difiere del total de factura. |
+
+### Motivos del procesador `AQUALIA_WATER_BILL` (HIST-041)
+
+El procesador reutiliza la contraseña por filtro y el mismo comportamiento de `lastError` que
+`IBERDROLA_ELECTRICITY_BILL`: nunca incluye contenido del correo ni del PDF, importes, nombres,
+direcciones, consumos ni contraseñas. Procesa cada PDF de forma independiente; si un correo tiene
+varios PDFs y alguno falla, los documentos válidos se persisten y la pareja queda en error con el
+motivo del primer fallo (los reintentos son idempotentes por documento). Un documento Aqualia
+produce dos filas `invoice` (`WATER` y `WASTE` con el mismo `documentNumber`) más su detalle de
+agua y líneas; un documento incompleto o con incertidumbre en los números de factura no guarda
+nada.
+
+| Código (`lastError`) | Significado |
+|---|---|
+| `NO_PDF_ATTACHMENT` | El correo no tiene adjuntos PDF (`application/pdf` o extensión `.pdf`); no se procesa nada. |
+| `NOT_AQUALIA_INVOICE` | El texto extraído no corresponde a una factura de Aqualia reconocible o falta algún campo obligatorio, número de factura de agua o basura válido y distinto, o estructura de dos facturas. |
+| `PDF_TEXT_UNAVAILABLE` | El PDF no tiene texto extraíble (por ejemplo, escaneado) o no se pudo extraer. No hay OCR. |
+| `PDF_PASSWORD_REQUIRED` | El PDF está cifrado y el filtro no tiene contraseña configurada. |
+| `PROCESSOR_PASSWORD_UNAVAILABLE` | El PDF está cifrado y la contraseña cifrada del filtro no se pudo descifrar (clave ausente o inválida/cambio de clave). |
+| `PDF_PASSWORD_INVALID` | El PDF está cifrado y PDFBox rechazó la contraseña descifrada del filtro. |
+| `INVOICE_TOTALS_MISMATCH` | Los importes no cuadran a céntimos: `WATER_SUBTOTAL + WATER_VAT = WATER_TOTAL = total de la factura del agua`, `total agua + total basura = TOTAL_TO_PAY`, o la base + IVA de un concepto o el total de basura no coincide con su total. No se persiste nada parcial. |
+
+Limitaciones: sin OCR; solo se reconoce el formato de factura de Aqualia con dos facturas (agua y
+basura) y variaciones del PDF pueden devolver `NOT_AQUALIA_INVOICE` o importes incompletos; no se
+almacenan ni devuelven NIF del titular, email, teléfono, historial de consumos, gráficas, cuenta
+bancaria ni códigos QR; la población se guarda concatenada en `supplyAddress`; el detalle de agua
+es 1:1 con la factura del agua y `TOTAL_TO_PAY` se guarda una sola vez como línea de esa factura.
+No hay endpoints de escritura ni cambios en permisos o alcance de `invoices`.

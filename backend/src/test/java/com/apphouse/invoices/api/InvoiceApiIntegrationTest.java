@@ -9,10 +9,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.invoices.domain.model.Invoice;
+import com.apphouse.invoices.domain.model.InvoiceDocument;
+import com.apphouse.invoices.domain.model.InvoiceDraft;
 import com.apphouse.invoices.domain.model.InvoiceLine;
 import com.apphouse.invoices.domain.model.InvoiceLineType;
 import com.apphouse.invoices.domain.model.InvoiceSupplier;
 import com.apphouse.invoices.domain.model.InvoiceType;
+import com.apphouse.invoices.domain.model.WaterInvoiceDetail;
 import com.apphouse.invoices.domain.port.out.InvoiceRepository;
 import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
@@ -103,6 +106,9 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
     private User pending;
     private User outsideAdmin;
     private MailAccount account;
+    private MailMessageRecord message;
+    private MailAttachmentRecord attachment;
+    private MailFilter filter;
     private Invoice parentOlder;
     private Invoice parentSameDateFirst;
     private Invoice childSameDateSecond;
@@ -137,10 +143,9 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 ModuleRole.ADMIN);
 
         account = saveAccount("invoice-api-it-account", scope.id());
-        MailMessageRecord message = saveMessage(account);
-        MailAttachmentRecord attachment =
-                mailMessageRepository.findAttachmentsByMessageId(message.id()).get(0);
-        MailFilter filter = mailFilterRepository.save(MailFilter.create(
+        message = saveMessage(account);
+        attachment = mailMessageRepository.findAttachmentsByMessageId(message.id()).get(0);
+        filter = mailFilterRepository.save(MailFilter.create(
                 account.id(),
                 "invoice-api-it-filter",
                 null,
@@ -383,6 +388,11 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                         .param("size", "100")
                         .with(user(reader.email())))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/invoices")
+                        .param("documentNumber", "x".repeat(65))
+                        .with(user(reader.email())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 
     @Test
@@ -427,6 +437,11 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.supplierCode").value("IBERDROLA"))
                 .andExpect(jsonPath("$.invoiceType").value("ELECTRICITY"))
                 .andExpect(jsonPath("$.invoiceNumber").value("INV-API-300"))
+                .andExpect(jsonPath("$.documentNumber").doesNotExist())
+                .andExpect(jsonPath("$.issuerName").doesNotExist())
+                .andExpect(jsonPath("$.issuerTaxId").doesNotExist())
+                .andExpect(jsonPath("$.paymentTotalAmount").doesNotExist())
+                .andExpect(jsonPath("$.waterDetail").doesNotExist())
                 .andExpect(jsonPath("$.holderName").value("TITULAR ANONIMO"))
                 .andExpect(jsonPath("$.supplyAddress").value("CALLE EJEMPLO 135, 28000 MADRID"))
                 .andExpect(jsonPath("$.contractedPlan").value("Plan A Tu Medida Contratado"))
@@ -461,9 +476,113 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.lines[0].periodEndDate").value("2026-11-22"))
                 .andExpect(jsonPath("$.lines[1].sortOrder").value(1))
                 .andExpect(jsonPath("$.lines[1].lineType").value("INVOICE_TOTAL"))
+                .andExpect(jsonPath("$.lines[0].limitQuantity").doesNotExist())
+                .andExpect(jsonPath("$.lines[0].taxBaseAmount").doesNotExist())
+                .andExpect(jsonPath("$.lines[0].vatRate").doesNotExist())
+                .andExpect(jsonPath("$.lines[0].vatAmount").doesNotExist())
+                .andExpect(jsonPath("$.lines[0].totalAmount").doesNotExist())
+                .andExpect(jsonPath("$.lines[1].sortOrder").value(1))
+                .andExpect(jsonPath("$.lines[1].lineType").value("INVOICE_TOTAL"))
                 .andExpect(jsonPath("$.lines[2].sortOrder").value(2))
                 .andExpect(jsonPath("$.lines[2].lineType").value("VAT"))
                 .andExpect(jsonPath("$.lines[2].concept").value("IVA"));
+    }
+
+    @Test
+    void listsAndShowsAqualiaDocumentWithDocumentNumberWaterDetailAndTaxLineFields()
+            throws Exception {
+        String documentNumber = "AQ-API-DOC-100%";
+        InvoiceDocument saved = invoiceRepository.saveDocument(
+                aqualiaDocument(scope.id(), documentNumber));
+
+        Invoice water = saved.invoices().get(0).invoice();
+        Invoice waste = saved.invoices().get(1).invoice();
+
+        mockMvc.perform(get("/api/v1/invoices")
+                        .param("supplier", "aqualia")
+                        .param("documentNumber", "AQ-API-DOC-100%")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(waste.id()))
+                .andExpect(jsonPath("$.content[0].supplierCode").value("AQUALIA"))
+                .andExpect(jsonPath("$.content[0].invoiceType").value("WASTE"))
+                .andExpect(jsonPath("$.content[0].documentNumber").value(documentNumber))
+                .andExpect(jsonPath("$.content[0].paymentTotalAmount").value(68.40))
+                .andExpect(jsonPath("$.content[1].id").value(water.id()))
+                .andExpect(jsonPath("$.content[1].invoiceType").value("WATER"))
+                .andExpect(jsonPath("$.content[1].documentNumber").value(documentNumber))
+                .andExpect(jsonPath("$.content[1].paymentTotalAmount").value(68.40));
+        mockMvc.perform(get("/api/v1/invoices")
+                        .param("documentNumber", "api-doc-100")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mockMvc.perform(get("/api/v1/invoices")
+                        .param("documentNumber", "%")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+        mockMvc.perform(get("/api/v1/invoices")
+                        .param("documentNumber", "_")
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
+        mockMvc.perform(get("/api/v1/invoices/" + water.id())
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.supplierCode").value("AQUALIA"))
+                .andExpect(jsonPath("$.invoiceType").value("WATER"))
+                .andExpect(jsonPath("$.documentNumber").value(documentNumber))
+                .andExpect(jsonPath("$.issuerName").value("FCC Aqualia, S.A."))
+                .andExpect(jsonPath("$.issuerTaxId").value("A00000001"))
+                .andExpect(jsonPath("$.paymentTotalAmount").value(68.40))
+                .andExpect(jsonPath("$.waterDetail.meterNumber").value("H22VA000001"))
+                .andExpect(jsonPath("$.waterDetail.billingPeriodLabel")
+                        .value("263 JULIO / SEPTIEMBRE 2026"))
+                .andExpect(jsonPath("$.waterDetail.caliber").value("13"))
+                .andExpect(jsonPath("$.waterDetail.maxFlowM3h").value(2.5))
+                .andExpect(jsonPath("$.waterDetail.meterType").value("INDIVIDUAL NORMAL"))
+                .andExpect(jsonPath("$.waterDetail.previousReading").value(10))
+                .andExpect(jsonPath("$.waterDetail.previousReadingDate").value("2026-05-18"))
+                .andExpect(jsonPath("$.waterDetail.currentReading").value(20))
+                .andExpect(jsonPath("$.waterDetail.currentReadingDate").value("2026-08-13"))
+                .andExpect(jsonPath("$.waterDetail.consumptionM3").value(10))
+                .andExpect(jsonPath("$.waterDetail.readingType").value("REAL"))
+                .andExpect(jsonPath("$.waterDetail.billedDays").value(87))
+                .andExpect(jsonPath("$.waterDetail.tariff").value("DOMESTICA"))
+                .andExpect(jsonPath("$.waterDetail.category").value("UNICA"))
+                .andExpect(jsonPath("$.waterDetail.mainActivity").value("DOMESTICA"))
+                .andExpect(jsonPath("$.waterDetail.users").value(1))
+                .andExpect(jsonPath("$.waterDetail.averageDailyConsumptionM3").value(0.32))
+                .andExpect(jsonPath("$.waterDetail.averageDailyAmount").value(0.78))
+                .andExpect(jsonPath("$.lines.length()").value(7))
+                .andExpect(jsonPath("$.lines[0].lineType").value("WATER_CONSUMPTION"))
+                .andExpect(jsonPath("$.lines[0].limitQuantity").value(15))
+                .andExpect(jsonPath("$.lines[0].quantity").value(15))
+                .andExpect(jsonPath("$.lines[0].taxBaseAmount").value(18.65))
+                .andExpect(jsonPath("$.lines[0].vatRate").value(10))
+                .andExpect(jsonPath("$.lines[0].vatAmount").value(1.87))
+                .andExpect(jsonPath("$.lines[0].amount").value(18.65))
+                .andExpect(jsonPath("$.lines[0].totalAmount").value(20.52))
+                .andExpect(jsonPath("$.lines[6].lineType").value("TOTAL_TO_PAY"))
+                .andExpect(jsonPath("$.lines[6].amount").value(68.40));
+        mockMvc.perform(get("/api/v1/invoices/" + waste.id())
+                        .with(user(reader.email())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.invoiceType").value("WASTE"))
+                .andExpect(jsonPath("$.documentNumber").value(documentNumber))
+                .andExpect(jsonPath("$.issuerName").value("Excmo. Ayto. de Ejemplo"))
+                .andExpect(jsonPath("$.issuerTaxId").value("P0000000A"))
+                .andExpect(jsonPath("$.paymentTotalAmount").value(68.40))
+                .andExpect(jsonPath("$.waterDetail").doesNotExist())
+                .andExpect(jsonPath("$.lines.length()").value(2))
+                .andExpect(jsonPath("$.lines[0].lineType").value("WASTE_COLLECTION"))
+                .andExpect(jsonPath("$.lines[0].taxBaseAmount").value(44.00))
+                .andExpect(jsonPath("$.lines[0].vatRate").value(0))
+                .andExpect(jsonPath("$.lines[0].vatAmount").value(0))
+                .andExpect(jsonPath("$.lines[0].totalAmount").value(44.00));
     }
 
     @Test
@@ -490,6 +609,8 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.paths['/api/v1/invoices'].get"
                         + ".parameters[?(@.name == 'invoiceNumber')]").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/v1/invoices'].get"
+                        + ".parameters[?(@.name == 'documentNumber')]").isNotEmpty())
+                .andExpect(jsonPath("$.paths['/api/v1/invoices'].get"
                         + ".parameters[?(@.name == 'from')]").isNotEmpty())
                 .andExpect(jsonPath("$.paths['/api/v1/invoices'].get"
                         + ".parameters[?(@.name == 'to')]").isNotEmpty())
@@ -511,7 +632,36 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 .andExpect(jsonPath("$.components.schemas.InvoiceSummaryResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.WaterInvoiceDetailResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ErrorResponse").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceSummaryResponse"
+                        + ".properties.documentNumber").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceSummaryResponse"
+                        + ".properties.paymentTotalAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
+                        + ".properties.documentNumber").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
+                        + ".properties.issuerName").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
+                        + ".properties.issuerTaxId").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
+                        + ".properties.paymentTotalAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
+                        + ".properties.waterDetail").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse"
+                        + ".properties.limitQuantity").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse"
+                        + ".properties.taxBaseAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse"
+                        + ".properties.vatRate").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse"
+                        + ".properties.vatAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.InvoiceLineResponse"
+                        + ".properties.totalAmount").exists())
+                .andExpect(jsonPath("$.components.schemas.WaterInvoiceDetailResponse"
+                        + ".properties.meterNumber").exists())
+                .andExpect(jsonPath("$.components.schemas.WaterInvoiceDetailResponse"
+                        + ".properties.averageDailyAmount").exists())
                 .andExpect(jsonPath("$.components.schemas.InvoiceDetailResponse"
                         + ".properties.sourceMessageId").doesNotExist());
         assertThat(moduleRepository.findByCode("invoices")).isPresent()
@@ -526,11 +676,16 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 null,
                 type,
                 concept,
+                null,
                 new BigDecimal("31"),
                 "%",
                 new BigDecimal("0.163604"),
                 new BigDecimal("15"),
+                null,
+                null,
+                null,
                 new BigDecimal(amount),
+                null,
                 LocalDate.of(2026, 11, 22),
                 sortOrder);
     }
@@ -549,6 +704,9 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 InvoiceSupplier.IBERDROLA,
                 InvoiceType.ELECTRICITY,
                 number,
+                null,
+                null,
+                null,
                 "TITULAR ANONIMO",
                 "CALLE EJEMPLO 135, 28000 MADRID",
                 "Plan A Tu Medida Contratado",
@@ -566,11 +724,138 @@ class InvoiceApiIntegrationTest extends PostgresTestSupport {
                 new BigDecimal("8.94"),
                 new BigDecimal("11.29"),
                 new BigDecimal(total),
+                null,
                 "EUR",
                 messageId,
                 attachmentId,
                 filterId,
                 NOW);
+    }
+
+    private InvoiceDocument aqualiaDocument(Long ownerGroupId, String documentNumber) {
+        Invoice water = new Invoice(
+                null,
+                ownerGroupId,
+                InvoiceSupplier.AQUALIA,
+                InvoiceType.WATER,
+                "AQ-W-API-1",
+                documentNumber,
+                "FCC Aqualia, S.A.",
+                "A00000001",
+                "TITULAR ANONIMO DE PRUEBA",
+                "CALLE EJEMPLO 135, Ejemplo 28000 Madrid",
+                null,
+                "99999-1/1 - 000000",
+                null,
+                null,
+                LocalDate.of(2026, 6, 1),
+                LocalDate.of(2026, 8, 31),
+                87,
+                LocalDate.of(2026, 9, 18),
+                null,
+                null,
+                null,
+                null,
+                null,
+                new BigDecimal("2.54"),
+                new BigDecimal("24.40"),
+                new BigDecimal("68.40"),
+                "EUR",
+                message.id(),
+                attachment.id(),
+                filter.id(),
+                NOW);
+        Invoice waste = new Invoice(
+                null,
+                ownerGroupId,
+                InvoiceSupplier.AQUALIA,
+                InvoiceType.WASTE,
+                "AQ-B-API-1",
+                documentNumber,
+                "Excmo. Ayto. de Ejemplo",
+                "P0000000A",
+                "TITULAR ANONIMO DE PRUEBA",
+                "CALLE EJEMPLO 135, Ejemplo 28000 Madrid",
+                null,
+                "99999-1/1 - 000000",
+                null,
+                null,
+                LocalDate.of(2026, 6, 1),
+                LocalDate.of(2026, 8, 31),
+                87,
+                LocalDate.of(2026, 9, 18),
+                null,
+                null,
+                null,
+                null,
+                null,
+                new BigDecimal("0"),
+                new BigDecimal("44.00"),
+                new BigDecimal("68.40"),
+                "EUR",
+                message.id(),
+                attachment.id(),
+                filter.id(),
+                NOW);
+        WaterInvoiceDetail waterDetail = new WaterInvoiceDetail(
+                "263 JULIO / SEPTIEMBRE 2026", "H22VA000001", "13", new BigDecimal("2.5"),
+                "INDIVIDUAL NORMAL", new BigDecimal("10"), LocalDate.of(2026, 5, 18),
+                new BigDecimal("20"), LocalDate.of(2026, 8, 13), new BigDecimal("10"), "REAL",
+                87, "DOMESTICA", "UNICA", "DOMESTICA", 1, new BigDecimal("0.32"),
+                new BigDecimal("0.78"));
+        List<InvoiceLine> waterLines = List.of(
+                taxLine(InvoiceLineType.WATER_CONSUMPTION, "CONSUMO DE AGUA",
+                        new BigDecimal("15"), new BigDecimal("15"), "m3",
+                        new BigDecimal("1.2433"), null, new BigDecimal("18.65"),
+                        new BigDecimal("10"), new BigDecimal("1.87"), new BigDecimal("18.65"),
+                        new BigDecimal("20.52"), 0),
+                taxLine(InvoiceLineType.METER_CANON, "CANON DE CONTADOR",
+                        null, null, null, null, null, new BigDecimal("1.34"),
+                        new BigDecimal("21"), new BigDecimal("0.28"), new BigDecimal("1.34"),
+                        new BigDecimal("1.62"), 1),
+                taxLine(InvoiceLineType.SUPPLY_CONNECTION, "ACOMETIDA ABASTECIMIENTO",
+                        null, null, null, null, null, new BigDecimal("1.87"),
+                        new BigDecimal("21"), new BigDecimal("0.39"), new BigDecimal("1.87"),
+                        new BigDecimal("2.26"), 2),
+                taxLine(InvoiceLineType.WATER_SUBTOTAL, "SUBTOTAL AGUA", null, null, null, null,
+                        null, null, null, null, new BigDecimal("21.86"), null, 3),
+                taxLine(InvoiceLineType.WATER_VAT, "IVA AGUA", null, null, null, null, null,
+                        null, null, new BigDecimal("2.54"), new BigDecimal("2.54"), null, 4),
+                taxLine(InvoiceLineType.WATER_TOTAL, "TOTAL AGUA", null, null, null, null, null,
+                        null, null, null, new BigDecimal("24.40"), new BigDecimal("24.40"), 5),
+                taxLine(InvoiceLineType.TOTAL_TO_PAY, "TOTAL A PAGAR", null, null, null, null,
+                        null, null, null, null, new BigDecimal("68.40"),
+                        new BigDecimal("68.40"), 6));
+        List<InvoiceLine> wasteLines = List.of(
+                taxLine(InvoiceLineType.WASTE_COLLECTION, "BASURA", null, null, null, null,
+                        null, new BigDecimal("44.00"), new BigDecimal("0"),
+                        new BigDecimal("0"), new BigDecimal("44.00"), new BigDecimal("44.00"), 0),
+                taxLine(InvoiceLineType.WASTE_TOTAL, "TOTAL BASURA", null, null, null, null,
+                        null, null, null, null, new BigDecimal("44.00"),
+                        new BigDecimal("44.00"), 1));
+        return new InvoiceDocument(List.of(
+                new InvoiceDraft(water, waterLines, waterDetail),
+                new InvoiceDraft(waste, wasteLines, null)));
+    }
+
+    private static InvoiceLine taxLine(
+            InvoiceLineType type,
+            String concept,
+            BigDecimal limitQuantity,
+            BigDecimal quantity,
+            String unit,
+            BigDecimal unitPrice,
+            BigDecimal discountPercent,
+            BigDecimal taxBaseAmount,
+            BigDecimal vatRate,
+            BigDecimal vatAmount,
+            BigDecimal amount,
+            BigDecimal totalAmount,
+            int sortOrder) {
+        return new InvoiceLine(
+                null, null, type, concept, limitQuantity, quantity, unit, unitPrice,
+                discountPercent, taxBaseAmount, vatRate, vatAmount, amount, totalAmount, null,
+                sortOrder);
     }
 
     private MailAccount saveAccount(String name, Long groupId) {

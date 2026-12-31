@@ -364,6 +364,14 @@ El proyecto declara `spring-boot-starter-flyway` (autoconfiguración de Flyway e
 - `V17__add_invoices_module.sql`: da de alta el módulo de negocio `invoices` activo de forma
   idempotente y concede `ADMIN` sobre `invoices` a los usuarios `APPROVED` que ya eran `ADMIN` de
   `users` (mismo patrón que `V6`), sin pisar roles preexistentes.
+- `V18__add_aqualia_invoice_model.sql`: añade columnas nullables `issuer_name`, `issuer_tax_id`,
+  `document_number` y `payment_total_amount` a `invoice`; amplía los `CHECK` de proveedor
+  (`IBERDROLA`, `AQUALIA`), tipo de factura (`ELECTRICITY`, `WATER`, `WASTE`) y tipo de línea (15 de
+  Iberdrola más `WATER_CONSUMPTION`, `METER_CANON`, `SUPPLY_CONNECTION`, `WATER_SUBTOTAL`,
+  `WATER_VAT`, `WATER_TOTAL`, `WASTE_COLLECTION`, `WASTE_TOTAL` y `TOTAL_TO_PAY`); añade
+  `limit_quantity`, `tax_base_amount`, `vat_rate` (CHECK 0..100 si no es nulo), `vat_amount` y
+  `total_amount` a `invoice_line`; crea `water_invoice_detail` uno a uno con la factura del agua.
+  No migra datos existentes.
 
 Tablas:
 
@@ -383,8 +391,9 @@ Tablas:
 | `mail_filter` | `id` identity PK; `account_id` FK a `mail_account` (`ON DELETE RESTRICT`); `name` (`VARCHAR(120)`); `description` (`VARCHAR(500)` nulable); `criteria` `JSONB` con al menos un criterio; `processor_code` (`VARCHAR(64)` con CHECK `^[A-Z][A-Z0-9_]{0,63}$`); `periodicity_minutes` con CHECK `>= 1`; `active` (falso al crear); `deleted` (borrado lógico); `created_at` `TIMESTAMPTZ`; `version` entero obligatorio (inicial `0`, bloqueo optimista); índice único parcial `(account_id, lower(name))` donde `deleted = FALSE`, índices `account_id` e `(account_id, active)` parcial. El grupo propietario es siempre el de la cuenta y no se almacena. |
 | `mail_filter_run` | `id` identity PK; `filter_id` FK a `mail_filter` (`ON DELETE RESTRICT`); `started_at` `TIMESTAMPTZ`; `finished_at` y `result` nulos mientras el run está en curso y ambos fijados al terminar; `trigger_type` con CHECK `SCHEDULED | MANUAL`; `actor_id` nulo en `SCHEDULED` y obligatorio en `MANUAL` (sin FK para conservar histórico); `processed_count` y `error_count` con CHECK `>= 0` y `error_count <= processed_count`; `result` con CHECK `SUCCESS | PARTIAL | FAILED`; índices `ix_mail_filter_run_filter_started (filter_id, started_at DESC, id DESC)` y único parcial `ux_mail_filter_run_filter_running (filter_id) WHERE finished_at IS NULL`. |
 | `mail_filter_execution` | PK compuesta `(filter_id, message_id)`; FKs `RESTRICT` a `mail_filter` y `mail_message`; `status` con CHECK `PENDING | PROCESSED | ERROR | FAILED`; `attempts` con CHECK `>= 0`; `last_error` (`VARCHAR(500)` nulo o no vacío, sin contenido del correo); `last_attempt_at`, `next_attempt_at` y `processed_at` `TIMESTAMPTZ` con CHECK de `processed_at` obligatorio solo en `PROCESSED` y nulo en el resto; índices `(filter_id, status)`, `(filter_id, next_attempt_at)` parcial para `PENDING`/`ERROR` e índice por `message_id`. |
-| `invoice` | `id` identity PK; `owner_group_id` FK `RESTRICT` a `app_group`; `supplier_code` (`VARCHAR(32)`, CHECK `IBERDROLA`); `invoice_type` (`VARCHAR(32)`, CHECK `ELECTRICITY`); `invoice_number` (`VARCHAR(64)`); `holder_name`, `supply_address`, `contracted_plan`, `contract_number`; `peak_power_kw`/`valley_power_kw` `NUMERIC(10,3)`; `billing_period_start`/`billing_period_end` con CHECK `inicio <= fin` si ambos existen; `billed_days` con CHECK `>= 0`; `issue_date` obligatoria; `expected_payment_date`; importes `NUMERIC(12,2)` (`energy_amount`, `energy_discount_amount`, `regulated_charges_amount`, `services_other_amount`, `vat_amount` y `total_amount` obligatorio); `currency` (`VARCHAR(3)`, CHECK `^[A-Z]{3}$`); `source_message_id`/`source_attachment_id`/`source_filter_id` FK `RESTRICT` a `mail_message`/`mail_attachment`/`mail_filter`; `created_at` `TIMESTAMPTZ`; única `ux_invoice_owner_supplier_number (owner_group_id, supplier_code, invoice_number)` e índice `ix_invoice_owner_issue_date (owner_group_id, issue_date DESC)`. |
-| `invoice_line` | `id` identity PK; `invoice_id` FK a `invoice` (`ON DELETE CASCADE`); `line_type` (`VARCHAR(32)`, CHECK con los 15 códigos: `POWER_PEAK`, `POWER_VALLEY`, `POWER_TOTAL`, `ENERGY_CONSUMPTION`, `ENERGY_DISCOUNT`, `REGULATED_BONO_SOCIAL`, `ELECTRICITY_TAX`, `ENERGY_TOTAL`, `SERVICE_METER_RENTAL`, `SERVICE_EMERGENCY_ELECTRIC`, `SERVICE_SMART_HOME`, `SERVICES_TOTAL`, `SUBTOTAL`, `VAT`, `INVOICE_TOTAL`); `concept` (`VARCHAR(255)`); `quantity` `NUMERIC(12,3)`; `unit`; `unit_price` `NUMERIC(12,6)`; `discount_percent` `NUMERIC(6,3)` con CHECK entre 0 y 100 si no es nulo; `amount` `NUMERIC(12,2)` obligatorio; `period_end_date`; `sort_order` con CHECK `>= 0`; índice `ix_invoice_line_invoice_order (invoice_id, sort_order, id)`. |
+| `invoice` | `id` identity PK; `owner_group_id` FK `RESTRICT` a `app_group`; `supplier_code` (`VARCHAR(32)`, CHECK `IBERDROLA`/`AQUALIA`); `invoice_type` (`VARCHAR(32)`, CHECK `ELECTRICITY`/`WATER`/`WASTE`); `invoice_number` (`VARCHAR(64)`); `document_number` (`VARCHAR(64)`, nullable, común a las facturas de agua y basura de un mismo PDF); `holder_name`, `supply_address`, `issuer_name` (`VARCHAR(255)`), `issuer_tax_id` (`VARCHAR(32)`), `contracted_plan`, `contract_number`; `peak_power_kw`/`valley_power_kw` `NUMERIC(10,3)`; `billing_period_start`/`billing_period_end` con CHECK `inicio <= fin` si ambos existen; `billed_days` con CHECK `>= 0`; `issue_date` obligatoria; `expected_payment_date`; importes `NUMERIC(12,2)` (`energy_amount`, `energy_discount_amount`, `regulated_charges_amount`, `services_other_amount`, `vat_amount`, `payment_total_amount` y `total_amount` obligatorio); `currency` (`VARCHAR(3)`, CHECK `^[A-Z]{3}$`); `source_message_id`/`source_attachment_id`/`source_filter_id` FK `RESTRICT` a `mail_message`/`mail_attachment`/`mail_filter`; `created_at` `TIMESTAMPTZ`; única `ux_invoice_owner_supplier_number (owner_group_id, supplier_code, invoice_number)` e índice `ix_invoice_owner_issue_date (owner_group_id, issue_date DESC)`. |
+| `invoice_line` | `id` identity PK; `invoice_id` FK a `invoice` (`ON DELETE CASCADE`); `line_type` (`VARCHAR(32)`, CHECK con los 15 códigos de Iberdrola y los 9 nuevos: `WATER_CONSUMPTION`, `METER_CANON`, `SUPPLY_CONNECTION`, `WATER_SUBTOTAL`, `WATER_VAT`, `WATER_TOTAL`, `WASTE_COLLECTION`, `WASTE_TOTAL`, `TOTAL_TO_PAY`); `concept` (`VARCHAR(255)`); `quantity` `NUMERIC(12,3)`; `unit`; `unit_price` `NUMERIC(12,6)`; `discount_percent` `NUMERIC(6,3)` con CHECK entre 0 y 100 si no es nulo; `limit_quantity` `NUMERIC(12,3)`; `tax_base_amount`/`vat_amount`/`total_amount` `NUMERIC(12,2)`; `vat_rate` `NUMERIC(6,3)` con CHECK entre 0 y 100 si no es nulo (0 = exento); `amount` `NUMERIC(12,2)` obligatorio; `period_end_date`; `sort_order` con CHECK `>= 0`; índice `ix_invoice_line_invoice_order (invoice_id, sort_order, id)`. |
+| `water_invoice_detail` | `invoice_id` PK y FK a `invoice` (`ON DELETE CASCADE`); detalle 1:1 de la factura del agua: `billing_period_label`, `meter_number`, `caliber`, `max_flow_m3h`, `meter_type`, `previous_reading` y `previous_reading_date`, `current_reading` y `current_reading_date`, `consumption_m3`, `reading_type`, `billed_days` (CHECK `>= 0`), `tariff`, `category`, `main_activity`, `users` (CHECK `>= 0`), `average_daily_consumption_m3` y `average_daily_amount`. |
 
 Semilla (`V2`): grupo raíz `Root` y módulos del sistema `users`, `groups`, `modules` y
 `access-logs`. `V5` añade los módulos de negocio `mailbox` y `mail-filters`; `V17` añade
@@ -930,8 +939,9 @@ y los procesadores reales de facturas quedan fuera de HIST-021.
   motivo. Se registran como beans; `MailProcessorCatalog` falla al arrancar con
   `IllegalStateException` si hay código nulo, vacío o duplicado. `GET
   /api/v1/mail-filters/processors` expone los códigos ordenados. En pruebas siguen existiendo
-  procesadores de ejemplo (`EXAMPLE_LIGHT_INVOICE`, etc.) y el primer procesador real es
-  `IBERDROLA_ELECTRICITY_BILL` (HIST-040, ver su sección).
+  procesadores de ejemplo (`EXAMPLE_LIGHT_INVOICE`, etc.); los procesadores reales son
+  `IBERDROLA_ELECTRICITY_BILL` (HIST-040) y `AQUALIA_WATER_BILL` (HIST-041), cada uno en su
+  sección.
 - **Contraseña de procesador por filtro (HIST-040)**: `mail_filter.processor_password_encrypted`
   guarda la contraseña cifrada con AES-256-GCM reutilizando `TokenCipher`/`AesGcmTokenCipher` y la
   clave existente `APP_MAILBOX_TOKEN_ENCRYPTION_KEY` (no hay variable de entorno nueva). La API
@@ -1326,6 +1336,83 @@ idempotente en `invoice`/`invoice_line` y las expone en el módulo de solo lectu
   `FlywayMigrationsIntegrationTest` (V15–V17 con `ddl-auto=validate`) y
   `HexagonalArchitectureTest` ampliado para `invoices`.
 
+## Procesador de facturas Aqualia y documento de agua y basura (HIST-041)
+
+Extrae de un PDF de Aqualia las facturas de agua y de basura asociadas a un mismo documento
+(`document_number`), guarda dos filas `invoice` (`AQUALIA`/`WATER` y `AQUALIA`/`WASTE`), el detalle
+de agua y el total a pagar, y los expone por la API de solo lectura existente.
+
+- **Dominio y parser** (`invoices.domain`, Java puro): enums `InvoiceSupplier.AQUALIA`,
+  `InvoiceType.WATER`/`WASTE` y 9 tipos de línea nuevos (`WATER_CONSUMPTION`, `METER_CANON`,
+  `SUPPLY_CONNECTION`, `WATER_SUBTOTAL`, `WATER_VAT`, `WATER_TOTAL`, `WASTE_COLLECTION`,
+  `WASTE_TOTAL`, `TOTAL_TO_PAY`); modelos `WaterInvoiceDetail` (18 campos),
+  `InvoiceDraft`/`InvoiceDocument` (documento con dos facturas), `AqualiaInvoiceParseResult` y
+  `AqualiaInvoiceFailureReasons`; `Invoice` añade `issuer_name`, `issuer_tax_id`,
+  `document_number` y `payment_total_amount`; `InvoiceLine` añade `limit_quantity`,
+  `tax_base_amount`, `vat_rate`, `vat_amount` y `total_amount`; `InvoiceDetail` incorpora
+  `waterDetail` nullable. `AqualiaBillParser` reutiliza `InvoicePdfTextSupport` (normalización
+  tolerante de acentos, mayúsculas, espacios, `Nº`/puntos de relleno, números y fechas españoles)
+  compartido con `IberdrolaBillParser` sin cambiar su comportamiento. Reconoce `Aqualia`/`FCC
+  Aqualia` y la estructura de dos facturas; extrae contrato, suministro (dirección y población
+  concatenadas en `supply_address`), contador/lecturas/consumo, bloques de consumo, conceptos con
+  base e IVA (`vat_rate` 0 para exento), factura de agua y recibo de basura, y total a pagar del
+  documento. Las líneas de agua son una `WATER_CONSUMPTION` por bloque, `METER_CANON`,
+  `SUPPLY_CONNECTION`, `WATER_SUBTOTAL`, `WATER_VAT` y `WATER_TOTAL`; las de basura
+  `WASTE_COLLECTION` y `WASTE_TOTAL`; `TOTAL_TO_PAY` se guarda una sola vez en la factura del agua
+  (ADR-032) y `payment_total_amount` se repite en ambas cabeceras. Valida a céntimos
+  `WATER_SUBTOTAL + WATER_VAT = WATER_TOTAL = total del agua` y `total agua + total basura =
+  TOTAL_TO_PAY`, además de base + IVA de cada concepto y total de basura. Motivos estables:
+  `NOT_AQUALIA_INVOICE` (documento no reconocido, campo obligatorio ausente o números de factura de
+  agua y basura ausentes o coincidentes), `PDF_TEXT_UNAVAILABLE`, `INVOICE_TOTALS_MISMATCH`; nunca
+  guarda ni expone NIF del titular, email, teléfono, historial, gráficas, cuenta bancaria ni
+  códigos QR.
+- **Procesador `AQUALIA_WATER_BILL`** (`invoices.application.service`,
+  `AqualiaWaterBillProcessor`): bean `MailProcessor` descubierto por `MailProcessorCatalog` que
+  comparte `PdfInvoiceProcessingSupport` con Iberdrola (selección de adjuntos PDF, lectura con
+  contraseña redactada `ABSENT`/`UNAVAILABLE`/`PRESENT` y motivos `NO_PDF_ATTACHMENT`,
+  `PDF_PASSWORD_REQUIRED`, `PROCESSOR_PASSWORD_UNAVAILABLE`, `PDF_PASSWORD_INVALID` y
+  `PDF_TEXT_UNAVAILABLE`). Procesa cada PDF de forma independiente: los válidos se conservan aunque
+  otro falle y el resultado es éxito solo si todos los considerados son válidos (si alguno falla
+  devuelve el primer motivo). Persiste con `InvoiceIngestionService.ingestDocument` y
+  `InvoiceRepository.saveDocument` en una transacción para las dos facturas, sus líneas y el
+  detalle de agua, de forma idempotente por `(owner_group_id, supplier_code, invoice_number)`: si
+  el documento ya existe devuelve éxito sin insertar, si faltase una de las dos filas inserta solo
+  la que falta y una carrera contra `ux_invoice_owner_supplier_number` se resuelve como existente.
+  Los logs solo incluyen ids, estados y motivos; nunca importes, nombres, direcciones, consumos,
+  contraseñas ni contenido.
+- **Persistencia**: `V18` añade las columnas y `water_invoice_detail`; entidades JPA y mappers
+  ampliados, `WaterInvoiceDetailJpaEntity` con `@Id invoiceId` y su repositorio Spring Data;
+  `InvoicePersistenceAdapter.saveDocument` guarda en transacción única y `findById` carga el
+  detalle de agua; `InvoiceSpecifications` filtra por `document_number` parcial sin distinguir
+  mayúsculas con comodines escapados.
+- **API REST** (sin endpoints nuevos): `GET /api/v1/invoices` acepta `documentNumber?` (máximo 64,
+  parcial sin distinguir mayúsculas, mismo criterio que `invoiceNumber`), admite `supplier=AQUALIA`
+  y añade `documentNumber` y `paymentTotalAmount` a `InvoiceSummaryResponse`;
+  `GET /api/v1/invoices/{id}` añade `issuerName`, `issuerTaxId`, `documentNumber`,
+  `paymentTotalAmount`, `waterDetail` (`WaterInvoiceDetailResponse` nullable con los 18 campos) y
+  los campos fiscales de línea (`limitQuantity`, `taxBaseAmount`, `vatRate`, `vatAmount`,
+  `totalAmount`). Se mantienen orden, paginación, alcance, permisos (`READER`/`ADMIN` en
+  `invoices`), códigos de error y `400`/`401`/`404`.
+- **Motivos, logs y auditoría**: los motivos del procesador se documentan en
+  `docs/api/error-codes.md`; no hay acciones de auditoría nuevas (`docs/api/audit-actions.md` sin
+  cambios) y no se registran importes, nombres, direcciones, consumos, contraseñas ni contenido.
+- **Limitaciones**: solo el formato de factura de Aqualia con dos facturas (agua y basura);
+  variaciones del PDF pueden devolver `NOT_AQUALIA_INVOICE` o importes incompletos (RSK-252); sin
+  OCR; sin edición, borrado ni retención propia de facturas (RSK-253); los números de factura de
+  agua y basura son obligatorios y distintos porque comparten clave única (RSK-254); `TOTAL_TO_PAY`
+  se guarda una vez en la factura del agua y `payment_total_amount` se repite en ambas cabeceras
+  (RSK-255); los `CHECK` ampliados de `V18` exigen persistir los nuevos valores (RSK-256).
+- **Pruebas**: `AqualiaBillParserTest` (fixture anonimizado
+  `invoices/aqualia-sample-anonymized.pdf`, casos límite, formatos españoles, bloques, conceptos,
+  IVA exento, totales incoherentes, documento no Aqualia, texto vacío y números ausentes o
+  coincidentes), `AqualiaWaterBillProcessorTest` (motivos de contraseña/texto, varios PDFs con
+  fallo aislado, idempotencia y logs sin datos sensibles), `InvoicePdfTextSupportTest`,
+  `InvoiceDomainModelTest`, `InvoiceIngestionServiceTest`, `InvoicePersistenceIntegrationTest`
+  (dos filas por documento, detalle de agua, checks y unicidad), `InvoiceProcessingIntegrationTest`
+  y `InvoiceApiIntegrationTest` (procesado completo normal y cifrado, reproceso sin duplicar, API
+  con `supplier=AQUALIA`/`documentNumber`, detalle con `waterDetail` y campos fiscales,
+  roles/alcance/401/404) y `FlywayMigrationsIntegrationTest` (`V18` con `ddl-auto=validate`).
+
 ## Errores, códigos estables y bloqueo optimista
 
 Todas las respuestas de error usan `ErrorResponse` con `status`, `code`, `message`, `details`,
@@ -1676,8 +1763,8 @@ una cobertura `>= 80 %` (gate 3 del framework).
 | `GET /api/v1/mail-filters/{id}/executions` | `200` con `MailFilterExecutionPageResponse` (`filterId`, `messageId`, `status`, `attempts`, `lastError`, fechas, `subject`, `sender`, `receivedAt`) ordenada por fecha del correo descendente; filtro opcional `status` (`PENDING`/`PROCESSED`/`ERROR`/`FAILED`), `page` (`>= 0`) y `size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/runs` | `200` con `MailFilterRunPageResponse` del histórico de runs ordenado por inicio descendente; `page`/`size` (`1..100`, defecto 20); requiere rol `READER`/`ADMIN`; `400`/`401`/`404` |
 | `GET /api/v1/mail-filters/{id}/summary` | `200` con `MailFilterSummaryResponse` (`lastRunAt`, `running`, `pending`, `processed`, `error`, `failed`); requiere rol `READER`/`ADMIN`; `401`/`404` |
-| `GET /api/v1/invoices` | `200` con `InvoicePageResponse` (`content` de `InvoiceSummaryResponse` ordenada por `issueDate DESC, id DESC`, `page`, `size`, `totalElements`, `totalPages`); parámetros `page` (≥ 0, defecto 0), `size` (`1..100`, defecto 20), `supplier?`, `invoiceNumber?` (parcial sin distinguir mayúsculas), `from?`/`to?` (`yyyy-MM-dd` inclusivos); requiere rol `READER`/`ADMIN` sobre `invoices` y alcance de subárbol; `400 VALIDATION_ERROR` (fecha inválida, `from > to` o paginación), `401`/`404` |
-| `GET /api/v1/invoices/{id}` | `200` con `InvoiceDetailResponse` (cabecera completa sin `source_*` y `lines` ordenadas por `sortOrder`/`id`); requiere rol `READER`/`ADMIN` sobre `invoices`; `404 RESOURCE_NOT_FOUND` si no existe, el módulo es inaccesible o queda fuera del alcance de grupo; `401`/`400` (id no numérico) |
+| `GET /api/v1/invoices` | `200` con `InvoicePageResponse` (`content` de `InvoiceSummaryResponse` con `id`, `supplierCode`, `invoiceType`, `invoiceNumber`, `documentNumber`, `issueDate`, `billingPeriodStart`, `billingPeriodEnd`, `totalAmount`, `paymentTotalAmount`, `currency`, ordenada por `issueDate DESC, id DESC`, `page`, `size`, `totalElements`, `totalPages`); parámetros `page` (≥ 0, defecto 0), `size` (`1..100`, defecto 20), `supplier?`, `invoiceNumber?` (parcial sin distinguir mayúsculas), `documentNumber?` (máximo 64, parcial sin distinguir mayúsculas) y `from?`/`to?` (`yyyy-MM-dd` inclusivos); requiere rol `READER`/`ADMIN` sobre `invoices` y alcance de subárbol; `400 VALIDATION_ERROR` (fecha inválida, `from > to`, `documentNumber` mayor de 64 o paginación), `401`/`404` |
+| `GET /api/v1/invoices/{id}` | `200` con `InvoiceDetailResponse` (cabecera completa sin `source_*` con `issuerName`, `issuerTaxId`, `documentNumber` y `paymentTotalAmount`, `waterDetail` nullable con los 18 campos y `lines` con `limitQuantity`, `taxBaseAmount`, `vatRate`, `vatAmount`, `totalAmount`, ordenadas por `sortOrder`/`id`); requiere rol `READER`/`ADMIN` sobre `invoices`; `404 RESOURCE_NOT_FOUND` si no existe, el módulo es inaccesible o queda fuera del alcance de grupo; `401`/`400` (id no numérico) |
 | `GET /api/v1/mailbox/oauth/callback` | Público (`GET`, sin CSRF); consume el `state` de un solo uso y responde siempre `302` a `${APP_FRONTEND_URL}/mantenimiento/correo?result=<CONNECTED|DENIED|ERROR>&account=<id o vacío>`, sin JSON ni parámetros de la petición en el destino; exige que el email de Gmail coincida sin distinguir mayúsculas con el registrado (si no, `MAIL_ACCOUNT_EMAIL_MISMATCH` con `result=ERROR` y sin tocar la cuenta) |
 | `GET /oauth2/authorization/google` | `302` hacia la autorización de Google; público |
 | `GET /login/oauth2/code/google` | Callback OIDC; `302` a `APP_FRONTEND_URL` si el usuario queda `APPROVED`, o `302` a `${APP_FRONTEND_URL}/login?error=<código>` (`PENDING`, `REJECTED`, `DISABLED`, `DOMAIN_NOT_ALLOWED`, `EMAIL_NOT_VERIFIED`, `ERROR`) en denegaciones, sin dejar sesión válida; público |
@@ -1751,8 +1838,12 @@ de solo lectura `GET /api/v1/invoices` y `GET /api/v1/invoices/{id}` con `sessio
 esquemas `InvoicePageResponse`, `InvoiceSummaryResponse`, `InvoiceDetailResponse` y
 `InvoiceLineResponse`; amplía `CreateMailFilterRequest`/`UpdateMailFilterRequest` con
 `processorPassword` (solo escritura) y `clearProcessorPassword`, y `MailFilterResponse` con
-`hasProcessorPassword`. El snapshot `docs/api/openapi.json` y el cliente generado del frontend se
-actualizan desde `/v3/api-docs`.
+`hasProcessorPassword`. HIST-041 amplía el contrato de facturas con el parámetro `documentNumber`
+en `GET /api/v1/invoices`, los campos `documentNumber`/`paymentTotalAmount` en
+`InvoiceSummaryResponse`, `issuerName`/`issuerTaxId`/`documentNumber`/`paymentTotalAmount` y el
+esquema `WaterInvoiceDetailResponse` en `InvoiceDetailResponse`, y `limitQuantity`/`taxBaseAmount`/
+`vatRate`/`vatAmount`/`totalAmount` en `InvoiceLineResponse`. El snapshot `docs/api/openapi.json`
+y el cliente generado del frontend se actualizan desde `/v3/api-docs`.
 Para consultarlo, arranca en perfil
 `local`:
 
@@ -1871,6 +1962,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-31 | Development Backend (HIST-041, tanda 3): procesador `AQUALIA_WATER_BILL` con `AqualiaBillParser` y `InvoicePdfTextSupport` compartido con Iberdrola, modelos `WaterInvoiceDetail`/`InvoiceDocument`/`InvoiceDraft`/`AqualiaInvoiceParseResult`/`AqualiaInvoiceFailureReasons`, migración `V18` (columnas y `water_invoice_detail`, checks ampliados), persistencia transaccional e idempotente de dos facturas por documento, total a pagar en la factura del agua, detalle de agua y campos fiscales en la API, filtro `documentNumber`, OpenAPI/cliente y README actualizados; sin dependencias ni variables de entorno nuevas |
 | 2026-12-31 | Development Backend (HIST-040): contraseña de procesador cifrada por filtro (`V15`, AES-256-GCM con la clave existente), entrega redactada en `MailProcessingContext`, procesador real `IBERDROLA_ELECTRICITY_BILL` con PDFBox 3.0.8/BouncyCastle 1.86 y parser Iberdrola, tablas `invoice`/`invoice_line` (`V16`), módulo `invoices` y `ADMIN` inicial (`V17`), API de consulta `GET /api/v1/invoices*`, OpenAPI/cliente, catálogos de error/auditoría, pruebas de dominio/aplicación/integración y README; sin variables de entorno nuevas |
 | 2026-12-30 | Development Backend (HIST-039, tanda 2): `MailSyncService` deriva `hasAttachments` de los adjuntos extraídos en correos nuevos y reconcilia los correos existentes sin adjuntos una vez por cuenta con `attachments_reconciled_at` (lotes keyset de 100, `getMessage` con `format=full`, actualización y alta de faltantes preservando adjuntos existentes, fallo aislado por mensaje con logs sin contenido, marca solo si se revisan todos sin fallos, reintento si falla parcialmente, conservación de la marca previa en `SUCCESS`/`PARTIAL`/`FAILED`, marca de agua y `result` sin alterar por reconciliación); pruebas unitarias, de integración API (adjunto raíz `root` en detalle, reconciliación conservando adjuntos existentes, fallo que no marca y reintenta) y README actualizado con `format=full`, cuota, reconciliación, tabla `mail_sync_state`, tests y notas de logs; sin cambios de API, OpenAPI, frontend ni configuración |
 | 2026-12-30 | Development Backend (HIST-038): CSRF con el matcher por defecto de Spring Security (protege los métodos no seguros en todas las rutas y exime `GET`/`HEAD`/`OPTIONS`/`TRACE`; se elimina `ApiCsrfProtectionMatcher` y su test) con pruebas de integración de `403 CSRF_TOKEN_INVALID` fuera de `/api/v1/**` y de métodos seguros; `HttpSessionOAuthStateStore.StoredState` serializable (`serialVersionUID = 1L`) con prueba de serialización/deserialización del mapa de sesión y consumo único; `MailboxSettings` y `MailAttachment` con igualdad/`hashCode` por contenido y copias defensivas (`toString` redactado) y `TaskResult` de `MailAttachmentDownloadService` como clase privada estática sin exponer el contenido; README actualizado sin cambios de API, OpenAPI, base de datos, configuración ni dependencias |

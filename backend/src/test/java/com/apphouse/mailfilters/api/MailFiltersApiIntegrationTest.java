@@ -1120,10 +1120,11 @@ class MailFiltersApiIntegrationTest extends PostgresTestSupport {
         mockMvc.perform(get("/api/v1/mail-filters/processors")
                         .with(user(reader.email())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(3))
-                .andExpect(jsonPath("$[0].code").value("EXAMPLE_LIGHT_INVOICE"))
-                .andExpect(jsonPath("$[1].code").value("EXAMPLE_WATER_INVOICE"))
-                .andExpect(jsonPath("$[2].code").value("IBERDROLA_ELECTRICITY_BILL"));
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].code").value("AQUALIA_WATER_BILL"))
+                .andExpect(jsonPath("$[1].code").value("EXAMPLE_LIGHT_INVOICE"))
+                .andExpect(jsonPath("$[2].code").value("EXAMPLE_WATER_INVOICE"))
+                .andExpect(jsonPath("$[3].code").value("IBERDROLA_ELECTRICITY_BILL"));
     }
 
     @Test

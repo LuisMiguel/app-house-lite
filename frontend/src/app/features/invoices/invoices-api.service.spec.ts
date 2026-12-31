@@ -16,10 +16,12 @@ const PAGE: InvoicePageResponse = {
       supplierCode: 'IBERDROLA',
       invoiceType: 'ELECTRICITY',
       invoiceNumber: '2026-0001',
+      documentNumber: 'DOC-2026',
       issueDate: '2026-01-15',
       billingPeriodStart: '2025-12-01',
       billingPeriodEnd: '2025-12-31',
       totalAmount: 123.45,
+      paymentTotalAmount: 130.5,
       currency: 'EUR',
     },
   ],
@@ -63,6 +65,7 @@ describe('InvoicesApiService', () => {
         size: 20,
         supplier: null,
         invoiceNumber: '   ',
+        documentNumber: '  ',
         from: '',
         to: undefined,
       })
@@ -83,8 +86,9 @@ describe('InvoicesApiService', () => {
         {
           page: 2,
           size: 50,
-          supplier: ' IBERDROLA ',
+          supplier: ' AQUALIA ',
           invoiceNumber: ' 2026-0001 ',
+          documentNumber: ' DOC-2026 ',
           from: ' 2026-01-01 ',
           to: ' 2026-01-31 ',
         },
@@ -93,7 +97,7 @@ describe('InvoicesApiService', () => {
       .subscribe();
 
     const request = httpMock.expectOne(
-      '/api/v1/invoices?page=2&size=50&supplier=IBERDROLA&invoiceNumber=2026-0001&from=2026-01-01&to=2026-01-31',
+      '/api/v1/invoices?page=2&size=50&supplier=AQUALIA&invoiceNumber=2026-0001&documentNumber=DOC-2026&from=2026-01-01&to=2026-01-31',
     );
     expect(request.request.context.get(CONTEXT_TOKEN)).toBe('request');
     request.flush(PAGE);

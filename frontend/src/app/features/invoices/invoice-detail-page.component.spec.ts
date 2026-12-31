@@ -7,6 +7,7 @@ import { provideRouter } from '@angular/router';
 import { ApiConfiguration } from '../../core/api/generated/api-configuration';
 import type { InvoiceDetailResponse } from '../../core/api/generated/models/invoice-detail-response';
 import type { InvoiceLineResponse } from '../../core/api/generated/models/invoice-line-response';
+import type { WaterInvoiceDetailResponse } from '../../core/api/generated/models/water-invoice-detail-response';
 import { SessionService } from '../../core/auth-session/session.service';
 import { CsrfTokenService } from '../../core/csrf/csrf-token.service';
 import { SKIP_ERROR_INTERCEPTOR } from '../../core/errors/error-context';
@@ -26,6 +27,32 @@ function line(overrides: Partial<InvoiceLineResponse> = {}): InvoiceLineResponse
     amount: 8.63,
     periodEndDate: '2025-12-31',
     sortOrder: 0,
+    ...overrides,
+  };
+}
+
+function waterDetail(
+  overrides: Partial<WaterInvoiceDetailResponse> = {},
+): WaterInvoiceDetailResponse {
+  return {
+    billingPeriodLabel: '01/2026',
+    meterNumber: 'M-123',
+    caliber: '13',
+    maxFlowM3h: 5.5,
+    meterType: 'Contador',
+    previousReading: 1000.125,
+    previousReadingDate: '2025-12-01',
+    currentReading: 1020.5,
+    currentReadingDate: '2026-01-01',
+    consumptionM3: 20.375,
+    readingType: 'Real',
+    billedDays: 31,
+    tariff: 'Tarifa',
+    category: 'Doméstico',
+    mainActivity: 'Vivienda',
+    users: 3,
+    averageDailyConsumptionM3: 0.657,
+    averageDailyAmount: 1.25,
     ...overrides,
   };
 }
@@ -230,12 +257,218 @@ describe('InvoiceDetailPageComponent', () => {
 
     const row = element.querySelector('tr[mat-row]');
     expect(row?.textContent).toContain('—');
-    expect(row?.querySelectorAll('td')).toHaveLength(8);
+    expect(row?.querySelectorAll('td')).toHaveLength(13);
     expect(
       Array.from(row?.querySelectorAll('td') ?? []).filter(
         (cell) => cell.textContent?.trim() === '—',
       ),
-    ).toHaveLength(7);
+    ).toHaveLength(12);
+  });
+
+  it('renders Aqualia header, water detail and water/waste line groups with fiscal columns', () => {
+    const { fixture, element } = create('7');
+    httpMock.expectOne('/api/v1/invoices/7').flush(
+      detail({
+        supplierCode: 'AQUALIA',
+        invoiceType: 'WATER',
+        invoiceNumber: 'AGUA-1',
+        documentNumber: 'DOC-2026',
+        issuerName: 'Aqualia',
+        issuerTaxId: 'A-12345678',
+        totalAmount: 40,
+        paymentTotalAmount: 130.5,
+        waterDetail: waterDetail(),
+        lines: [
+          line({
+            id: 1,
+            lineType: 'WATER_CONSUMPTION',
+            concept: 'Bloque 1',
+            quantity: 10,
+            unit: 'm³',
+            unitPrice: 1.5,
+            limitQuantity: 15,
+            amount: 15,
+            sortOrder: 0,
+          }),
+          line({
+            id: 2,
+            lineType: 'METER_CANON',
+            concept: 'Canon',
+            taxBaseAmount: 10,
+            vatRate: 21,
+            vatAmount: 2.1,
+            amount: 10,
+            totalAmount: 12.1,
+            sortOrder: 1,
+          }),
+          line({
+            id: 3,
+            lineType: 'SUPPLY_CONNECTION',
+            concept: 'Conexión',
+            taxBaseAmount: 5,
+            vatRate: 21,
+            vatAmount: 1.05,
+            amount: 5,
+            totalAmount: 6.05,
+            sortOrder: 2,
+          }),
+          line({
+            id: 4,
+            lineType: 'WASTE_COLLECTION',
+            concept: 'Basura',
+            taxBaseAmount: 15.5,
+            vatRate: 0,
+            vatAmount: 0,
+            amount: 15.5,
+            totalAmount: 15.5,
+            sortOrder: 3,
+          }),
+          line({
+            id: 5,
+            lineType: 'WATER_SUBTOTAL',
+            concept: 'Subtotal agua',
+            amount: 40,
+            sortOrder: 4,
+          }),
+          line({
+            id: 6,
+            lineType: 'WATER_VAT',
+            concept: 'IVA agua',
+            amount: 3.15,
+            sortOrder: 5,
+          }),
+          line({
+            id: 7,
+            lineType: 'WATER_TOTAL',
+            concept: 'Total agua',
+            totalAmount: 43.15,
+            sortOrder: 6,
+          }),
+          line({
+            id: 8,
+            lineType: 'WASTE_TOTAL',
+            concept: 'Total basura',
+            totalAmount: 15.5,
+            sortOrder: 7,
+          }),
+          line({
+            id: 9,
+            lineType: 'TOTAL_TO_PAY',
+            concept: 'Total a pagar',
+            totalAmount: 58.65,
+            sortOrder: 8,
+          }),
+        ],
+      }),
+    );
+    fixture.detectChanges();
+
+    const header = element.querySelector('.app-invoice-detail-page__grid');
+    expect(header?.textContent).toContain('DOC-2026');
+    expect(header?.textContent).toContain('Aqualia');
+    expect(header?.textContent).toContain('A-12345678');
+    expect(header?.textContent).toContain(formattedMoney(130.5, 'EUR'));
+
+    const headings = Array.from(element.querySelectorAll('h2')).map((heading) =>
+      heading.textContent?.trim(),
+    );
+    expect(headings).toEqual(['Invoice header', 'Water details', 'Line breakdown']);
+
+    const water = element
+      .querySelector('section[aria-labelledby="invoice-water-title"]');
+    expect(water?.textContent).toContain('01/2026');
+    expect(water?.textContent).toContain('M-123');
+    expect(water?.textContent).toContain('13');
+    expect(water?.textContent).toContain(formattedNumber(5.5, { maximumFractionDigits: 3 }));
+    expect(water?.textContent).toContain('Contador');
+    expect(water?.textContent).toContain(formattedDate('2025-12-01'));
+    expect(water?.textContent).toContain(formattedDate('2026-01-01'));
+    expect(water?.textContent).toContain(formattedNumber(1000.125, { maximumFractionDigits: 3 }));
+    expect(water?.textContent).toContain(formattedNumber(1020.5, { maximumFractionDigits: 3 }));
+    expect(water?.textContent).toContain(formattedNumber(20.375, { maximumFractionDigits: 3 }));
+    expect(water?.textContent).toContain('Real');
+    expect(water?.textContent).toContain('31');
+    expect(water?.textContent).toContain('Tarifa');
+    expect(water?.textContent).toContain('Doméstico');
+    expect(water?.textContent).toContain('Vivienda');
+    expect(water?.textContent).toContain('3');
+    expect(water?.textContent).toContain(formattedNumber(0.657, { maximumFractionDigits: 3 }));
+    expect(water?.textContent).toContain(formattedMoney(1.25, 'EUR'));
+
+    const groups = Array.from(element.querySelectorAll('h3')).map((heading) =>
+      heading.textContent?.trim(),
+    );
+    expect(groups).toEqual([
+      'Consumption blocks',
+      'Meter charge and connection',
+      'Waste',
+      'Totals',
+    ]);
+
+    const firstRow = element.querySelector('tr[mat-row]');
+    expect(firstRow?.querySelectorAll('td')).toHaveLength(13);
+    expect(firstRow?.textContent).toContain('Bloque 1');
+    expect(firstRow?.textContent).toContain(formattedNumber(15, { maximumFractionDigits: 3 }));
+
+    const canonRow = Array.from(element.querySelectorAll('tr[mat-row]')).find((row) =>
+      row.textContent?.includes('Canon'),
+    );
+    expect(canonRow?.textContent).toContain(formattedMoney(10, 'EUR'));
+    expect(canonRow?.textContent).toContain('21%');
+    expect(canonRow?.textContent).toContain(formattedMoney(2.1, 'EUR'));
+    expect(canonRow?.textContent).toContain(formattedMoney(12.1, 'EUR'));
+
+    const wasteRow = Array.from(element.querySelectorAll('tr[mat-row]')).find((row) =>
+      row.textContent?.includes('Basura'),
+    );
+    expect(wasteRow?.textContent).toContain('0%');
+
+    const totalsGroup = element
+      .querySelector('section.app-invoice-detail-page__group')
+      ?.parentElement;
+    expect(totalsGroup?.textContent).toContain('Total to pay');
+    expect(totalsGroup?.textContent).toContain(formattedMoney(58.65, 'EUR'));
+  });
+
+  it('renders water detail fallbacks when optional water fields are missing', () => {
+    const { fixture, element } = create('7');
+    httpMock.expectOne('/api/v1/invoices/7').flush(
+      detail({
+        supplierCode: 'AQUALIA',
+        invoiceType: 'WATER',
+        waterDetail: waterDetail({
+          billingPeriodLabel: undefined,
+          meterNumber: undefined,
+          caliber: undefined,
+          maxFlowM3h: undefined,
+          meterType: undefined,
+          previousReading: undefined,
+          previousReadingDate: undefined,
+          currentReading: undefined,
+          currentReadingDate: undefined,
+          consumptionM3: undefined,
+          readingType: undefined,
+          billedDays: undefined,
+          tariff: undefined,
+          category: undefined,
+          mainActivity: undefined,
+          users: undefined,
+          averageDailyConsumptionM3: undefined,
+          averageDailyAmount: undefined,
+        }),
+      }),
+    );
+    fixture.detectChanges();
+
+    const water = element.querySelector(
+      'section[aria-labelledby="invoice-water-title"]',
+    );
+    expect(water).not.toBeNull();
+    expect(
+      Array.from(water?.querySelectorAll('.app-invoice-detail-page__field dd') ?? []).filter(
+        (value) => value.textContent?.trim() === '—',
+      ),
+    ).toHaveLength(18);
   });
 
   it('shows an empty state when the invoice has no lines', () => {

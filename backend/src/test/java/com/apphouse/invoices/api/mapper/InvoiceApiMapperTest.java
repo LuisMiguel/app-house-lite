@@ -6,6 +6,7 @@ import com.apphouse.invoices.api.dto.InvoiceDetailResponse;
 import com.apphouse.invoices.api.dto.InvoiceLineResponse;
 import com.apphouse.invoices.api.dto.InvoicePageResponse;
 import com.apphouse.invoices.api.dto.InvoiceSummaryResponse;
+import com.apphouse.invoices.api.dto.WaterInvoiceDetailResponse;
 import com.apphouse.invoices.domain.model.Invoice;
 import com.apphouse.invoices.domain.model.InvoiceDetail;
 import com.apphouse.invoices.domain.model.InvoiceLine;
@@ -13,6 +14,7 @@ import com.apphouse.invoices.domain.model.InvoiceLineType;
 import com.apphouse.invoices.domain.model.InvoicePage;
 import com.apphouse.invoices.domain.model.InvoiceSupplier;
 import com.apphouse.invoices.domain.model.InvoiceType;
+import com.apphouse.invoices.domain.model.WaterInvoiceDetail;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -38,10 +40,12 @@ class InvoiceApiMapperTest {
         assertThat(summary.supplierCode()).isEqualTo("IBERDROLA");
         assertThat(summary.invoiceType()).isEqualTo("ELECTRICITY");
         assertThat(summary.invoiceNumber()).isEqualTo("INV-1");
+        assertThat(summary.documentNumber()).isEqualTo("DOC-1");
         assertThat(summary.issueDate()).isEqualTo(ISSUE_DATE);
         assertThat(summary.billingPeriodStart()).isEqualTo(LocalDate.of(2026, 10, 22));
         assertThat(summary.billingPeriodEnd()).isEqualTo(LocalDate.of(2026, 11, 22));
         assertThat(summary.totalAmount()).isEqualByComparingTo("65.07");
+        assertThat(summary.paymentTotalAmount()).isEqualByComparingTo("68.40");
         assertThat(summary.currency()).isEqualTo("EUR");
         assertThat(page.content()).hasSize(1);
         assertThat(page.page()).isEqualTo(1);
@@ -59,11 +63,16 @@ class InvoiceApiMapperTest {
                 7L,
                 InvoiceLineType.VAT,
                 "IVA",
+                null,
                 new BigDecimal("31"),
                 "%",
                 new BigDecimal("0.163604"),
                 new BigDecimal("21"),
+                new BigDecimal("53.76"),
+                new BigDecimal("21"),
                 new BigDecimal("11.29"),
+                new BigDecimal("11.29"),
+                new BigDecimal("65.07"),
                 LocalDate.of(2026, 11, 22),
                 3);
 
@@ -75,6 +84,9 @@ class InvoiceApiMapperTest {
         assertThat(detail.supplierCode()).isEqualTo("IBERDROLA");
         assertThat(detail.invoiceType()).isEqualTo("ELECTRICITY");
         assertThat(detail.invoiceNumber()).isEqualTo("INV-1");
+        assertThat(detail.documentNumber()).isEqualTo("DOC-1");
+        assertThat(detail.issuerName()).isEqualTo("IBERDROLA CLIENTES");
+        assertThat(detail.issuerTaxId()).isEqualTo("A12345678");
         assertThat(detail.holderName()).isEqualTo("TITULAR");
         assertThat(detail.supplyAddress()).isEqualTo("DIRECCION");
         assertThat(detail.contractedPlan()).isEqualTo("PLAN");
@@ -92,25 +104,67 @@ class InvoiceApiMapperTest {
         assertThat(detail.servicesOtherAmount()).isEqualByComparingTo("8.94");
         assertThat(detail.vatAmount()).isEqualByComparingTo("11.29");
         assertThat(detail.totalAmount()).isEqualByComparingTo("65.07");
+        assertThat(detail.paymentTotalAmount()).isEqualByComparingTo("68.40");
         assertThat(detail.currency()).isEqualTo("EUR");
         assertThat(detail.createdAt()).isEqualTo(CREATED_AT);
+        assertThat(detail.waterDetail()).isNull();
         assertThat(detail.lines()).hasSize(1);
         InvoiceLineResponse lineResponse = detail.lines().get(0);
         assertThat(lineResponse.id()).isEqualTo(11L);
         assertThat(lineResponse.invoiceId()).isEqualTo(7L);
         assertThat(lineResponse.lineType()).isEqualTo("VAT");
         assertThat(lineResponse.concept()).isEqualTo("IVA");
+        assertThat(lineResponse.limitQuantity()).isNull();
         assertThat(lineResponse.quantity()).isEqualByComparingTo("31");
         assertThat(lineResponse.unit()).isEqualTo("%");
         assertThat(lineResponse.unitPrice()).isEqualByComparingTo("0.163604");
         assertThat(lineResponse.discountPercent()).isEqualByComparingTo("21");
+        assertThat(lineResponse.taxBaseAmount()).isEqualByComparingTo("53.76");
+        assertThat(lineResponse.vatRate()).isEqualByComparingTo("21");
+        assertThat(lineResponse.vatAmount()).isEqualByComparingTo("11.29");
         assertThat(lineResponse.amount()).isEqualByComparingTo("11.29");
+        assertThat(lineResponse.totalAmount()).isEqualByComparingTo("65.07");
         assertThat(lineResponse.periodEndDate()).isEqualTo(LocalDate.of(2026, 11, 22));
         assertThat(lineResponse.sortOrder()).isEqualTo(3);
         assertThat(new InvoiceDetailResponse(
                 null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null).lines())
+                null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null).lines())
                 .isEmpty();
+    }
+
+    @Test
+    void mapsWaterDetailWithAllFieldsAndBlankLines() {
+        WaterInvoiceDetail water = new WaterInvoiceDetail(
+                "263 JULIO / SEPTIEMBRE 2026", "H22VA000001", "13", new BigDecimal("2.5"),
+                "INDIVIDUAL NORMAL", new BigDecimal("10"), LocalDate.of(2026, 5, 18),
+                new BigDecimal("20"), LocalDate.of(2026, 8, 13), new BigDecimal("10"), "REAL",
+                87, "DOMESTICA", "UNICA", "DOMESTICA", 1, new BigDecimal("0.32"),
+                new BigDecimal("0.78"));
+        InvoiceDetailResponse detail = mapper.toDetailResponse(
+                new InvoiceDetail(invoice(8L), null, water));
+
+        assertThat(detail.lines()).isEmpty();
+        WaterInvoiceDetailResponse response = detail.waterDetail();
+        assertThat(response).isNotNull();
+        assertThat(response.billingPeriodLabel()).isEqualTo("263 JULIO / SEPTIEMBRE 2026");
+        assertThat(response.meterNumber()).isEqualTo("H22VA000001");
+        assertThat(response.caliber()).isEqualTo("13");
+        assertThat(response.maxFlowM3h()).isEqualByComparingTo("2.5");
+        assertThat(response.meterType()).isEqualTo("INDIVIDUAL NORMAL");
+        assertThat(response.previousReading()).isEqualByComparingTo("10");
+        assertThat(response.previousReadingDate()).isEqualTo(LocalDate.of(2026, 5, 18));
+        assertThat(response.currentReading()).isEqualByComparingTo("20");
+        assertThat(response.currentReadingDate()).isEqualTo(LocalDate.of(2026, 8, 13));
+        assertThat(response.consumptionM3()).isEqualByComparingTo("10");
+        assertThat(response.readingType()).isEqualTo("REAL");
+        assertThat(response.billedDays()).isEqualTo(87);
+        assertThat(response.tariff()).isEqualTo("DOMESTICA");
+        assertThat(response.category()).isEqualTo("UNICA");
+        assertThat(response.mainActivity()).isEqualTo("DOMESTICA");
+        assertThat(response.users()).isEqualTo(1);
+        assertThat(response.averageDailyConsumptionM3()).isEqualByComparingTo("0.32");
+        assertThat(response.averageDailyAmount()).isEqualByComparingTo("0.78");
     }
 
     private static Invoice invoice(Long id) {
@@ -120,6 +174,9 @@ class InvoiceApiMapperTest {
                 InvoiceSupplier.IBERDROLA,
                 InvoiceType.ELECTRICITY,
                 "INV-1",
+                "DOC-1",
+                "IBERDROLA CLIENTES",
+                "A12345678",
                 "TITULAR",
                 "DIRECCION",
                 "PLAN",
@@ -137,6 +194,7 @@ class InvoiceApiMapperTest {
                 new BigDecimal("8.94"),
                 new BigDecimal("11.29"),
                 new BigDecimal("65.07"),
+                new BigDecimal("68.40"),
                 "EUR",
                 1L,
                 2L,
