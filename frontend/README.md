@@ -661,7 +661,10 @@ relativas al mismo origen.
   estado y cookie `XSRF-TOKEN` en `desktop-chromium` y `mobile-chromium`: navegación desde el
   menú, listado en tabla/tarjetas, filtros por cuenta y estado, alta inactiva con aviso y guía,
   validaciones (sin criterios, longitudes, regex inválida/larga, periodicidad mínima), procesador
-  ausente en edición, vista previa paginada desde listado y edición sin `snippet`,
+  ausente en edición, contraseña de procesador (alta opcional sin exponer el secreto, edición con
+  estado «Configurada»/«Sin configurar» sin rellenar la contraseña, conservar sin enviar campos,
+  sustituir, conflicto entre contraseña nueva y eliminar y borrado con `clearProcessorPassword`,
+  respuestas solo con `hasProcessorPassword`), vista previa paginada desde listado y edición sin `snippet`,
   activar/desactivar con CSRF, nombre duplicado y criterios idénticos con otro nombre, conflicto
   optimista con recarga y segundo guardado, borrado con y sin histórico, `READER` sin acciones,
   sin rol en `mail-filters` → `/forbidden` y menú oculto, `404` → `/not-found`, enlace a
@@ -772,8 +775,15 @@ borrado de facturas.
   `FEATURE_TRANSLATION_FILES`), clave `menu.invoices` en `menu.json` y textos `mailFilters.form.password*`
   en `mail-filters.json`; `translation-catalog.spec.ts` cubre las claves nuevas en `es`/`en`.
 - **Accesibilidad y responsive**: etiquetas `aria-label` en filtros, tabla, tarjetas, paginador y
-  enlaces; tabla con cabecera de sección; sin desbordamiento horizontal a 360 px; la e2e
-  `e2e/invoices.spec.ts` cubre escritorio/móvil, axe y 360 px (tanda 4).
+  enlaces; tabla con cabecera de sección; sin desbordamiento horizontal a 360 px; los contenedores
+  de líneas con scroll horizontal son enfocables por teclado (`tabindex="0"`).
+  `e2e/invoices.spec.ts` simula `GET /api/v1/auth/me`, `GET /api/v1/me/modules` (`ADMIN`, `READER`,
+  `NO_ACCESS` y anónimo) y `/api/v1/invoices*` en `desktop-chromium` y `mobile-chromium`: listado
+  paginado (tabla/tarjetas), filtros por proveedor, número y rango de fechas con validación y vacío
+  filtrado, paginación de servidor, detalle con cabecera y líneas agrupadas, vacío de líneas, `404`
+  en listado y detalle (id inexistente o no numérico), estados de carga, vacío y error con reintento,
+  roles (`READER`/`ADMIN`, sin módulo → `/forbidden` con menú oculto, anónimo → `/login`), axe sin
+  violaciones graves/críticas, 360 px sin desbordamiento y sin sesión en web storage.
 - **Limitaciones**: solo facturas de electricidad de Iberdrola (`IBERDROLA`/`ELECTRICITY`); sin
   OCR (los PDF escaneados no generan factura); sin edición, borrado ni importación manual; sin
   retención propia en esta historia; la contraseña de PDF cifrado se configura en el filtro de
