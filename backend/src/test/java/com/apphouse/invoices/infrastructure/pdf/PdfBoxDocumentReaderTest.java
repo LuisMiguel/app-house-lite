@@ -2,12 +2,19 @@ package com.apphouse.invoices.infrastructure.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.apphouse.invoices.domain.model.AqualiaInvoiceParseResult;
 import com.apphouse.invoices.domain.model.IberdrolaInvoiceParseResult;
 import com.apphouse.invoices.domain.model.Invoice;
+import com.apphouse.invoices.domain.model.InvoiceDraft;
+import com.apphouse.invoices.domain.model.InvoiceLineType;
+import com.apphouse.invoices.domain.model.InvoiceType;
 import com.apphouse.invoices.domain.model.PdfReadResult;
 import com.apphouse.invoices.domain.model.PdfReadStatus;
 import com.apphouse.invoices.domain.model.PdfTextLine;
+import com.apphouse.invoices.domain.model.WaterInvoiceDetail;
+import com.apphouse.invoices.domain.service.AqualiaBillParser;
 import com.apphouse.invoices.domain.service.IberdrolaBillParser;
+import java.time.LocalDate;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,6 +70,91 @@ class PdfBoxDocumentReaderTest {
         assertThat(invoice.contractNumber()).isEqualTo("423025599");
         assertThat(invoice.totalAmount()).isEqualByComparingTo("65.07");
         assertThat(parsed.lines()).hasSize(15);
+    }
+
+    @Test
+    void readsAnonymizedAqualiaFixtureAndFeedsTheAqualiaParser() throws Exception {
+        byte[] fixture = readAqualiaFixture();
+
+        PdfReadResult result = reader.read(fixture, null);
+
+        assertThat(result.status()).isEqualTo(PdfReadStatus.READY);
+        assertThat(result.lines()).isNotEmpty();
+        assertThat(result.lines()).extracting(PdfTextLine::page).contains(1, 2);
+        String text = result.lines().stream().map(PdfTextLine::text)
+                .reduce("", (a, b) -> a + "\n" + b);
+        assertThat(text).contains("FCC Aqualia, S.A.");
+        assertThat(text).contains("TITULAR ANONIMO DE PRUEBA");
+
+        AqualiaInvoiceParseResult parsed = new AqualiaBillParser().parse(result.lines());
+        assertThat(parsed.isSuccess()).isTrue();
+        assertThat(parsed.document().invoices()).hasSize(2);
+        InvoiceDraft waterDraft = parsed.document().invoices().get(0);
+        Invoice water = waterDraft.invoice();
+        assertThat(water.type()).isEqualTo(InvoiceType.WATER);
+        assertThat(water.invoiceNumber()).isEqualTo("00000000U0000001");
+        assertThat(water.documentNumber()).isEqualTo("00000000P0000001");
+        assertThat(water.issuerName()).isEqualTo("FCC Aqualia, S.A.");
+        assertThat(water.issuerTaxId()).isEqualTo("A00000001");
+        assertThat(water.holderName()).isEqualTo("TITULAR ANONIMO DE PRUEBA");
+        assertThat(water.supplyAddress())
+                .isEqualTo("CALLE EJEMPLO 135, Ejemplo 28000 Madrid");
+        assertThat(water.contractNumber()).isEqualTo("99999-1/1 - 000000");
+        assertThat(water.issueDate()).isEqualTo(LocalDate.of(2026, 9, 18));
+        assertThat(water.billedDays()).isEqualTo(87);
+        assertThat(water.vatAmount()).isEqualByComparingTo("2.54");
+        assertThat(water.totalAmount()).isEqualByComparingTo("24.40");
+        assertThat(water.paymentTotalAmount()).isEqualByComparingTo("68.40");
+        WaterInvoiceDetail detail = waterDraft.waterDetail();
+        assertThat(detail).isNotNull();
+        assertThat(detail.billingPeriodLabel())
+                .isEqualTo("263 JULIO / SEPTIEMBRE 2026");
+        assertThat(detail.meterNumber()).isEqualTo("H22VA000001");
+        assertThat(detail.caliber()).isEqualTo("13");
+        assertThat(detail.maxFlowM3h()).isEqualByComparingTo("2.5");
+        assertThat(detail.meterType()).isEqualTo("INDIVIDUAL NORMAL");
+        assertThat(detail.previousReading()).isEqualByComparingTo("0");
+        assertThat(detail.previousReadingDate()).isEqualTo(LocalDate.of(2026, 5, 18));
+        assertThat(detail.currentReading()).isEqualByComparingTo("0");
+        assertThat(detail.currentReadingDate()).isEqualTo(LocalDate.of(2026, 8, 13));
+        assertThat(detail.consumptionM3()).isEqualByComparingTo("0");
+        assertThat(detail.readingType()).isEqualTo("REAL");
+        assertThat(detail.billedDays()).isEqualTo(87);
+        assertThat(detail.tariff()).isEqualTo("DOMESTICA");
+        assertThat(detail.category()).isEqualTo("UNICA");
+        assertThat(detail.mainActivity()).isEqualTo("DOMÉSTICA");
+        assertThat(detail.users()).isEqualTo(1);
+        assertThat(detail.averageDailyConsumptionM3()).isEqualByComparingTo("0");
+        assertThat(detail.averageDailyAmount()).isEqualByComparingTo("0.78");
+        assertThat(waterDraft.lines()).extracting(line -> line.lineType()).containsExactly(
+                InvoiceLineType.WATER_CONSUMPTION,
+                InvoiceLineType.METER_CANON,
+                InvoiceLineType.SUPPLY_CONNECTION,
+                InvoiceLineType.WATER_SUBTOTAL,
+                InvoiceLineType.WATER_VAT,
+                InvoiceLineType.WATER_TOTAL,
+                InvoiceLineType.TOTAL_TO_PAY);
+        assertThat(waterDraft.lines().get(0).limitQuantity()).isEqualByComparingTo("15");
+        assertThat(waterDraft.lines().get(0).quantity()).isEqualByComparingTo("15");
+        assertThat(waterDraft.lines().get(0).unitPrice()).isEqualByComparingTo("1.2433");
+        assertThat(waterDraft.lines().get(0).amount()).isEqualByComparingTo("18.65");
+        assertThat(waterDraft.lines().get(6).amount()).isEqualByComparingTo("68.40");
+
+        InvoiceDraft wasteDraft = parsed.document().invoices().get(1);
+        Invoice waste = wasteDraft.invoice();
+        assertThat(waste.type()).isEqualTo(InvoiceType.WASTE);
+        assertThat(waste.invoiceNumber()).isEqualTo("00000000U0000002");
+        assertThat(waste.documentNumber()).isEqualTo("00000000P0000001");
+        assertThat(waste.issuerName()).isEqualTo("Excmo. Ayto. de Ejemplo");
+        assertThat(waste.issuerTaxId()).isEqualTo("P0000000A");
+        assertThat(waste.totalAmount()).isEqualByComparingTo("44.00");
+        assertThat(waste.vatAmount()).isEqualByComparingTo("0");
+        assertThat(waste.paymentTotalAmount()).isEqualByComparingTo("68.40");
+        assertThat(wasteDraft.waterDetail()).isNull();
+        assertThat(wasteDraft.lines()).extracting(line -> line.lineType()).containsExactly(
+                InvoiceLineType.WASTE_COLLECTION, InvoiceLineType.WASTE_TOTAL);
+        assertThat(wasteDraft.lines().get(0).vatRate()).isEqualByComparingTo("0");
+        assertThat(wasteDraft.lines().get(0).amount()).isEqualByComparingTo("44.00");
     }
 
     @Test
@@ -164,6 +256,14 @@ class PdfBoxDocumentReaderTest {
         try (InputStream stream = PdfBoxDocumentReaderTest.class
                 .getResourceAsStream("/invoices/iberdrola-sample-anonymized.pdf")) {
             assertThat(stream).as("fixture PDF anonimizado").isNotNull();
+            return stream.readAllBytes();
+        }
+    }
+
+    private static byte[] readAqualiaFixture() throws IOException {
+        try (InputStream stream = PdfBoxDocumentReaderTest.class
+                .getResourceAsStream("/invoices/aqualia-sample-anonymized.pdf")) {
+            assertThat(stream).as("fixture PDF anonimizado de Aqualia").isNotNull();
             return stream.readAllBytes();
         }
     }
