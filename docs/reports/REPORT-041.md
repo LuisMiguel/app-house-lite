@@ -17,31 +17,33 @@
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-041.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-041.md` (ADR-032) · PR #35 / rama `feature/hist-041-aqualia-invoices` · Commit medido: `df6f900` · Iteraciones: dev 4 tandas, devops 1, verify pendiente, review pendiente
+Origen: `docs/backlog/HIST-041.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-041.md` (ADR-032) · PR #35 / rama `feature/hist-041-aqualia-invoices` · Commit medido: `8647e72` (código en `df6f900`) · Iteraciones: dev 4 tandas, devops 1, verify 1, review pendiente
 
 ## Gates
 
 | # | Gate | Resultado | Fuente / evidencia | Medido en commit |
 |---|---|---|---|---|
-| 1 | Compila | pendiente | `verify` | — |
-| 2 | Pruebas (ejecutadas / fallidas) | pendiente | `verify` | — |
-| 3 | Cobertura nuevo-modificado (global: informativa) | pendiente | `verify` | — |
-| 4 | Duplicación | pendiente | `verify` | — |
-| 5 | Criterios de aceptación | pendiente | `verify` | — |
-| 6 | Secretos | pendiente (medido en Operación: 0 secretos) | `verify` + `devops` (sección Operación) | `df6f900` |
-| 7 | Vulnerabilidades críticas | pendiente (medido en Operación: 0 en OSV) | `verify` + `devops` (sección Operación) | `df6f900` |
-| 8 | Seguridad de código | pendiente | `verify` | — |
+| 1 | Compila | ✅ | Backend `./mvnw verify` BUILD SUCCESS; frontend `npm run build:prod` exit 0, `npm run lint` exit 0 y `npm run api:check` OK (145 ficheros) | `8647e72` (`df6f900`) |
+| 2 | Pruebas (ejecutadas / fallidas) | ✅ | Backend `mvn verify` 1262 ejecutadas, 0 fallidas/errores/omitidas; frontend `npm run test:ci` 866/866 en 85 ficheros; Playwright `e2e/invoices.spec.ts` 20/20 (10 × desktop/mobile) | `8647e72` |
+| 3 | Cobertura nuevo-modificado (global: informativa) | ✅ | Backend Sonar new coverage 93.5 % (líneas 96.5 %); `scripts/jacoco-coverage.py --base 52ec406` nivel clase 93.8 % (1811/1931); global 96.6 %. Frontend Sonar new coverage 96.4 % (líneas 97.7 %); v8 global líneas 97.94 % (`features/invoices` 99.37 %) | `8647e72` |
+| 4 | Duplicación | ✅ | Sonar API: backend new 0.41 % / global 1.0 %; frontend new 0.41 % / global 1.1 % (umbral ≤5 %). Quality gate ERROR solo por `new_violations` (ver VAL-031) | `8647e72` |
+| 5 | Criterios de aceptación | ✅ | 13/13 con evidencia (detalle abajo) | `8647e72` |
+| 6 | Secretos | ✅ | `scripts/secret-scan.py --base 52ec406`: 0 `.env` versionados, 0 secretos confirmados por token, 0 lint, 4 «a revisar» que son constantes de motivo y un centinela de test; Sonar security hotspots 0 en ambos proyectos; configuración solo con `${VARIABLE}` | `8647e72` |
+| 7 | Vulnerabilidades críticas | ✅ | OSV (`scripts/osv-check.py /tmp/041/deps.txt`): 185 coordenadas, control log4j-core 2.14.1 → 8 avisos, 0 vulnerabilidades; `npm audit`: 0 critical, 0 high, 16 moderate (preexistente; manifiestos sin cambios) | `8647e72` |
+| 8 | Seguridad de código | ✅ | Validación en `InvoiceQuery.java:24-55`/`InvoiceController.java:93-99`, escape LIKE `InvoiceSpecifications.java:33-45,59-64`, errores centralizados (`GlobalExceptionHandler` + interceptor Angular), logs solo ids/estado/motivo (`PdfInvoiceProcessingSupport.java:58-98`), `toString` saneado, DTOs sin `source_*`, pruebas de logs/respuestas/auditoría (`InvoiceProcessingIntegrationTest.java:571,881`) | `8647e72` |
 | 9 | Regresión (Bugfix) | n.a. | Loop Feature | — |
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
-| 11 | Documentación | pendiente | `verify` | — |
-| 12 | Operación | ✅ | `devops` en `dind`; ver sección Operación | `df6f900` |
-| 13 | Trazabilidad | pendiente | `review` | — |
+| 11 | Documentación | ✅ | `git diff --stat 52ec406..HEAD`: `backend/README.md` +100/-8, `frontend/README.md` +72/-39, `docs/api/openapi.json` +117/-2, `docs/api/error-codes.md` +28; `grep` confirma AQUALIA_WATER_BILL, V18, `water_invoice_detail`, `documentNumber`, `waterDetail`, `paymentTotalAmount`; `npm run api:check` OK | `8647e72` |
+| 12 | Operación | ✅ | `devops` en `dind` medido en `df6f900`; `git diff --stat df6f900..HEAD` de ficheros de despliegue/dependencias/config/CI vacío | `df6f900` / `8647e72` |
+| 13 | Trazabilidad | pendiente | `review` (cadena origen → DESIGN/ADR → commits → tests → REPORT → PR #35) | — |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | — | — | Sin hallazgos `DEP-` abiertos en Operación | — |
+| VAL-031 | Media | 8 avisos Sonar nuevos en código HIST-041 (quality gate en ERROR por `new_violations`): `AqualiaBillParser.java:38,40,42,44,765` (S8786, regex con backtracking superlineal) y `:39,41` (S5866, falta flag Unicode); `InvoicePdfTextSupport.java:40` (S5866). Sin impacto funcional observado: entrada de una línea de PDF ya normalizada sin acentos | Planificada (deuda técnica): simplificar las regex y usar `Pattern.UNICODE_CASE`/`UNICODE_CHARACTER_CLASS`; no bloquea |
+| VAL-032 | Baja | `npm audit`: 16 avisos moderate (p. ej. `glob`), 0 high/critical; `package.json`/`package-lock.json` sin cambios frente a `52ec406`, preexistente | Planificada: actualizar dependencias transitivas en un `chore` aparte |
 
 ## Riesgos abiertos y excepciones
 
@@ -114,8 +116,37 @@ Limpieza: `docker compose -p hist041fresh --env-file /tmp/041/compose-vars.txt d
 
 ## Detalle de verificación (solo valores medidos)
 
-Pendiente de `verify` y `review`.
+Medido en `8647e72` (código idéntico a `df6f900`; el commit `8647e72` solo añade la sección Operación al REPORT).
+
+### Compilación, pruebas y cobertura
+- Backend: `./mvnw -B -ntp -l /tmp/041/mvn-verify2.log verify` → BUILD SUCCESS (03:38), 1262 tests, 0 fallos/errores/omitidos, JaCoCo `All coverage checks have been met`. `python3 scripts/jacoco-coverage.py --base 52ec406` → nuevo/modificado (nivel clase) 93.8 % (1811/1931), global 96.6 % (9503/9838); AqualiaBillParser 88.0 %, InvoicePersistenceAdapter 78.9 % (clase), PdfInvoiceProcessingSupport 94.7 %.
+- Frontend: `npm run lint` exit 0; `npm run api:check` → «OK: cliente OpenAPI sincronizado… (145 ficheros)»; `npm run test:ci` → 85 ficheros, 866/866 tests, 51.15 s; `npm run build:prod` exit 0. Cobertura v8: líneas 97.94 % global, `features/invoices` 99.37 % líneas / 99.5 % sentencias / 95.47 % ramas. Nota honesta: `npm run verify` completo se intentó 5 veces; con carga del host 30–79 (otros procesos del entorno) abortó por `ENOMEM` y timeouts de 5 s en tests ajenos a `invoices`; los cuatro pasos que lo componen pasaron por separado en el mismo commit (logs `/tmp/041/frontend-*.log`).
+- Playwright: `npx playwright test e2e/invoices.spec.ts` → 20/20 (10 tests × `desktop-chromium` y `mobile-chromium` a 360 px), 1.9 min.
+- SonarQube (`mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar` para `app-house-backend` y `sonar-scanner` para `app-house-lite-frontend`, con `-Dsonar.working.directory=/tmp/041/...`; leído por MCP `sonarqube`): backend `new_coverage` 93.5 %, `new_line_coverage` 96.5 %, `new_duplicated_lines_density` 0.41 %, global 1.0 %, hotspots 0; frontend `new_coverage` 96.4 %, `new_line_coverage` 97.7 %, `new_duplicated_lines_density` 0.41 %, global 1.1 %, hotspots 0. Complejidad informativa: backend 3781, frontend 2590.
+
+### Criterios de aceptación (HIST-041)
+1. `mvn verify` y pasos de `npm run verify` verdes; cobertura nuevo/modificado ≥80 % en backend (93.5 % Sonar / 93.8 % JaCoCo clase) y frontend (96.4 % Sonar; `features/invoices` 99.37 %).
+2. `AQUALIA_WATER_BILL` registrado y con motivos estables: `InvoicesConfigurationTest.java:33`, `AqualiaWaterBillProcessorTest.java:84-401`, `InvoiceProcessingIntegrationTest.java:211,330,427,503,536,571`.
+3. Extracción completa del fixture anonimizado: `AqualiaBillParserTest.java:28-146` (titular, dirección+población, contrato, documento, periodo, fecha, contador, calibre, caudal, tipo, lecturas/fechas, consumo, días, tarifa, categoría, actividad, usuarios, medias, emisores/CIF, números, importes). Fixture `backend/src/test/resources/invoices/aqualia-sample-anonymized.pdf` leído en `PdfBoxDocumentReaderTest.java:76`.
+4. Bloques y conceptos con impuestos, IVA exento: `AqualiaBillParserTest.java:92-145` (`limitQuantity`, `quantity`, `unitPrice`, `taxBaseAmount`, `vatRate`, `vatAmount`, `totalAmount`; basura con `vatRate=0`, `vatAmount=0`).
+5. Totalidades incoherentes: `AqualiaBillParserTest.java:213,224,236` y `InvoiceProcessingIntegrationTest.java:536` (no persiste nada parcial).
+6. Dos filas `invoice`, detalle de agua, líneas, idempotencia y fallo aislado: `InvoiceProcessingIntegrationTest.java:330-424,503`, `InvoicePersistenceIntegrationTest.java:344,466,511,563`.
+7. Migración `V18` y `ddl-auto=validate`: `FlywayMigrationsIntegrationTest.java:736-891` (columnas nullables, checks ampliados, `water_invoice_detail`, datos Iberdrola preservados); suite de integración con PostgreSQL y `validate`.
+8. API `GET /api/v1/invoices?supplier=AQUALIA&documentNumber=…` y detalle con `waterDetail`/importes fiscales: `InvoiceApiIntegrationTest.java:492-587`, `InvoiceControllerTest.java:45,81`, `InvoiceApiMapperTest.java:32,59,137`; OpenAPI y cliente sincronizados (`api:check` OK).
+9. Pantalla e i18n: `invoices-page.component.spec.ts:208`, `invoice-detail-page.component.spec.ts:268`, `invoice.spec.ts:145-576`, catálogos `public/i18n/{es,en}/invoices.json` + `errors.json`; estados/roles/404/a11y en Playwright.
+10. Pruebas backend de cifrado (correcto/incorrecto/ausente/sin contraseña de filtro), ids, roles, alcance y ausencia de datos sensibles: `AqualiaWaterBillProcessorTest.java:161-386`, `InvoiceProcessingIntegrationTest.java:427,571`, `InvoiceApiIntegrationTest.java:190,207`.
+11. Frontend unitario + Playwright escritorio/móvil con API simulada, lista/detalle Aqualia, filtros, documento, dos facturas, bloques/conceptos, roles, 404, axe y 360 px sin desbordamiento: `frontend/e2e/invoices.spec.ts:921-1100` (20/20 ejecutados); specs unitarios `invoice*.spec.ts` e `invoices-page.component.spec.ts`.
+12. READMEs y OpenAPI al día (ver gate 11); secretos 0 (ver gate 6).
+13. Operación validada por `devops` en `dind` (`df6f900`) y ficheros de despliegue sin cambios hasta `8647e72`: `git diff --stat df6f900..HEAD -- docker-compose.yml backend/Dockerfile frontend/Dockerfile backend/.dockerignore frontend/.dockerignore backend/pom.xml frontend/package.json frontend/package-lock.json backend/src/main/resources/application.yml .github` vacío.
+
+### Seguridad y estándares
+- Secretos: `python3 scripts/secret-scan.py --base 52ec406` → 0 ficheros `.env` versionados, 0 secretos confirmados, 0 lint, 4 «a revisar» que son literales de motivos (`AqualiaInvoiceFailureReasons.java:14-16`) y el centinela `AqualiaWaterBillProcessorTest.java:61`. `docker-compose.yml:22,25,31,40,137` y `backend/src/main/resources/application.yml:7,20,33,85,87` solo interpolan variables de entorno. Sonar hotspots 0.
+- Dependencias: `./mvnw -B -ntp dependency:list -DoutputFile=/tmp/041/deps.txt` + `python3 scripts/osv-check.py /tmp/041/deps.txt` → 185 coordenadas, control `log4j-core:2.14.1` con 8 avisos, 0 vulnerabilidades. `npm audit`: 0 critical, 0 high, 16 moderate (VAL-032); manifiestos sin cambios frente a `52ec406`.
+- Código: validación de longitud/página/fechas en `InvoiceQuery.java:24-55` y `InvoiceController.java:93-99`; LIKE escapado en `InvoiceSpecifications.java:33-45,59-64`; errores centralizados (`GlobalExceptionHandler` existente + `SKIP_ERROR_INTERCEPTOR`/interceptor Angular); logs de procesador solo con `filterId/messageId/attachmentId/status/reason` (`PdfInvoiceProcessingSupport.java:58-98`); `toString` sin datos personales/importes (`Invoice.java:129`, `InvoiceLine.java:86`, `WaterInvoiceDetail.java:60`, `AqualiaInvoiceParseResult.java:47`); `InvoiceDetailResponse` sin `source_*`; pruebas de no exposición en logs/respuestas/auditoría.
+- Estándares Spring/Angular/Git: DTOs, constructor injection, `@RestControllerAdvice` global, standalone + signals + Reactive Forms, errores centralizados, rama `feature/hist-041-*` y commits `tipo: … (HIST-041)`; sin `any`/`console.log`/`TODO` en el diff de `invoices`.
+- Sonar (informativo): 8 avisos nuevos en código HIST-041 → VAL-031 (Media); los otros 2 «new» que cuentan para `new_violations` y `new_vulnerabilities` son preexistentes y fuera del diff (`SecurityConfiguration.java:121` S3330, creado 2026-12-22; `ProcessorPasswordTest.java:63` S5863, 2026-12-30; frontend `transloco-testing.ts:873` S2068, línea no modificada).
 
 ## Historial
 
 - it.1 (2026-12-31): devops 1: gate 12 cumplido en `dind` con `df6f900` (sin cambios de despliegue, dependencias ni variables; versiones fijadas, backend reproducible bit a bit, `V18` fresca y sobre esquema `V17`, `ddl-auto=validate`, healthy, recuperación y ausencia de secretos); sin hallazgos `DEP-`.
+- it.2 (2026-12-31): verify 1 sobre `8647e72`: gates 1–8 y 11 cumplidos (backend 1262 tests y frontend 866 tests verdes, Playwright 20/20, cobertura nuevo/modificado 93.5 % backend / 96.4 % frontend en Sonar, duplicación ≤0.41 % nuevo, secretos 0, OSV 0 vulnerabilidades y `npm audit` 0 críticas/altas, documentación al día); gate 12 válido (`devops` sin diff en ficheros de despliegue); 2 hallazgos Media/Baja (VAL-031, VAL-032); sin Críticos/Altos.
