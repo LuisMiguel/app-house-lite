@@ -824,7 +824,7 @@
           "mail-filters"
         ],
         "summary": "Modificar un filtro de correo",
-        "description": "Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
+        "description": "Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. La contraseña de procesado omitida o vacía conserva la actual, una cadena no vacía la sustituye y clearProcessorPassword=true la elimina; enviar ambas a la vez es 400 VALIDATION_ERROR. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
         "operationId": "update_2",
         "parameters": [
           {
@@ -2342,7 +2342,7 @@
           "mail-filters"
         ],
         "summary": "Crear un filtro de correo",
-        "description": "Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
+        "description": "Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. La contraseña de procesado es opcional, de solo escritura y se guarda cifrada; nunca se devuelve en la respuesta. Requiere rol ADMIN sobre el módulo 'mail-filters'.",
         "operationId": "create_1",
         "parameters": [
           {
@@ -4321,6 +4321,188 @@
         ]
       }
     },
+    "/api/v1/invoices": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Listar facturas visibles",
+        "description": "Devuelve las facturas del módulo en el subárbol visible del actor, ordenadas por fecha de emisión descendente y luego por id descendente. Admite filtros opcionales por proveedor, número de factura parcial insensible a mayúsculas y rango inclusivo de fecha de emisión. Requiere rol READER o ADMIN sobre el módulo 'invoices'.",
+        "operationId": "list_5",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "supplier",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de facturas visibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación, fecha o filtros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado o usuario no aprobado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Módulo inaccesible o actor sin alcance de grupos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/invoices/{id}": {
+      "get": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Consultar una factura",
+        "description": "Devuelve la cabecera y las líneas ordenadas de una factura si pertenece al subárbol visible del actor; si no existe o queda fuera responde 404. Requiere rol READER o ADMIN sobre el módulo 'invoices'.",
+        "operationId": "get_5",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Factura encontrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador de factura inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado o usuario no aprobado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Factura inexistente, fuera del subárbol visible o módulo inaccesible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
     "/api/v1/groups/{id}/users": {
       "get": {
         "tags": [
@@ -4506,7 +4688,7 @@
         ],
         "summary": "Consultar registros de auditoría",
         "description": "Devuelve los registros de auditoría paginados y ordenados por fecha e id descendentes. Admiten filtros opcionales por actor (userId), código de acción exacto y rango inclusivo de fechas ISO-8601. Requiere rol READER o ADMIN sobre el módulo 'access-logs'; cada actor solo ve los registros cuyo grupo está en su subárbol y los registros sin grupo solo los ve el alcance que incluye la raíz.",
-        "operationId": "list_5",
+        "operationId": "list_6",
         "parameters": [
           {
             "name": "userId",
@@ -4628,7 +4810,7 @@
         ],
         "summary": "Consultar eventos de acceso",
         "description": "Devuelve los eventos de acceso paginados y ordenados por fecha e id descendentes. Admiten filtros opcionales por usuario, tipo de evento y rango inclusivo de fechas ISO-8601. Requiere rol READER o ADMIN sobre el módulo 'access-logs'; cada actor solo ve los eventos de usuarios de su subárbol actual; los eventos sin usuario o de usuarios sin grupo solo los ve el alcance que incluye la raíz.",
-        "operationId": "list_6",
+        "operationId": "list_7",
         "parameters": [
           {
             "name": "userId",
@@ -5186,6 +5368,17 @@
             "format": "int32",
             "minimum": 1
           },
+          "processorPassword": {
+            "type": "string",
+            "description": "Nueva contraseña de apertura de PDFs; omitir o vacío conserva la actual",
+            "maxLength": 500,
+            "minLength": 0,
+            "writeOnly": true
+          },
+          "clearProcessorPassword": {
+            "type": "boolean",
+            "description": "Elimina la contraseña guardada si es true; incompatible con processorPassword no vacío"
+          },
           "version": {
             "type": "integer",
             "format": "int32",
@@ -5227,6 +5420,10 @@
           },
           "processorCode": {
             "type": "string"
+          },
+          "hasProcessorPassword": {
+            "type": "boolean",
+            "description": "Indica si el filtro tiene contraseña de procesado configurada"
           },
           "periodicityMinutes": {
             "type": "integer",
@@ -5392,6 +5589,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 1
+          },
+          "processorPassword": {
+            "type": "string",
+            "description": "Contraseña de apertura de PDFs cifrada; opcional y de solo escritura",
+            "maxLength": 500,
+            "minLength": 0,
+            "writeOnly": true
           }
         },
         "required": [
@@ -6101,6 +6305,208 @@
           },
           "groupName": {
             "type": "string"
+          }
+        }
+      },
+      "InvoicePageResponse": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceSummaryResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "InvoiceSummaryResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Identificador interno de la factura"
+          },
+          "supplierCode": {
+            "type": "string",
+            "description": "Código del proveedor",
+            "example": "IBERDROLA"
+          },
+          "invoiceType": {
+            "type": "string",
+            "description": "Tipo de factura",
+            "example": "ELECTRICITY"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "billingPeriodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "billingPeriodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
+      "InvoiceDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownerGroupId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "supplierCode": {
+            "type": "string"
+          },
+          "invoiceType": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "type": "string"
+          },
+          "holderName": {
+            "type": "string"
+          },
+          "supplyAddress": {
+            "type": "string"
+          },
+          "contractedPlan": {
+            "type": "string"
+          },
+          "contractNumber": {
+            "type": "string"
+          },
+          "peakPowerKw": {
+            "type": "number"
+          },
+          "valleyPowerKw": {
+            "type": "number"
+          },
+          "billingPeriodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "billingPeriodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "billedDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "issueDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedPaymentDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "energyAmount": {
+            "type": "number"
+          },
+          "energyDiscountAmount": {
+            "type": "number"
+          },
+          "regulatedChargesAmount": {
+            "type": "number"
+          },
+          "servicesOtherAmount": {
+            "type": "number"
+          },
+          "vatAmount": {
+            "type": "number"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLineResponse"
+            }
+          }
+        }
+      },
+      "InvoiceLineResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "invoiceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lineType": {
+            "type": "string",
+            "description": "Tipo estable de línea"
+          },
+          "concept": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "discountPercent": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "periodEndDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

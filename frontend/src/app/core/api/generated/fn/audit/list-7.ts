@@ -6,19 +6,19 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AuditLogPageResponse } from '../../models/audit-log-page-response';
+import { AccessLogPageResponse } from '../../models/access-log-page-response';
 
-export interface List5$Params {
+export interface List7$Params {
 
 /**
- * Filtra por identificador del actor
+ * Filtra por identificador de usuario registrado
  */
   userId?: number;
 
 /**
- * Código exacto de acción de auditoría
+ * Tipo de evento de acceso exacto
  */
-  action?: string;
+  type?: string;
 
 /**
  * Fecha/hora mínima inclusiva en ISO-8601
@@ -33,11 +33,11 @@ export interface List5$Params {
   size?: number;
 }
 
-export function list5(http: HttpClient, rootUrl: string, params?: List5$Params, context?: HttpContext): Observable<StrictHttpResponse<AuditLogPageResponse>> {
-  const rb = new RequestBuilder(rootUrl, list5.PATH, 'get');
+export function list7(http: HttpClient, rootUrl: string, params?: List7$Params, context?: HttpContext): Observable<StrictHttpResponse<AccessLogPageResponse>> {
+  const rb = new RequestBuilder(rootUrl, list7.PATH, 'get');
   if (params) {
     rb.query('userId', params.userId, {});
-    rb.query('action', params.action, {});
+    rb.query('type', params.type, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
     rb.query('page', params.page, {});
@@ -49,9 +49,9 @@ export function list5(http: HttpClient, rootUrl: string, params?: List5$Params, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AuditLogPageResponse>;
+      return r as StrictHttpResponse<AccessLogPageResponse>;
     })
   );
 }
 
-list5.PATH = '/api/v1/audit-logs';
+list7.PATH = '/api/v1/access-logs';
