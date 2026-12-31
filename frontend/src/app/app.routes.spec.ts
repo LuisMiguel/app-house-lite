@@ -143,6 +143,7 @@ describe('app routes', () => {
       'filtros',
       'filtros/:id/ejecuciones',
       'facturas',
+      'facturas/:id',
     ]);
     for (const child of children) {
       expect(child.loadComponent).toBeTypeOf('function');
@@ -802,6 +803,36 @@ describe('app routes', () => {
     expect(TestBed.inject(Router).url).toBe('/mantenimiento/facturas');
     expect(element.querySelector('app-invoices-page')).not.toBeNull();
     expect(element.textContent).toContain('Invoices');
+    expect(element.textContent).toContain('2026-0001');
+  });
+
+  it('renders the invoice detail page with the route id bound', async () => {
+    authenticate();
+    TestBed.inject(AccessService)
+      .ensureLoaded()
+      .subscribe();
+    httpMock.expectOne('/api/v1/me/modules').flush(MODULES);
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/mantenimiento/facturas/7');
+    harness.detectChanges();
+    httpMock.expectOne('/api/v1/invoices/7').flush({
+      id: 7,
+      supplierCode: 'IBERDROLA',
+      invoiceType: 'ELECTRICITY',
+      invoiceNumber: '2026-0001',
+      issueDate: '2026-01-15',
+      totalAmount: 123.45,
+      currency: 'EUR',
+      lines: [],
+    });
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    const element = harness.routeNativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/mantenimiento/facturas/7');
+    expect(element.querySelector('app-invoice-detail-page')).not.toBeNull();
+    expect(element.textContent).toContain('Invoice details');
     expect(element.textContent).toContain('2026-0001');
   });
 
