@@ -62,3 +62,68 @@ API pública: No · Modelo de datos: No · Seguridad: No (se mantiene la ausenci
 | 3 | Actualizar `backend/README.md` y `docs/api/error-codes.md` con las reglas de extracción, campos obligatorios, variantes de IVA y motivos estables. | Backend | 1 |
 
 Etapas: dev ✔ · devops: No (sin cambios en config, Docker, scripts, dependencias ni variables de entorno) · verify ✔ · review ✔. Sin despliegue: `devops` no aplica y no hay medidas de imagen/salud que realizar.
+
+---
+
+## Adenda 2026-12-31 · Iteración 2 (bugfix de etiquetas de procesador sin traducir)
+
+Origen confirmado por la persona: `docs/backlog/HIST-042.md` (se mantiene el ID). Esta iteración amplía el alcance originalmente excluido en HIST-042 (frontend) por petición expresa de la persona: en la pantalla de Filtros de correo las etiquetas de los procesadores se muestran como códigos crudos sin traducir.
+
+### Ficha de aprobación (G1 · iteración 2)
+
+| | |
+|---|---|
+| **Qué apruebas** | Bugfix frontend para mostrar los procesadores del catálogo con etiquetas traducidas (`es`/`en`) en el desplegable del formulario y en tabla/tarjetas del listado de Filtros de correo, manteniendo el código como valor enviado a la API y el fallback al código crudo para procesadores desconocidos. |
+| **Por qué lo decides tú** | El agente no aprueba su propio diseño y esta iteración amplía el alcance excluido de HIST-042 (frontend); tras tu respuesta se construye hasta G2 sin parar. |
+| **Qué cambia** | Solo frontend `mail-filters` y sus textos/pruebas: helper de etiqueta de procesador en `mail-filter.ts`, uso en `mail-filters-page.component.ts` y `mail-filter-form-dialog.component.ts`, claves `mailFilters.processors.*` en `public/i18n/{es,en}/mail-filters.json`, catálogo/mock de traducciones y `frontend/README.md`. Sin cambios de API, backend, OpenAPI, modelo, migraciones, dependencias ni variables de entorno. |
+| **Riesgos que aceptas** | RSK-260 (Baja): un procesador futuro sin clave i18n se mostrará con su código crudo; mitigado con fallback explícito y documentado. RSK-261 (Baja): los códigos de prueba desconocidos siguen mostrándose como código; es el comportamiento esperado. |
+| **Te señalo** | Sin ADR (cambio de presentación/i18n en un componente existente). Sin dependencias ni imágenes nuevas (no aplica OSV). Se amplía el alcance de HIST-042 para incluir frontend `mail-filters` solo en estas etiquetas; se mantiene el resto excluido. Sin excepciones a estándares previstas. |
+| **Responde** | `aprobado` · `aprobado con cambios: …` · `rechazado: …` |
+| **Resultado** | Persona responsable (G1 iteración 2, no indicó nombre) · 2026-12-31 · **Aprobado** |
+
+### Alcance (iteración 2)
+
+Incluido: traducir en `es` y `en` las etiquetas de los procesadores reales `IBERDROLA_ELECTRICITY_BILL` y `AQUALIA_WATER_BILL`; aplicarlas en el selector de procesador del formulario y en la columna/tarjeta de procesador del listado; conservar `processorCode` como valor de formulario y payload; fallback al código crudo si el procesador no es conocido y al texto vacío `mailFilters.values.empty` si no hay código; actualizar pruebas unitarias, catálogo de traducciones, mock de pruebas, pruebas e2e si aplica y `frontend/README.md`. Excluido: backend, API, OpenAPI, modelo, migraciones, dependencias, variables de entorno, otras pantallas, cambios en el catálogo de módulos y renombrado de códigos estables de procesador.
+
+### Situación actual · Causa raíz (iteración 2)
+
+- `mail-filter-form-dialog.component.ts` (líneas 346-348) pinta `{{ processor }}` con el código crudo en `<mat-option [value]="processor">`.
+- `mail-filters-page.component.ts` (`processorLabel`, líneas 766-770) devuelve `filter.processorCode` sin traducción en la tabla y las tarjetas.
+- `frontend/public/i18n/{es,en}/mail-filters.json` no contiene claves para los códigos de procesador (`IBERDROLA_ELECTRICITY_BILL`, `AQUALIA_WATER_BILL`); el backend solo expone `code` en `GET /api/v1/mail-filters/processors` (`ProcessorResponse`). Las pruebas usaban códigos ficticios, por lo que no se detectó.
+- Reproducción: con un filtro que usa `IBERDROLA_ELECTRICITY_BILL` o `AQUALIA_WATER_BILL`, la tabla/tarjetas y el desplegable del formulario muestran el código en mayúsculas con guiones bajos en lugar de una etiqueta legible en el idioma activo.
+
+### Escalado (iteración 2)
+
+API pública: No · Modelo de datos: No · Seguridad: No · Más de un módulo: No (solo frontend `mail-filters` y documentación) · Merece ADR: No. **Se mantiene Modo Ligero.**
+
+### Componentes afectados (iteración 2)
+
+| Elemento | Cambio |
+|---|---|
+| `frontend/src/app/features/mail-filters/mail-filter.ts` | Helper puro de clave de etiqueta para códigos de procesador conocidos (`IBERDROLA_ELECTRICITY_BILL`, `AQUALIA_WATER_BILL`), devolviendo `mailFilters.processors.<CODE>`; `null` para desconocidos/vacíos. |
+| `frontend/src/app/features/mail-filters/mail-filters-page.component.ts` | `processorLabel` traduce el código conocido con `TranslocoService`; desconocido → código crudo; vacío → `mailFilters.values.empty`. |
+| `frontend/src/app/features/mail-filters/mail-filter-form-dialog.component.ts` | Inyecta `TranslocoService`; el texto de cada `mat-option` usa la etiqueta traducida manteniendo `[value]="processor"` y la validación/payload con el código. |
+| `frontend/public/i18n/{es,en}/mail-filters.json` | Nuevo bloque `mailFilters.processors` con `IBERDROLA_ELECTRICITY_BILL` y `AQUALIA_WATER_BILL` en ambos idiomas. |
+| `frontend/src/app/core/i18n/translation-catalog.spec.ts`, `frontend/src/testing/transloco-testing.ts` | Claves nuevas en el catálogo y traducciones del mock de pruebas. |
+| `frontend/src/app/features/mail-filters/*.spec.ts`, `frontend/e2e/mail-filters.spec.ts` | Pruebas de helper, listado (tabla/tarjetas con etiqueta traducida y fallback), formulario (opción traducida y payload con código), catálogo i18n y e2e si aplica. |
+| `frontend/README.md` | Documentar las etiquetas traducidas de procesadores, el fallback al código crudo y la ampliación de alcance de la iteración. |
+
+APIs: sin cambios · Modelo/migraciones: sin cambios · Dependencias/entorno: sin cambios.
+
+### Riesgos (iteración 2)
+
+| ID | Riesgo | Severidad | Mitigación |
+|---|---|---|---|
+| RSK-260 | Un procesador nuevo sin clave i18n se muestre con su código crudo. | Baja | Fallback explícito al código crudo; helper y prueba que cubren desconocidos; documentado en README. |
+| RSK-261 | Los códigos de prueba existentes (`EXAMPLE_LIGHT_INVOICE`, `NOOP`, etc.) sigan viéndose como código crudo y confundan una prueba manual. | Baja | Es el comportamiento esperado para desconocidos; las pruebas nuevas usan los códigos reales y verifican la etiqueta traducida. |
+
+### Plan y etapas (iteración 2)
+
+| # | Tarea | Backend/Frontend | TANDA |
+|---|---|---|---|
+| 1 | Helper de etiqueta de procesador, claves i18n `es`/`en`, actualización de `mail-filters-page` y `mail-filter-form-dialog`, catálogo/mock de traducciones. | Frontend | 1 |
+| 2 | Pruebas unitarias de helper, listado y formulario (etiqueta traducida, fallback, valor de payload con código) y prueba e2e de filtros si aplica; `npm run verify` en verde y cobertura ≥ 80 % del código nuevo/modificado. | Frontend | 1 |
+| 3 | Actualizar `frontend/README.md` con el comportamiento de traducción de procesadores y la ampliación de alcance. | Frontend | 1 |
+
+Etapas: dev ✔ · devops: No (sin cambios en config, Docker, scripts, dependencias ni variables de entorno) · verify ✔ · review ✔. Sin despliegue: `devops` no aplica.
+
