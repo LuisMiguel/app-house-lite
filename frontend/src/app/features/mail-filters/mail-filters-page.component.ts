@@ -36,6 +36,7 @@ import {
   type MailFilterAccountOption,
   hasHistory,
   mailFilterExecutionsUrl,
+  mailFilterProcessorKey,
   mailFilterStatusKey,
   mailFilterStatusTone,
   mailFilterVersionKey,
@@ -764,9 +765,11 @@ export class MailFiltersPageComponent implements OnInit {
   }
 
   protected processorLabel(filter: MailFilter): string {
-    return filter.processorCode.length > 0
-      ? filter.processorCode
-      : this.transloco.translate('mailFilters.values.empty');
+    if (filter.processorCode.length === 0) {
+      return this.transloco.translate('mailFilters.values.empty');
+    }
+    const key = mailFilterProcessorKey(filter.processorCode);
+    return key === null ? filter.processorCode : this.transloco.translate(key);
   }
 
   protected periodicityText(filter: MailFilter): string {

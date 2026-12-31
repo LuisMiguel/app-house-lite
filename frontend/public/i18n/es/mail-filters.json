@@ -8,6 +8,10 @@
       "accountFallback": "Cuenta #{{ id }}",
       "groupFallback": "Grupo #{{ id }}"
     },
+    "processors": {
+      "IBERDROLA_ELECTRICITY_BILL": "Facturas de electricidad de Iberdrola",
+      "AQUALIA_WATER_BILL": "Facturas de agua de Aqualia"
+    },
     "status": {
       "active": "Activo",
       "inactive": "Inactivo"

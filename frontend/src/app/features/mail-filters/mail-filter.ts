@@ -37,6 +37,12 @@ export type MailFilterAttachmentState = (typeof MAIL_FILTER_ATTACHMENT_STATES)[n
 export const MAIL_FILTER_PERIODICITY_UNITS = ['MINUTES', 'HOURS', 'DAYS'] as const;
 export type MailFilterPeriodicityUnit = (typeof MAIL_FILTER_PERIODICITY_UNITS)[number];
 
+export const MAIL_FILTER_PROCESSOR_CODES = [
+  'IBERDROLA_ELECTRICITY_BILL',
+  'AQUALIA_WATER_BILL',
+] as const;
+export type MailFilterProcessorCode = (typeof MAIL_FILTER_PROCESSOR_CODES)[number];
+
 export interface MailFilterTextCriterion {
   readonly mode: MailFilterCriterionMode;
   readonly value: string;
@@ -617,6 +623,17 @@ export function mailFilterCriterionModeKey(mode: MailFilterCriterionMode): strin
 
 export function mailFilterAttachmentStateKey(state: MailFilterAttachmentState): string {
   return `mailFilters.criteria.attachmentState.${state}`;
+}
+
+export function mailFilterProcessorKey(code: string | null | undefined): string | null {
+  const normalized = normalizeString(code);
+  if (
+    normalized === null ||
+    !MAIL_FILTER_PROCESSOR_CODES.includes(normalized as MailFilterProcessorCode)
+  ) {
+    return null;
+  }
+  return `mailFilters.processors.${normalized}`;
 }
 
 export function attachmentStateFromHasAttachment(
