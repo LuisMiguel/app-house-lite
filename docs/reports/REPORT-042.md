@@ -10,7 +10,7 @@
 | **Verificado (ver Gates)** | 11 de 11 gates aplicables cumplidos (10 y 12 n.a.) · hallazgos abiertos: C/A/M/B = 0/0/0/0 · reverificación en `3a3da35` sin cambios (`git diff --stat 3a3da35..HEAD` vacío) · sin PR abierta (`gh pr view`: no pull requests found for branch) |
 | **Debes mirar tú** | 1. Hacer push de `bugfix/hist-042-iberdrola-parser` y abrir la PR vinculada a `HIST-042`/`DESIGN-042`, sin añadir los PDFs no versionados de `docs/evidence`/`docs/backlog` ni `utils/`. 2. Asignar un revisor técnico distinto del autor (la PR no existe aún). 3. Confirmar que aceptas RSK-258 y RSK-259 (Media, con mitigación) al dar G2. |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona responsable (G2, no indicó nombre) · 2026-12-31 · distinto de quien generó el cambio: Sí · **Aprobado** (pendientes: push/PR y revisor técnico distinto del autor antes del merge) |
 
 ## Metadatos
 
