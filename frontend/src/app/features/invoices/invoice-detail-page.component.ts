@@ -324,7 +324,7 @@ function parseInvoiceRouteId(value: string): number | null {
                 >
                   {{ groupKey(group.id) | transloco }}
                 </h3>
-                <div class="app-invoice-detail-page__lines-wrapper">
+                <div class="app-invoice-detail-page__lines-wrapper" tabindex="0">
                   <table
                     mat-table
                     class="app-invoice-detail-page__table"
