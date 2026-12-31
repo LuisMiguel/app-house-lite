@@ -45,6 +45,13 @@
     "ATTACHMENT_DOWNLOAD_FAILED": "An email attachment could not be downloaded or read.",
     "PROCESSOR_EXCEPTION": "The email processor threw an error.",
     "PROCESSOR_INVALID_RESULT": "The email processor returned an invalid result.",
+    "NO_PDF_ATTACHMENT": "The email has no PDF attachments.",
+    "NOT_IBERDROLA_INVOICE": "The PDF is not an Iberdrola invoice.",
+    "PDF_TEXT_UNAVAILABLE": "The PDF has no extractable text (for example, it is scanned).",
+    "PDF_PASSWORD_REQUIRED": "The PDF is password protected and the filter has no password configured.",
+    "PDF_PASSWORD_INVALID": "The password configured in the filter does not open the PDF.",
+    "PROCESSOR_PASSWORD_UNAVAILABLE": "The filter password could not be decrypted for the processor.",
+    "INVOICE_TOTALS_MISMATCH": "The PDF amounts do not add up.",
     "UNKNOWN_CODE": "An unexpected error occurred.",
     "NETWORK_ERROR": "Could not connect to the server. Check your connection and try again.",
     "SERVER_ERROR": "The server could not process the request. Please try again later."
