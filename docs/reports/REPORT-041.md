@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | 13 de 13 gates cumplidos: 1–12 medidos en `8647e72` (código en `df6f900`, Operación en `df6f900`) y sin cambios de código desde `8647e72` (`git diff --stat 8647e72..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío); 13 comprobado por `review` en `8e842e2` · hallazgos abiertos C/A/M/B = 0/0/1/1 · sin excepciones |
 | **Debes mirar tú** | 1) Ratificar en G2 los riesgos RSK-252 a RSK-257 del `DESIGN-041` (no hay excepciones `EXC-*`). 2) PR #35 solo refleja `15a6ace` (DESIGN/ADR; remoto sin código, tests ni REPORT): la rama local está 11 commits por delante; antes del merge hay que autorizar `git push`, actualizar la PR enlazando `REPORT-041.md` y verificarla. 3) Revisor técnico distinto del autor: PR #35 (autor `LuisMiguel`) no tiene revisiones ni revisores asignados; requisito de Done/git.md antes del merge. 4) VAL-031 (Media, 8 avisos Sonar de regex/Unicode) y VAL-032 (Baja, 16 `npm audit` moderate preexistentes) siguen abiertos con acción planificada. 5) `git push`, revisión técnica y merge son acciones humanas |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(pendiente; la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona responsable G2 (distinta del autor, no indicó nombre) · 2026-12-31 · distinto de quien generó el cambio: Sí · **Aprobado con observaciones** (ratificados RSK-252 a RSK-257; aceptados VAL-031 y VAL-032 con su acción planificada; pendientes antes del merge: push, actualizar PR #35 y revisor técnico distinto del autor) |
 
 ## Metadatos
 
