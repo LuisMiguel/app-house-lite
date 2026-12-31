@@ -1,17 +1,21 @@
 package com.apphouse.invoices.infrastructure.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
 import com.apphouse.invoices.domain.model.Invoice;
 import com.apphouse.invoices.domain.model.InvoiceDetail;
+import com.apphouse.invoices.domain.model.InvoiceDocument;
+import com.apphouse.invoices.domain.model.InvoiceDraft;
 import com.apphouse.invoices.domain.model.InvoiceLine;
 import com.apphouse.invoices.domain.model.InvoiceLineType;
 import com.apphouse.invoices.domain.model.InvoicePage;
 import com.apphouse.invoices.domain.model.InvoiceQuery;
 import com.apphouse.invoices.domain.model.InvoiceSupplier;
 import com.apphouse.invoices.domain.model.InvoiceType;
+import com.apphouse.invoices.domain.model.WaterInvoiceDetail;
 import com.apphouse.invoices.domain.port.out.InvoiceRepository;
 import com.apphouse.mailbox.domain.model.MailAccount;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
@@ -336,6 +340,308 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
                 0, 20, null, null, null, null)).content()).isEmpty();
     }
 
+    @Test
+    void saveDocumentPersistsBothInvoicesLinesAndWaterDetailIdempotently() {
+        Invoice water = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-001", "DOC-IT-001", "24.40", "2.54");
+        Invoice waste = aqualiaInvoice(
+                InvoiceType.WASTE, "BASURA-IT-001", "DOC-IT-001", "44.00", "0.00");
+        WaterInvoiceDetail waterDetail = new WaterInvoiceDetail(
+                "263 JULIO / SEPTIEMBRE 2026", "H22VA000001", "13", new BigDecimal("2.5"),
+                "INDIVIDUAL NORMAL", new BigDecimal("10"), LocalDate.of(2026, 5, 18),
+                new BigDecimal("20"), LocalDate.of(2026, 8, 13), new BigDecimal("10"), "REAL",
+                87, "DOMESTICA", "UNICA", "DOMESTICA", 1, new BigDecimal("0.32"),
+                new BigDecimal("0.78"));
+        InvoiceLine block = richLine(
+                InvoiceLineType.WATER_CONSUMPTION, "CONSUMO DE AGUA", new BigDecimal("15"),
+                new BigDecimal("15"), "m3", new BigDecimal("1.2433"), new BigDecimal("18.65"),
+                new BigDecimal("10"), new BigDecimal("1.87"), new BigDecimal("18.65"),
+                new BigDecimal("20.52"), 0);
+        InvoiceLine totalToPay = richLine(
+                InvoiceLineType.TOTAL_TO_PAY, "TOTAL A PAGAR", null, null, null, null,
+                null, null, null, new BigDecimal("68.40"), new BigDecimal("68.40"), 1);
+        InvoiceLine wasteCollection = richLine(
+                InvoiceLineType.WASTE_COLLECTION, "BASURA", null, null, null, null, null,
+                new BigDecimal("0"), new BigDecimal("0"), new BigDecimal("44.00"),
+                new BigDecimal("44.00"), 0);
+        InvoiceDocument document = new InvoiceDocument(List.of(
+                new InvoiceDraft(water, List.of(block, totalToPay), waterDetail),
+                new InvoiceDraft(waste, List.of(wasteCollection), null)));
+
+        InvoiceDocument saved = invoiceRepository.saveDocument(document);
+
+        assertThat(saved.invoices()).hasSize(2);
+        Invoice savedWater = saved.invoices().get(0).invoice();
+        Invoice savedWaste = saved.invoices().get(1).invoice();
+        assertThat(savedWater.id()).isNotNull();
+        assertThat(savedWaste.id()).isNotNull().isNotEqualTo(savedWater.id());
+        assertThat(savedWater.supplier()).isEqualTo(InvoiceSupplier.AQUALIA);
+        assertThat(savedWater.type()).isEqualTo(InvoiceType.WATER);
+        assertThat(savedWater.documentNumber()).isEqualTo("DOC-IT-001");
+        assertThat(savedWater.issuerName()).isEqualTo("FCC Aqualia");
+        assertThat(savedWater.issuerTaxId()).isEqualTo("A00000001");
+        assertThat(savedWater.paymentTotalAmount()).isEqualByComparingTo("68.40");
+        assertThat(savedWaste.type()).isEqualTo(InvoiceType.WASTE);
+        assertThat(savedWaste.documentNumber()).isEqualTo("DOC-IT-001");
+        assertThat(savedWaste.issuerName()).isEqualTo("Excmo. Ayto. de Ejemplo");
+        assertThat(savedWaste.paymentTotalAmount()).isEqualByComparingTo("68.40");
+
+        InvoiceDetail waterReloaded = invoiceRepository.findById(savedWater.id()).orElseThrow();
+        assertThat(waterReloaded.invoice().documentNumber()).isEqualTo("DOC-IT-001");
+        assertThat(waterReloaded.invoice().paymentTotalAmount()).isEqualByComparingTo("68.40");
+        assertThat(waterReloaded.waterDetail()).isNotNull();
+        WaterInvoiceDetail reloadedDetail = waterReloaded.waterDetail();
+        assertThat(reloadedDetail.billingPeriodLabel())
+                .isEqualTo("263 JULIO / SEPTIEMBRE 2026");
+        assertThat(reloadedDetail.meterNumber()).isEqualTo("H22VA000001");
+        assertThat(reloadedDetail.caliber()).isEqualTo("13");
+        assertThat(reloadedDetail.maxFlowM3h()).isEqualByComparingTo("2.5");
+        assertThat(reloadedDetail.meterType()).isEqualTo("INDIVIDUAL NORMAL");
+        assertThat(reloadedDetail.previousReading()).isEqualByComparingTo("10");
+        assertThat(reloadedDetail.previousReadingDate()).isEqualTo(LocalDate.of(2026, 5, 18));
+        assertThat(reloadedDetail.currentReading()).isEqualByComparingTo("20");
+        assertThat(reloadedDetail.currentReadingDate()).isEqualTo(LocalDate.of(2026, 8, 13));
+        assertThat(reloadedDetail.consumptionM3()).isEqualByComparingTo("10");
+        assertThat(reloadedDetail.readingType()).isEqualTo("REAL");
+        assertThat(reloadedDetail.billedDays()).isEqualTo(87);
+        assertThat(reloadedDetail.tariff()).isEqualTo("DOMESTICA");
+        assertThat(reloadedDetail.category()).isEqualTo("UNICA");
+        assertThat(reloadedDetail.mainActivity()).isEqualTo("DOMESTICA");
+        assertThat(reloadedDetail.users()).isEqualTo(1);
+        assertThat(reloadedDetail.averageDailyConsumptionM3()).isEqualByComparingTo("0.32");
+        assertThat(reloadedDetail.averageDailyAmount()).isEqualByComparingTo("0.78");
+        assertThat(waterReloaded.lines()).hasSize(2);
+        InvoiceLine reloadedBlock = waterReloaded.lines().get(0);
+        assertThat(reloadedBlock.lineType()).isEqualTo(InvoiceLineType.WATER_CONSUMPTION);
+        assertThat(reloadedBlock.limitQuantity()).isEqualByComparingTo("15");
+        assertThat(reloadedBlock.quantity()).isEqualByComparingTo("15");
+        assertThat(reloadedBlock.unit()).isEqualTo("m3");
+        assertThat(reloadedBlock.unitPrice()).isEqualByComparingTo("1.2433");
+        assertThat(reloadedBlock.taxBaseAmount()).isEqualByComparingTo("18.65");
+        assertThat(reloadedBlock.vatRate()).isEqualByComparingTo("10");
+        assertThat(reloadedBlock.vatAmount()).isEqualByComparingTo("1.87");
+        assertThat(reloadedBlock.amount()).isEqualByComparingTo("18.65");
+        assertThat(reloadedBlock.totalAmount()).isEqualByComparingTo("20.52");
+        assertThat(waterReloaded.lines().get(1).lineType())
+                .isEqualTo(InvoiceLineType.TOTAL_TO_PAY);
+
+        InvoiceDetail wasteReloaded = invoiceRepository.findById(savedWaste.id()).orElseThrow();
+        assertThat(wasteReloaded.waterDetail()).isNull();
+        assertThat(wasteReloaded.lines()).hasSize(1);
+        assertThat(wasteReloaded.lines().get(0).lineType())
+                .isEqualTo(InvoiceLineType.WASTE_COLLECTION);
+        assertThat(wasteReloaded.lines().get(0).vatRate()).isEqualByComparingTo("0");
+        assertThat(wasteReloaded.lines().get(0).totalAmount()).isEqualByComparingTo("44.00");
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice WHERE document_number = ?",
+                Integer.class, "DOC-IT-001")).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice_line WHERE invoice_id = ?",
+                Integer.class, savedWater.id())).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail WHERE invoice_id = ?",
+                Integer.class, savedWater.id())).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT meter_number FROM water_invoice_detail WHERE invoice_id = ?",
+                String.class, savedWater.id())).isEqualTo("H22VA000001");
+
+        InvoiceDocument reprocessed = invoiceRepository.saveDocument(document);
+
+        assertThat(reprocessed.invoices()).extracting(draft -> draft.invoice().id())
+                .containsExactly(savedWater.id(), savedWaste.id());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice WHERE document_number = ?",
+                Integer.class, "DOC-IT-001")).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id "
+                        + "WHERE i.document_number = ?",
+                Integer.class, "DOC-IT-001")).isEqualTo(3);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail",
+                Integer.class)).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
+    void saveDocumentInsertsMissingRowAndWaterDetailForPartialExistingDocument() {
+        Invoice water = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-002", "DOC-IT-002", "24.40", "2.54");
+        Invoice waste = aqualiaInvoice(
+                InvoiceType.WASTE, "BASURA-IT-002", "DOC-IT-002", "44.00", "0.00");
+        Invoice existingWater = invoiceRepository.save(water, List.of());
+        WaterInvoiceDetail detail = new WaterInvoiceDetail(
+                "10/2026", "M-2", null, null, null, null, null, null, null, null,
+                null, 31, null, null, null, null, null, null);
+        InvoiceDocument saved = invoiceRepository.saveDocument(new InvoiceDocument(List.of(
+                new InvoiceDraft(water, List.of(), detail),
+                new InvoiceDraft(waste, List.of(), null))));
+
+        assertThat(saved.invoices().get(0).invoice().id()).isEqualTo(existingWater.id());
+        assertThat(saved.invoices().get(1).invoice().id()).isNotNull()
+                .isNotEqualTo(existingWater.id());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice WHERE document_number = ?",
+                Integer.class, "DOC-IT-002")).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail WHERE invoice_id = ?",
+                Integer.class, existingWater.id())).isEqualTo(1);
+
+        Invoice waterReverse = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-003", "DOC-IT-003", "24.40", "2.54");
+        Invoice wasteReverse = aqualiaInvoice(
+                InvoiceType.WASTE, "BASURA-IT-003", "DOC-IT-003", "44.00", "0.00");
+        Invoice existingWaste = invoiceRepository.save(wasteReverse, List.of());
+        WaterInvoiceDetail reverseDetail = new WaterInvoiceDetail(
+                "11/2026", "M-3", null, null, null, null, null, null, null, null,
+                null, 30, null, null, null, null, null, null);
+        InvoiceDocument reverseSaved = invoiceRepository.saveDocument(
+                new InvoiceDocument(List.of(
+                        new InvoiceDraft(waterReverse, List.of(), reverseDetail),
+                        new InvoiceDraft(wasteReverse, List.of(), null))));
+
+        assertThat(reverseSaved.invoices().get(1).invoice().id()).isEqualTo(existingWaste.id());
+        assertThat(reverseSaved.invoices().get(0).invoice().id()).isNotNull()
+                .isNotEqualTo(existingWaste.id());
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail WHERE invoice_id = ?",
+                Integer.class, reverseSaved.invoices().get(0).invoice().id())).isEqualTo(1);
+    }
+
+    @Test
+    void saveDocumentResolvesConcurrentUniqueKeyRaceWithoutDuplicates() throws Exception {
+        Invoice waterA = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-RACE", "DOC-IT-RACE", "24.40", "2.54");
+        Invoice wasteA = aqualiaInvoice(
+                InvoiceType.WASTE, "BASURA-IT-RACE", "DOC-IT-RACE", "44.00", "0.00");
+        Invoice waterB = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-RACE", "DOC-IT-RACE", "24.40", "2.54");
+        Invoice wasteB = aqualiaInvoice(
+                InvoiceType.WASTE, "BASURA-IT-RACE", "DOC-IT-RACE", "44.00", "0.00");
+        WaterInvoiceDetail detail = new WaterInvoiceDetail(
+                "10/2026", "M-RACE", null, null, null, null, null, null, null, null,
+                null, 31, null, null, null, null, null, null);
+        InvoiceDocument documentA = new InvoiceDocument(List.of(
+                new InvoiceDraft(waterA, List.of(), detail),
+                new InvoiceDraft(wasteA, List.of(), null)));
+        InvoiceDocument documentB = new InvoiceDocument(List.of(
+                new InvoiceDraft(waterB, List.of(), detail),
+                new InvoiceDraft(wasteB, List.of(), null)));
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Callable<InvoiceDocument> taskA = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return invoiceRepository.saveDocument(documentA);
+            };
+            Callable<InvoiceDocument> taskB = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return invoiceRepository.saveDocument(documentB);
+            };
+            Future<InvoiceDocument> resultA = executor.submit(taskA);
+            Future<InvoiceDocument> resultB = executor.submit(taskB);
+
+            InvoiceDocument savedA = resultA.get(30, TimeUnit.SECONDS);
+            InvoiceDocument savedB = resultB.get(30, TimeUnit.SECONDS);
+            assertThat(savedA.invoices()).extracting(draft -> draft.invoice().id())
+                    .doesNotContainNull();
+            assertThat(savedB.invoices()).extracting(draft -> draft.invoice().id())
+                    .containsExactlyElementsOf(savedA.invoices().stream()
+                            .map(draft -> draft.invoice().id()).toList());
+        } finally {
+            executor.shutdownNow();
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice WHERE document_number = ?",
+                Integer.class, "DOC-IT-RACE")).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail d JOIN invoice i ON i.id = d.invoice_id "
+                        + "WHERE i.document_number = ?",
+                Integer.class, "DOC-IT-RACE")).isEqualTo(1);
+    }
+
+    @Test
+    void saveDocumentRollsBackWholeDocumentWhenPersistenceFails() {
+        Invoice water = aqualiaInvoice(
+                InvoiceType.WATER, "AGUA-IT-ROLLBACK", "DOC-IT-ROLLBACK", "24.40", "2.54");
+        Invoice invalid = new Invoice(
+                null, null, InvoiceSupplier.AQUALIA, InvoiceType.WASTE, "BASURA-IT-ROLLBACK",
+                "DOC-IT-ROLLBACK", "Excmo. Ayto. de Ejemplo", "P0000000A", "TITULAR ANONIMO",
+                "CALLE EJEMPLO 135", null, "99999", null, null, null, null, 87,
+                ISSUE_DATE, null, null, null, null, null, BigDecimal.ZERO,
+                new BigDecimal("44.00"), new BigDecimal("68.40"), "EUR", message.id(),
+                attachment.id(), filter.id(), NOW);
+        WaterInvoiceDetail detail = new WaterInvoiceDetail(
+                "10/2026", "M-ROLLBACK", null, null, null, null, null, null, null, null,
+                null, 31, null, null, null, null, null, null);
+
+        assertThatThrownBy(() -> invoiceRepository.saveDocument(new InvoiceDocument(List.of(
+                new InvoiceDraft(water, List.of(), detail),
+                new InvoiceDraft(invalid, List.of(), null)))))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM invoice WHERE document_number = ?",
+                Integer.class, "DOC-IT-ROLLBACK")).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM water_invoice_detail WHERE invoice_id IN "
+                        + "(SELECT id FROM invoice WHERE document_number = ?)",
+                Integer.class, "DOC-IT-ROLLBACK")).isZero();
+    }
+
+    private Invoice aqualiaInvoice(
+            InvoiceType type, String number, String documentNumber, String total, String vat) {
+        return new Invoice(
+                null,
+                team.id(),
+                InvoiceSupplier.AQUALIA,
+                type,
+                number,
+                documentNumber,
+                type == InvoiceType.WATER ? "FCC Aqualia" : "Excmo. Ayto. de Ejemplo",
+                type == InvoiceType.WATER ? "A00000001" : "P0000000A",
+                "TITULAR ANONIMO",
+                "CALLE EJEMPLO 135",
+                null,
+                "99999-1/1 - 000000",
+                null,
+                null,
+                null,
+                null,
+                87,
+                ISSUE_DATE,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new BigDecimal(vat),
+                new BigDecimal(total),
+                new BigDecimal("68.40"),
+                "EUR",
+                message.id(),
+                attachment.id(),
+                filter.id(),
+                NOW);
+    }
+
+    private InvoiceLine richLine(
+            InvoiceLineType type,
+            String concept,
+            BigDecimal limitQuantity,
+            BigDecimal quantity,
+            String unit,
+            BigDecimal unitPrice,
+            BigDecimal taxBase,
+            BigDecimal vatRate,
+            BigDecimal vatAmount,
+            BigDecimal amount,
+            BigDecimal totalAmount,
+            int sortOrder) {
+        return new InvoiceLine(
+                null, null, type, concept, limitQuantity, quantity, unit, unitPrice, null,
+                taxBase, vatRate, vatAmount, amount, totalAmount, null, sortOrder);
+    }
+
     private Invoice invoice(Long ownerGroupId, String number, LocalDate issueDate, String total) {
         return invoiceWithGroup(ownerGroupId, number, issueDate, total);
     }
@@ -348,6 +654,9 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
                 InvoiceSupplier.IBERDROLA,
                 InvoiceType.ELECTRICITY,
                 number,
+                null,
+                null,
+                null,
                 "TITULAR ANONIMO",
                 "CALLE EJEMPLO 135, 28000 MADRID",
                 "Plan A Tu Medida Contratado",
@@ -365,6 +674,7 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
                 new BigDecimal("8.94"),
                 new BigDecimal("11.29"),
                 new BigDecimal(total),
+                null,
                 "EUR",
                 message.id(),
                 attachment.id(),
@@ -379,11 +689,16 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
                 null,
                 type,
                 concept,
+                null,
                 new BigDecimal("31"),
                 "%",
                 new BigDecimal("0.163604"),
                 new BigDecimal("15"),
+                null,
+                null,
+                null,
                 new BigDecimal(amount),
+                null,
                 LocalDate.of(2026, 11, 22),
                 sortOrder);
     }

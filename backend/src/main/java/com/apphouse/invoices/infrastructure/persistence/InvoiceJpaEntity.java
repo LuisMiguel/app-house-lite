@@ -34,6 +34,15 @@ public class InvoiceJpaEntity {
     @Column(name = "invoice_number", nullable = false, length = 64)
     private String invoiceNumber;
 
+    @Column(name = "document_number", length = 64)
+    private String documentNumber;
+
+    @Column(name = "issuer_name", length = 255)
+    private String issuerName;
+
+    @Column(name = "issuer_tax_id", length = 32)
+    private String issuerTaxId;
+
     @Column(name = "holder_name", length = 255)
     private String holderName;
 
@@ -85,6 +94,9 @@ public class InvoiceJpaEntity {
     @Column(name = "total_amount", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalAmount;
 
+    @Column(name = "payment_total_amount", precision = 12, scale = 2)
+    private BigDecimal paymentTotalAmount;
+
     @Column(name = "currency", nullable = false, length = 3)
     private String currency;
 
@@ -110,6 +122,9 @@ public class InvoiceJpaEntity {
             String supplierCode,
             String invoiceType,
             String invoiceNumber,
+            String documentNumber,
+            String issuerName,
+            String issuerTaxId,
             String holderName,
             String supplyAddress,
             String contractedPlan,
@@ -127,6 +142,7 @@ public class InvoiceJpaEntity {
             BigDecimal servicesOtherAmount,
             BigDecimal vatAmount,
             BigDecimal totalAmount,
+            BigDecimal paymentTotalAmount,
             String currency,
             Long sourceMessageId,
             Long sourceAttachmentId,
@@ -137,6 +153,9 @@ public class InvoiceJpaEntity {
         this.supplierCode = supplierCode;
         this.invoiceType = invoiceType;
         this.invoiceNumber = invoiceNumber;
+        this.documentNumber = documentNumber;
+        this.issuerName = issuerName;
+        this.issuerTaxId = issuerTaxId;
         this.holderName = holderName;
         this.supplyAddress = supplyAddress;
         this.contractedPlan = contractedPlan;
@@ -154,6 +173,7 @@ public class InvoiceJpaEntity {
         this.servicesOtherAmount = servicesOtherAmount;
         this.vatAmount = vatAmount;
         this.totalAmount = totalAmount;
+        this.paymentTotalAmount = paymentTotalAmount;
         this.currency = currency;
         this.sourceMessageId = sourceMessageId;
         this.sourceAttachmentId = sourceAttachmentId;
@@ -179,6 +199,18 @@ public class InvoiceJpaEntity {
 
     public String getInvoiceNumber() {
         return invoiceNumber;
+    }
+
+    public String getDocumentNumber() {
+        return documentNumber;
+    }
+
+    public String getIssuerName() {
+        return issuerName;
+    }
+
+    public String getIssuerTaxId() {
+        return issuerTaxId;
     }
 
     public String getHolderName() {
@@ -247,6 +279,10 @@ public class InvoiceJpaEntity {
 
     public BigDecimal getTotalAmount() {
         return totalAmount;
+    }
+
+    public BigDecimal getPaymentTotalAmount() {
+        return paymentTotalAmount;
     }
 
     public String getCurrency() {

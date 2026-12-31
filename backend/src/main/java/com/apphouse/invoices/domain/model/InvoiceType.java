@@ -4,7 +4,9 @@ package com.apphouse.invoices.domain.model;
  * Tipo de factura soportado. Java puro.
  */
 public enum InvoiceType {
-    ELECTRICITY;
+    ELECTRICITY,
+    WATER,
+    WASTE;
 
     public String code() {
         return name();

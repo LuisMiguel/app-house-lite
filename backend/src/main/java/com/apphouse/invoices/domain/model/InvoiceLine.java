@@ -11,11 +11,16 @@ public record InvoiceLine(
         Long invoiceId,
         InvoiceLineType lineType,
         String concept,
+        BigDecimal limitQuantity,
         BigDecimal quantity,
         String unit,
         BigDecimal unitPrice,
         BigDecimal discountPercent,
+        BigDecimal taxBaseAmount,
+        BigDecimal vatRate,
+        BigDecimal vatAmount,
         BigDecimal amount,
+        BigDecimal totalAmount,
         LocalDate periodEndDate,
         int sortOrder) {
 
@@ -49,6 +54,11 @@ public record InvoiceLine(
             throw new IllegalArgumentException(
                     "Invoice line discountPercent must be between 0 and 100");
         }
+        if (vatRate != null
+                && (vatRate.compareTo(BigDecimal.ZERO) < 0
+                        || vatRate.compareTo(new BigDecimal("100")) > 0)) {
+            throw new IllegalArgumentException("Invoice line vatRate must be between 0 and 100");
+        }
         if (amount == null) {
             throw new IllegalArgumentException("Invoice line amount must not be null");
         }
@@ -60,14 +70,16 @@ public record InvoiceLine(
 
     public InvoiceLine withInvoiceId(Long newInvoiceId) {
         return new InvoiceLine(
-                id, newInvoiceId, lineType, concept, quantity, unit, unitPrice, discountPercent,
-                amount, periodEndDate, sortOrder);
+                id, newInvoiceId, lineType, concept, limitQuantity, quantity, unit, unitPrice,
+                discountPercent, taxBaseAmount, vatRate, vatAmount, amount, totalAmount,
+                periodEndDate, sortOrder);
     }
 
     public InvoiceLine withId(Long newId) {
         return new InvoiceLine(
-                newId, invoiceId, lineType, concept, quantity, unit, unitPrice, discountPercent,
-                amount, periodEndDate, sortOrder);
+                newId, invoiceId, lineType, concept, limitQuantity, quantity, unit, unitPrice,
+                discountPercent, taxBaseAmount, vatRate, vatAmount, amount, totalAmount,
+                periodEndDate, sortOrder);
     }
 
     @Override

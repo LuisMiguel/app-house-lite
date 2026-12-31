@@ -18,6 +18,9 @@ public record Invoice(
         InvoiceSupplier supplier,
         InvoiceType type,
         String invoiceNumber,
+        String documentNumber,
+        String issuerName,
+        String issuerTaxId,
         String holderName,
         String supplyAddress,
         String contractedPlan,
@@ -35,6 +38,7 @@ public record Invoice(
         BigDecimal servicesOtherAmount,
         BigDecimal vatAmount,
         BigDecimal totalAmount,
+        BigDecimal paymentTotalAmount,
         String currency,
         Long sourceMessageId,
         Long sourceAttachmentId,
@@ -42,6 +46,9 @@ public record Invoice(
         Instant createdAt) {
 
     public static final int MAX_INVOICE_NUMBER_LENGTH = 64;
+    public static final int MAX_DOCUMENT_NUMBER_LENGTH = 64;
+    public static final int MAX_ISSUER_NAME_LENGTH = 255;
+    public static final int MAX_ISSUER_TAX_ID_LENGTH = 32;
     public static final int MAX_HOLDER_NAME_LENGTH = 255;
     public static final int MAX_SUPPLY_ADDRESS_LENGTH = 500;
     public static final int MAX_CONTRACTED_PLAN_LENGTH = 255;
@@ -63,6 +70,10 @@ public record Invoice(
             throw new IllegalArgumentException(
                     "Invoice number must not exceed " + MAX_INVOICE_NUMBER_LENGTH + " characters");
         }
+        documentNumber = trimToNull(
+                documentNumber, MAX_DOCUMENT_NUMBER_LENGTH, "documentNumber");
+        issuerName = trimToNull(issuerName, MAX_ISSUER_NAME_LENGTH, "issuerName");
+        issuerTaxId = trimToNull(issuerTaxId, MAX_ISSUER_TAX_ID_LENGTH, "issuerTaxId");
         holderName = trimToNull(holderName, MAX_HOLDER_NAME_LENGTH, "holderName");
         supplyAddress = trimToNull(supplyAddress, MAX_SUPPLY_ADDRESS_LENGTH, "supplyAddress");
         contractedPlan = trimToNull(contractedPlan, MAX_CONTRACTED_PLAN_LENGTH, "contractedPlan");
@@ -89,11 +100,12 @@ public record Invoice(
 
     public Invoice withId(Long newId) {
         return new Invoice(
-                newId, ownerGroupId, supplier, type, invoiceNumber, holderName, supplyAddress,
-                contractedPlan, contractNumber, peakPowerKw, valleyPowerKw, billingPeriodStart,
-                billingPeriodEnd, billedDays, issueDate, expectedPaymentDate, energyAmount,
-                energyDiscountAmount, regulatedChargesAmount, servicesOtherAmount, vatAmount,
-                totalAmount, currency, sourceMessageId, sourceAttachmentId, sourceFilterId,
+                newId, ownerGroupId, supplier, type, invoiceNumber, documentNumber, issuerName,
+                issuerTaxId, holderName, supplyAddress, contractedPlan, contractNumber,
+                peakPowerKw, valleyPowerKw, billingPeriodStart, billingPeriodEnd, billedDays,
+                issueDate, expectedPaymentDate, energyAmount, energyDiscountAmount,
+                regulatedChargesAmount, servicesOtherAmount, vatAmount, totalAmount,
+                paymentTotalAmount, currency, sourceMessageId, sourceAttachmentId, sourceFilterId,
                 createdAt);
     }
 
@@ -104,11 +116,12 @@ public record Invoice(
             Long newSourceFilterId,
             Instant newCreatedAt) {
         return new Invoice(
-                id, newOwnerGroupId, supplier, type, invoiceNumber, holderName, supplyAddress,
-                contractedPlan, contractNumber, peakPowerKw, valleyPowerKw, billingPeriodStart,
-                billingPeriodEnd, billedDays, issueDate, expectedPaymentDate, energyAmount,
-                energyDiscountAmount, regulatedChargesAmount, servicesOtherAmount, vatAmount,
-                totalAmount, currency, newSourceMessageId, newSourceAttachmentId,
+                id, newOwnerGroupId, supplier, type, invoiceNumber, documentNumber, issuerName,
+                issuerTaxId, holderName, supplyAddress, contractedPlan, contractNumber,
+                peakPowerKw, valleyPowerKw, billingPeriodStart, billingPeriodEnd, billedDays,
+                issueDate, expectedPaymentDate, energyAmount, energyDiscountAmount,
+                regulatedChargesAmount, servicesOtherAmount, vatAmount, totalAmount,
+                paymentTotalAmount, currency, newSourceMessageId, newSourceAttachmentId,
                 newSourceFilterId, newCreatedAt);
     }
 
