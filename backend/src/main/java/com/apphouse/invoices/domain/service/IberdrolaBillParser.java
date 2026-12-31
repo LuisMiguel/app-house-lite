@@ -476,7 +476,10 @@ public class IberdrolaBillParser {
                 continue;
             }
             String prefix = row.text().substring(0, money.get().start());
-            if (InvoicePdfTextSupport.canonical(prefix).equals(expectedCanonical)) {
+            String prefixCanonical = InvoicePdfTextSupport.canonical(prefix);
+            if (prefixCanonical.equals(expectedCanonical)
+                    || ("iva".equals(expectedCanonical)
+                            && prefixCanonical.startsWith("iva"))) {
                 return money.get().amount();
             }
         }

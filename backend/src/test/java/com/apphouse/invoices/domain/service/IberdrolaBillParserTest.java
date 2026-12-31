@@ -363,10 +363,15 @@ class IberdrolaBillParserTest {
     void recognizesIvaReducidoVariant() {
         List<PdfTextLine> lines = new ArrayList<>(sampleLines());
         replaceText(lines, "IVA", "IVA REDUCIDO (*)");
+        lines.replaceAll(line -> line.page() == 1 && line.text().startsWith("IVA")
+                ? new PdfTextLine(line.page(), line.x(), line.y(),
+                        "IVA REDUCIDO (*).......................................................................11,29 €")
+                : line);
 
         IberdrolaInvoiceParseResult result = parser.parse(lines);
 
         assertThat(result.isSuccess()).isTrue();
+        assertThat(result.invoice().vatAmount()).isEqualByComparingTo("11.29");
         InvoiceLine vat = result.lines().stream()
                 .filter(line -> line.lineType() == InvoiceLineType.VAT)
                 .findFirst().orElseThrow();
