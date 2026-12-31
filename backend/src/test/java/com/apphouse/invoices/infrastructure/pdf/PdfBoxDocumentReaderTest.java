@@ -73,6 +73,30 @@ class PdfBoxDocumentReaderTest {
     }
 
     @Test
+    void readsGeneratedVariantPdfWithJoinedLabelsAndVatVariantAndFeedsTheParser()
+            throws Exception {
+        byte[] pdf = generatedVariantIberdrolaPdf();
+
+        PdfReadResult result = reader.read(pdf, null);
+
+        assertThat(result.status()).isEqualTo(PdfReadStatus.READY);
+        IberdrolaInvoiceParseResult parsed = new IberdrolaBillParser().parse(result.lines());
+        assertThat(parsed.isSuccess()).isTrue();
+        Invoice invoice = parsed.invoice();
+        assertThat(invoice.invoiceNumber()).isEqualTo("INV-HIST-042-IT");
+        assertThat(invoice.billingPeriodStart()).isEqualTo(LocalDate.of(2026, 10, 22));
+        assertThat(invoice.billingPeriodEnd()).isEqualTo(LocalDate.of(2026, 11, 22));
+        assertThat(invoice.totalAmount()).isEqualByComparingTo("65.07");
+        assertThat(parsed.lines()).anySatisfy(line -> {
+            assertThat(line.lineType()).isEqualTo(InvoiceLineType.VAT);
+            assertThat(line.concept()).isEqualTo("IVA (*)");
+            assertThat(line.amount()).isEqualByComparingTo("11.29");
+        });
+        assertThat(parsed.lines()).extracting(line -> line.lineType())
+                .contains(InvoiceLineType.INVOICE_TOTAL, InvoiceLineType.ENERGY_CONSUMPTION);
+    }
+
+    @Test
     void readsAnonymizedAqualiaFixtureAndFeedsTheAqualiaParser() throws Exception {
         byte[] fixture = readAqualiaFixture();
 
@@ -250,6 +274,70 @@ class PdfBoxDocumentReaderTest {
                 .isEqualTo(PdfReadStatus.TEXT_UNAVAILABLE);
         assertThat(reader.read("no es un pdf".getBytes(StandardCharsets.UTF_8), null).status())
                 .isEqualTo(PdfReadStatus.TEXT_UNAVAILABLE);
+    }
+
+    private static byte[] generatedVariantIberdrolaPdf() throws IOException {
+        try (PDDocument document = new PDDocument();
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+            PDPage page1 = new PDPage(PDRectangle.A4);
+            document.addPage(page1);
+            try (PDPageContentStream stream = new PDPageContentStream(document, page1)) {
+                float height = page1.getMediaBox().getHeight();
+                writeAt(stream, font, 60, 50, height, "FACTURA DE");
+                writeAt(stream, font, 60, 64, height, "ELECTRICIDAD");
+                writeAt(stream, font, 60, 78, height, "IBERDROLA CLIENTES, S.A.U.");
+                writeAt(stream, font, 40, 120, height, "Titular");
+                writeAt(stream, font, 40, 132, height, "TITULAR ANONIMO DE PRUEBA");
+                writeAt(stream, font, 40, 150, height, "Potencia punta: 8 kW");
+                writeAt(stream, font, 40, 162, height, "Potencia valle: 8 kW");
+                writeAt(stream, font, 40, 180, height, "Direccion de suministro:");
+                writeAt(stream, font, 40, 192, height,
+                        "CALLE EJEMPLO 135, 28000 MADRID, ESPANA");
+                writeAt(stream, font, 40, 210, height, "Plan A Tu Medida Contratado:");
+                writeAt(stream, font, 40, 228, height, "No DE CONTRATO: 423025599");
+                writeAt(stream, font, 40, 246, height, "RESUMEN DE FACTURA");
+                writeAt(stream, font, 40, 264, height,
+                        "PERIODO DE FACTURACION: 22/10/2026 - 22/11/2026"
+                                + " No FACTURA: INV-HIST-042-IT");
+                writeAt(stream, font, 40, 282, height, "DIAS FACTURADOS: 31");
+                writeAt(stream, font, 40, 300, height,
+                        "FECHA DE EMISION: 25 de noviembre de 2026");
+                writeAt(stream, font, 40, 318, height, "FECHA PREVISTA DE COBRO: 03/12/2026");
+                writeAt(stream, font, 40, 340, height, "ENERGIA 44,51 €");
+                writeAt(stream, font, 40, 352, height, "DESCUENTOS ENERGIA -0,44 €");
+                writeAt(stream, font, 40, 364, height, "CARGOS NORMATIVOS 0,77 €");
+                writeAt(stream, font, 40, 376, height,
+                        "SERVICIOS Y OTROS CONCEPTOS 8,94 €");
+                writeAt(stream, font, 40, 388, height, "IVA 11,29 €");
+                writeAt(stream, font, 40, 400, height, "TOTAL 65,07 €");
+            }
+            PDPage page2 = new PDPage(PDRectangle.A4);
+            document.addPage(page2);
+            try (PDPageContentStream stream = new PDPageContentStream(document, page2)) {
+                float height = page2.getMediaBox().getHeight();
+                writeAt(stream, font, 50, 60, height, "DETALLE DE FACTURA");
+                writeAt(stream, font, 50, 88, height, "IMPORTE TOTAL 53,78 €");
+                writeAt(stream, font, 50, 104, height, "IVA (*) 11,29 €");
+                writeAt(stream, font, 50, 120, height, "TOTAL IMPORTE FACTURA 65,07 €");
+            }
+            document.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static void writeAt(
+            PDPageContentStream stream,
+            PDType1Font font,
+            float x,
+            float topY,
+            float height,
+            String text) throws IOException {
+        stream.beginText();
+        stream.setFont(font, 9);
+        stream.newLineAtOffset(x, height - topY);
+        stream.showText(text);
+        stream.endText();
     }
 
     private static byte[] readFixture() throws IOException {

@@ -132,12 +132,12 @@ pareja queda en error con el motivo del primer fallo (los reintentos son idempot
 | Código (`lastError`) | Significado |
 |---|---|
 | `NO_PDF_ATTACHMENT` | El correo no tiene adjuntos PDF (`application/pdf` o extensión `.pdf`); no se procesa nada. |
-| `NOT_IBERDROLA_INVOICE` | El texto extraído no corresponde a una factura de Iberdrola reconocible. |
+| `NOT_IBERDROLA_INVOICE` | El texto extraído no corresponde a una factura de Iberdrola reconocible o faltan campos obligatorios: periodo de facturación con inicio y fin válidos, número de factura no vacío o línea de detalle `TOTAL IMPORTE FACTURA` con importe y total de cabecera coincidente; no se guardan datos parciales. |
 | `PDF_TEXT_UNAVAILABLE` | El PDF no tiene texto extraíble (por ejemplo, escaneado) o no se pudo extraer. No hay OCR. |
 | `PDF_PASSWORD_REQUIRED` | El PDF está cifrado y el filtro no tiene contraseña configurada. |
 | `PROCESSOR_PASSWORD_UNAVAILABLE` | El PDF está cifrado y la contraseña cifrada del filtro no se pudo descifrar (clave ausente o inválida/cambio de clave). |
 | `PDF_PASSWORD_INVALID` | El PDF está cifrado y PDFBox rechazó la contraseña descifrada del filtro. |
-| `INVOICE_TOTALS_MISMATCH` | Los importes de la factura no cuadran: `SUBTOTAL + IVA` no coincide con el total de factura o el total de cabecera difiere del total de factura. |
+| `INVOICE_TOTALS_MISMATCH` | Los importes de la factura no cuadran: `SUBTOTAL + suma de todas las líneas IVA` (`IVA`, `IVA (*)`, `IVA REDUCIDO (*)`) no coincide con `TOTAL IMPORTE FACTURA` o el total de cabecera difiere del total de factura. |
 
 ### Motivos del procesador `AQUALIA_WATER_BILL` (HIST-041)
 
