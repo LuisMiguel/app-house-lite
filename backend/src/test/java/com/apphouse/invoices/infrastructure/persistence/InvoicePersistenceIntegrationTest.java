@@ -288,7 +288,7 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
 
         Set<Long> visible = Set.of(parent.id(), child.id());
         InvoicePage all = invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, null, null, null));
+                0, 20, null, null, null, null, null));
         assertThat(all.content()).extracting(Invoice::id).containsExactly(
                 parentNewer.id(), childSameDateSecond.id(), parentSameDateFirst.id(),
                 parentOlder.id());
@@ -298,46 +298,46 @@ class InvoicePersistenceIntegrationTest extends PostgresTestSupport {
         assertThat(all.size()).isEqualTo(20);
 
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, "IBERDROLA", null, null, null)).content())
+                0, 20, "IBERDROLA", null, null, null, null)).content())
                 .hasSize(4);
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, "OTHER", null, null, null)).content()).isEmpty();
+                0, 20, "OTHER", null, null, null, null)).content()).isEmpty();
 
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, "200", null, null)).content())
+                0, 20, null, "200", null, null, null)).content())
                 .extracting(Invoice::id).containsExactly(childSameDateSecond.id());
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, "%", null, null)).content())
+                0, 20, null, "%", null, null, null)).content())
                 .extracting(Invoice::id).containsExactly(parentOlder.id());
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, "100", LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1)))
+                0, 20, null, "100", null, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 11, 1)))
                 .content())
                 .extracting(Invoice::id)
                 .containsExactly(parentSameDateFirst.id(), parentOlder.id());
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, null, LocalDate.of(2026, 11, 2), null)).content())
+                0, 20, null, null, null, LocalDate.of(2026, 11, 2), null)).content())
                 .extracting(Invoice::id).containsExactly(parentNewer.id());
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 20, null, null, null, LocalDate.of(2026, 10, 31))).content())
+                0, 20, null, null, null, null, LocalDate.of(2026, 10, 31))).content())
                 .extracting(Invoice::id).containsExactly(parentOlder.id());
 
         InvoicePage firstPage = invoiceRepository.findPage(visible, new InvoiceQuery(
-                0, 2, null, null, null, null));
+                0, 2, null, null, null, null, null));
         assertThat(firstPage.content()).extracting(Invoice::id)
                 .containsExactly(parentNewer.id(), childSameDateSecond.id());
         assertThat(firstPage.totalElements()).isEqualTo(4);
         assertThat(firstPage.totalPages()).isEqualTo(2);
         assertThat(invoiceRepository.findPage(visible, new InvoiceQuery(
-                1, 2, null, null, null, null)).content())
+                1, 2, null, null, null, null, null)).content())
                 .extracting(Invoice::id)
                 .containsExactly(parentSameDateFirst.id(), parentOlder.id());
         InvoicePage beyond = invoiceRepository.findPage(visible, new InvoiceQuery(
-                5, 2, null, null, null, null));
+                5, 2, null, null, null, null, null));
         assertThat(beyond.content()).isEmpty();
         assertThat(beyond.totalElements()).isEqualTo(4);
 
         assertThat(invoiceRepository.findPage(Set.of(), new InvoiceQuery(
-                0, 20, null, null, null, null)).content()).isEmpty();
+                0, 20, null, null, null, null, null)).content()).isEmpty();
     }
 
     @Test

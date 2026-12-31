@@ -17,6 +17,7 @@ import ch.qos.logback.classic.spi.IThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
 import com.apphouse.groups.domain.model.Group;
 import com.apphouse.groups.domain.port.out.GroupRepository;
+import com.apphouse.invoices.domain.model.AqualiaInvoiceFailureReasons;
 import com.apphouse.invoices.domain.model.IberdrolaInvoiceFailureReasons;
 import com.apphouse.invoices.domain.model.InvoicePage;
 import com.apphouse.invoices.domain.model.InvoiceQuery;
@@ -59,12 +60,15 @@ import com.jayway.jsonpath.JsonPath;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -76,6 +80,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.pdmodel.common.PDStream;
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission;
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
@@ -115,6 +120,9 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
             "https://www.googleapis.com/auth/gmail.readonly";
     private static final String SECRET_PASSWORD = "centinela-secreto-factura-040";
     private static final String FIXTURE_INVOICE_NUMBER = "21261125010038540";
+    private static final String AQUALIA_WATER_INVOICE_NUMBER = "00000000U0000001";
+    private static final String AQUALIA_WASTE_INVOICE_NUMBER = "00000000U0000002";
+    private static final String AQUALIA_DOCUMENT_NUMBER = "00000000P0000001";
     private static final Path BASE_DIR = createBaseDir();
 
     @DynamicPropertySource
@@ -210,8 +218,11 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                 });
         assertThat(mailProcessorCatalog.findByCode(
                 IberdrolaElectricityBillProcessor.CODE)).isPresent();
+        assertThat(mailProcessorCatalog.findByCode(AqualiaWaterBillProcessor.CODE))
+                .isPresent();
         assertThat(mailProcessorCatalog.codes())
-                .contains(IberdrolaElectricityBillProcessor.CODE);
+                .contains(IberdrolaElectricityBillProcessor.CODE,
+                        AqualiaWaterBillProcessor.CODE);
         assertThat(moduleCatalogVerifier).isNotNull();
         moduleCatalogVerifier.run(null);
         Module invoices = moduleRepository.findByCode("invoices").orElseThrow();
@@ -244,7 +255,7 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
         assertThat(execution.lastError()).isNull();
 
         InvoicePage page = invoiceRepository.findPage(Set.of(scope.id()),
-                new InvoiceQuery(0, 20, null, null, null, null));
+                new InvoiceQuery(0, 20, null, null, null, null, null));
         assertThat(page.totalElements()).isEqualTo(1);
         var saved = page.content().get(0);
         assertThat(saved.ownerGroupId()).isEqualTo(scope.id());
@@ -303,7 +314,7 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                 "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ?",
                 Integer.class, scope.id())).isEqualTo(2);
         InvoicePage page = invoiceRepository.findPage(Set.of(scope.id()),
-                new InvoiceQuery(0, 20, null, null, null, null));
+                new InvoiceQuery(0, 20, null, null, null, null, null));
         assertThat(page.content()).extracting(invoice -> invoice.invoiceNumber())
                 .containsExactlyInAnyOrder(FIXTURE_INVOICE_NUMBER, "INV-PROC-MULTI-2");
         var generated = page.content().stream()
@@ -313,6 +324,343 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
         assertThat(detail.lines()).hasSizeGreaterThanOrEqualTo(3);
         assertThat(detail.lines()).extracting(line -> line.lineType().name())
                 .contains("SUBTOTAL", "VAT", "INVOICE_TOTAL");
+    }
+
+    @Test
+    void aqualiaValidPdfPersistsWaterAndWasteInvoicesWithDetailAndReprocessDoesNotDuplicate()
+            throws Exception {
+        MailAccount account = saveAccount("invoice-proc-it-aqualia-account",
+                MailAccountStatus.CONNECTED);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-aqualia-filter", null,
+                AqualiaWaterBillProcessor.CODE);
+        MailMessageRecord message = saveMessage(account, "g-aqualia-1",
+                "Factura Aqualia", List.of(attachment("1.2", "aqualia.pdf",
+                        MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-aqualia-1", "1.2", "aqualia.pdf", aqualiaFixturePdf());
+        assertThat(message.id()).isNotNull();
+
+        MailFilterRun run = runAndAwait(filter);
+
+        assertThat(run.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+        assertThat(run.processedCount()).isEqualTo(1);
+        assertThat(run.errorCount()).isZero();
+        MailFilterExecution execution = mailFilterExecutionRepository
+                .find(filter.id(), message.id()).orElseThrow();
+        assertThat(execution.status()).isEqualTo(MailFilterExecutionStatus.PROCESSED);
+        assertThat(execution.lastError()).isNull();
+
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ? AND "
+                        + "supplier_code = 'AQUALIA' AND document_number = ?",
+                Integer.class, scope.id(), AQUALIA_DOCUMENT_NUMBER)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ? AND "
+                        + "invoice_type = 'WATER' AND invoice_number = ? AND "
+                        + "payment_total_amount = 68.40 AND source_message_id = ?",
+                Integer.class, scope.id(), AQUALIA_WATER_INVOICE_NUMBER, message.id()))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ? AND "
+                        + "invoice_type = 'WASTE' AND invoice_number = ? AND "
+                        + "payment_total_amount = 68.40 AND source_message_id = ?",
+                Integer.class, scope.id(), AQUALIA_WASTE_INVOICE_NUMBER, message.id()))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(DISTINCT source_attachment_id) FROM invoice "
+                        + "WHERE owner_group_id = ? AND document_number = ?",
+                Integer.class, scope.id(), AQUALIA_DOCUMENT_NUMBER)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM water_invoice_detail d JOIN invoice i "
+                        + "ON i.id = d.invoice_id WHERE i.owner_group_id = ?",
+                Integer.class, scope.id())).isEqualTo(1);
+
+        Long waterId = jdbcTemplate.queryForObject(
+                "SELECT id FROM invoice WHERE owner_group_id = ? AND invoice_type = 'WATER' "
+                        + "AND invoice_number = ?",
+                Long.class, scope.id(), AQUALIA_WATER_INVOICE_NUMBER);
+        Long wasteId = jdbcTemplate.queryForObject(
+                "SELECT id FROM invoice WHERE owner_group_id = ? AND invoice_type = 'WASTE' "
+                        + "AND invoice_number = ?",
+                Long.class, scope.id(), AQUALIA_WASTE_INVOICE_NUMBER);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice_line WHERE invoice_id = ?",
+                Integer.class, waterId)).isEqualTo(7);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice_line WHERE invoice_id = ?",
+                Integer.class, wasteId)).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT line_type FROM invoice_line WHERE invoice_id = ? AND "
+                        + "line_type = 'TOTAL_TO_PAY'",
+                String.class, waterId)).isEqualTo("TOTAL_TO_PAY");
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice_line WHERE line_type = 'TOTAL_TO_PAY' "
+                        + "AND invoice_id IN (?, ?)",
+                Integer.class, waterId, wasteId)).isEqualTo(1);
+        var waterDetail = invoiceRepository.findById(waterId).orElseThrow();
+        assertThat(waterDetail.waterDetail()).isNotNull();
+        assertThat(waterDetail.waterDetail().meterNumber()).isEqualTo("H22VA000001");
+        assertThat(waterDetail.lines()).hasSize(7);
+        assertThat(invoiceRepository.findById(wasteId).orElseThrow().waterDetail()).isNull();
+
+        long reprocessRunId = readId(mockMvc.perform(post(reprocessUrl(filter.id()))
+                        .param("all", "true")
+                        .with(user(admin.email())).with(csrf()))
+                .andExpect(status().isAccepted())
+                .andReturn());
+        MailFilterRun reprocessRun = awaitRunCompleted(filter.id(), reprocessRunId);
+        assertThat(reprocessRun.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ?",
+                Integer.class, scope.id())).isEqualTo(2);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice_line il JOIN invoice i "
+                        + "ON i.id = il.invoice_id WHERE i.owner_group_id = ?",
+                Integer.class, scope.id())).isEqualTo(9);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM water_invoice_detail d JOIN invoice i "
+                        + "ON i.id = d.invoice_id WHERE i.owner_group_id = ?",
+                Integer.class, scope.id())).isEqualTo(1);
+    }
+
+    @Test
+    void aqualiaEncryptedPdfUsesFilterPasswordEncryptedAtRestAndDecryptedForProcessor()
+            throws Exception {
+        MailAccount account = saveAccount("invoice-proc-it-aq-pass-account",
+                MailAccountStatus.CONNECTED);
+        String encryptedPassword = tokenCipher.encrypt(SECRET_PASSWORD);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-aq-pass-filter", encryptedPassword,
+                AqualiaWaterBillProcessor.CODE);
+        MailMessageRecord message = saveMessage(account, "g-aq-pass-1",
+                "Factura Aqualia cifrada", List.of(attachment("1.2", "cifrada.pdf",
+                        MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-aq-pass-1", "1.2", "cifrada.pdf",
+                encryptedPdf(aqualiaFixturePdf(), SECRET_PASSWORD));
+        assertThat(message.id()).isNotNull();
+
+        String stored = jdbcTemplate.queryForObject(
+                "SELECT processor_password_encrypted FROM mail_filter WHERE id = ?",
+                String.class, filter.id());
+        assertThat(stored).isNotBlank().isNotEqualTo(SECRET_PASSWORD)
+                .doesNotContain(SECRET_PASSWORD);
+
+        Logger logger = (Logger) LoggerFactory.getLogger("com.apphouse");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            MailFilterRun run = runAndAwait(filter);
+
+            assertThat(run.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+            assertThat(run.errorCount()).isZero();
+            MailFilterExecution execution = mailFilterExecutionRepository
+                    .find(filter.id(), message.id()).orElseThrow();
+            assertThat(execution.status()).isEqualTo(MailFilterExecutionStatus.PROCESSED);
+            assertThat(execution.lastError()).isNull();
+            assertThat(jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ? AND "
+                            + "document_number = ?",
+                    Integer.class, scope.id(), AQUALIA_DOCUMENT_NUMBER)).isEqualTo(2);
+
+            assertThat(appender.list).isNotEmpty();
+            for (ILoggingEvent event : appender.list) {
+                assertThat(event.getFormattedMessage())
+                        .doesNotContain(SECRET_PASSWORD)
+                        .doesNotContain(stored);
+                IThrowableProxy throwable = event.getThrowableProxy();
+                if (throwable != null) {
+                    assertThat(String.valueOf(throwable.getMessage()))
+                            .doesNotContain(SECRET_PASSWORD)
+                            .doesNotContain(stored);
+                }
+            }
+
+            mockMvc.perform(get("/api/v1/mail-filters/" + filter.id())
+                            .with(user(admin.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                            .doesNotContain(SECRET_PASSWORD)
+                            .doesNotContain(stored));
+
+            List<Map<String, Object>> audits = jdbcTemplate.queryForList(
+                    "SELECT previous_value, new_value::text AS next_value FROM audit_log "
+                            + "WHERE entity_type = 'MAIL_FILTER' AND entity_id = ? "
+                            + "ORDER BY id", filter.id());
+            for (Map<String, Object> audit : audits) {
+                assertThat(audit.toString())
+                        .doesNotContain(SECRET_PASSWORD)
+                        .doesNotContain(stored);
+            }
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
+    }
+
+    @Test
+    void aqualiaIsolatedFailureKeepsValidDocumentAndReportsFirstReason() throws Exception {
+        MailAccount account = saveAccount("invoice-proc-it-aq-isolated-account",
+                MailAccountStatus.CONNECTED);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-aq-isolated-filter", null,
+                AqualiaWaterBillProcessor.CODE);
+        MailMessageRecord message = saveMessage(account, "g-aq-isolated-1",
+                "Factura Aqualia con adjunto roto", List.of(
+                        attachment("1.2", "aqualia.pdf",
+                                MailAttachmentStatus.NOT_DOWNLOADED),
+                        attachment("1.3", "rota.pdf",
+                                MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-aq-isolated-1", "1.2", "aqualia.pdf", aqualiaFixturePdf());
+        mockDownload("g-aq-isolated-1", "1.3", "rota.pdf",
+                "esto no es un pdf".getBytes(StandardCharsets.UTF_8));
+        assertThat(message.id()).isNotNull();
+
+        MailFilterRun run = runAndAwait(filter);
+
+        assertThat(run.result()).isEqualTo(MailFilterRunResult.FAILED);
+        assertThat(run.errorCount()).isEqualTo(1);
+        MailFilterExecution execution = mailFilterExecutionRepository
+                .find(filter.id(), message.id()).orElseThrow();
+        assertThat(execution.status()).isEqualTo(MailFilterExecutionStatus.ERROR);
+        assertThat(execution.lastError())
+                .isEqualTo(AqualiaInvoiceFailureReasons.PDF_TEXT_UNAVAILABLE);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ? AND "
+                        + "document_number = ?",
+                Integer.class, scope.id(), AQUALIA_DOCUMENT_NUMBER)).isEqualTo(2);
+    }
+
+    @Test
+    void aqualiaTotalsMismatchPersistsNothing() throws Exception {
+        MailAccount account = saveAccount("invoice-proc-it-aq-mismatch-account",
+                MailAccountStatus.CONNECTED);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-aq-mismatch-filter", null,
+                AqualiaWaterBillProcessor.CODE);
+        MailMessageRecord message = saveMessage(account, "g-aq-mismatch-1",
+                "Factura Aqualia incoherente", List.of(attachment("1.2", "aqualia.pdf",
+                        MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-aq-mismatch-1", "1.2", "aqualia.pdf",
+                replacePdfText(aqualiaFixturePdf(), "68,40", "60,40"));
+        assertThat(message.id()).isNotNull();
+
+        MailFilterRun run = runAndAwait(filter);
+
+        assertThat(run.result()).isEqualTo(MailFilterRunResult.FAILED);
+        MailFilterExecution execution = mailFilterExecutionRepository
+                .find(filter.id(), message.id()).orElseThrow();
+        assertThat(execution.status()).isEqualTo(MailFilterExecutionStatus.ERROR);
+        assertThat(execution.lastError())
+                .isEqualTo(AqualiaInvoiceFailureReasons.INVOICE_TOTALS_MISMATCH);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice WHERE owner_group_id = ?",
+                Integer.class, scope.id())).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM water_invoice_detail d JOIN invoice i "
+                        + "ON i.id = d.invoice_id WHERE i.owner_group_id = ?",
+                Integer.class, scope.id())).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM invoice_line il JOIN invoice i ON i.id = il.invoice_id "
+                        + "WHERE i.owner_group_id = ?",
+                Integer.class, scope.id())).isZero();
+    }
+
+    @Test
+    void aqualiaLogsResponsesAndAuditNeverExposeSecretsPersonalDataAmountsOrContent()
+            throws Exception {
+        String subjectMarker = "TOPSECRET-AQUALIA-SUBJECT-041";
+        String senderMarker = "topsecret-aqualia-041@example.com";
+        String filenameMarker = "TOPSECRET-AQUALIA-041.pdf";
+        String storedPassword = tokenCipher.encrypt(SECRET_PASSWORD);
+        MailAccount account = saveAccount("invoice-proc-it-aq-logs-account",
+                MailAccountStatus.CONNECTED);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-aq-logs-filter", storedPassword,
+                AqualiaWaterBillProcessor.CODE);
+        MailMessageRecord message = saveMessage(account, "g-aq-logs-1",
+                subjectMarker + " Factura", senderMarker,
+                List.of(attachment("1.2", filenameMarker,
+                        MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-aq-logs-1", "1.2", filenameMarker, aqualiaFixturePdf());
+        assertThat(message.id()).isNotNull();
+
+        Logger logger = (Logger) LoggerFactory.getLogger("com.apphouse");
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            MailFilterRun run = runAndAwait(filter);
+            assertThat(run.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+
+            long reprocessRunId = readId(mockMvc.perform(post(reprocessUrl(filter.id()))
+                            .param("all", "true")
+                            .with(user(admin.email())).with(csrf()))
+                    .andExpect(status().isAccepted())
+                    .andReturn());
+            MailFilterRun reprocessed = awaitRunCompleted(filter.id(), reprocessRunId);
+            assertThat(reprocessed.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+
+            assertThat(appender.list).isNotEmpty();
+            for (ILoggingEvent event : appender.list) {
+                assertNoAqualiaSecrets(event.getFormattedMessage(), subjectMarker,
+                        senderMarker, filenameMarker, storedPassword);
+                IThrowableProxy throwable = event.getThrowableProxy();
+                if (throwable != null) {
+                    assertNoAqualiaSecrets(String.valueOf(throwable.getMessage()), subjectMarker,
+                            senderMarker, filenameMarker, storedPassword);
+                }
+            }
+
+            mockMvc.perform(get("/api/v1/mail-filters/" + filter.id())
+                            .with(user(admin.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.hasProcessorPassword").value(true))
+                    .andExpect(result -> assertNoAqualiaSecretsInResponse(
+                            result.getResponse().getContentAsString(), filenameMarker,
+                            storedPassword));
+            mockMvc.perform(get("/api/v1/mail-filters/" + filter.id() + "/executions")
+                            .with(user(admin.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content[0].lastError").value(nullValue()))
+                    .andExpect(result -> assertNoAqualiaSecretsInResponse(
+                            result.getResponse().getContentAsString(), filenameMarker,
+                            storedPassword));
+            mockMvc.perform(get("/api/v1/mail-filters/" + filter.id() + "/runs")
+                            .with(user(admin.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(result -> assertNoAqualiaSecretsInResponse(
+                            result.getResponse().getContentAsString(), filenameMarker,
+                            storedPassword));
+            mockMvc.perform(get("/api/v1/mail-filters/" + filter.id() + "/summary")
+                            .with(user(admin.email())))
+                    .andExpect(status().isOk())
+                    .andExpect(result -> assertNoAqualiaSecretsInResponse(
+                            result.getResponse().getContentAsString(), filenameMarker,
+                            storedPassword));
+
+            List<Map<String, Object>> audits = jdbcTemplate.queryForList(
+                    "SELECT action, previous_value, new_value::text AS next_value "
+                            + "FROM audit_log WHERE entity_type = 'MAIL_FILTER' "
+                            + "AND entity_id = ? ORDER BY id", filter.id());
+            assertThat(audits).isNotEmpty();
+            for (Map<String, Object> audit : audits) {
+                assertNoAqualiaSecrets(audit.toString(), subjectMarker, senderMarker,
+                        filenameMarker, storedPassword);
+            }
+            List<Map<String, Object>> allAudits = jdbcTemplate.queryForList(
+                    "SELECT entity_type, previous_value, new_value::text AS next_value "
+                            + "FROM audit_log WHERE entity_id IN (?, ?) ORDER BY id",
+                    filter.id(), message.id());
+            for (Map<String, Object> audit : allAudits) {
+                assertNoAqualiaSecrets(audit.toString(), subjectMarker, senderMarker,
+                        filenameMarker, storedPassword);
+            }
+        } finally {
+            logger.detachAppender(appender);
+            appender.stop();
+        }
     }
 
     @Test
@@ -647,6 +995,36 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                 .doesNotContain(FIXTURE_INVOICE_NUMBER);
     }
 
+    private void assertNoAqualiaSecretsInResponse(
+            String value, String filenameMarker, String storedPassword) {
+        assertThat(value)
+                .doesNotContain(SECRET_PASSWORD)
+                .doesNotContain(storedPassword)
+                .doesNotContain(filenameMarker)
+                .doesNotContain("TITULAR ANONIMO DE PRUEBA")
+                .doesNotContain("CALLE EJEMPLO")
+                .doesNotContain("H22VA000001")
+                .doesNotContain("24,40")
+                .doesNotContain("24.40")
+                .doesNotContain("68,40")
+                .doesNotContain("68.40")
+                .doesNotContain(AQUALIA_WATER_INVOICE_NUMBER)
+                .doesNotContain(AQUALIA_WASTE_INVOICE_NUMBER)
+                .doesNotContain(AQUALIA_DOCUMENT_NUMBER);
+    }
+
+    private void assertNoAqualiaSecrets(
+            String value,
+            String subjectMarker,
+            String senderMarker,
+            String filenameMarker,
+            String storedPassword) {
+        assertNoAqualiaSecretsInResponse(value, filenameMarker, storedPassword);
+        assertThat(value)
+                .doesNotContain(subjectMarker)
+                .doesNotContain(senderMarker);
+    }
+
     private void mockDownload(String gmailId, String partId, String filename, byte[] content) {
         given(mailboxGateway.downloadAttachment(ACCESS_TOKEN, gmailId, partId))
                 .willReturn(new MailAttachment(filename, "application/pdf", content));
@@ -697,6 +1075,12 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
 
     private MailFilter saveActiveFilterWithPassword(
             MailAccount account, String name, String encryptedPassword) {
+        return saveActiveFilterWithPassword(
+                account, name, encryptedPassword, IberdrolaElectricityBillProcessor.CODE);
+    }
+
+    private MailFilter saveActiveFilterWithPassword(
+            MailAccount account, String name, String encryptedPassword, String processorCode) {
         String subjectContains = "Factura";
         return mailFilterRepository.save(MailFilter.create(
                         account.id(),
@@ -708,7 +1092,7 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                                 null,
                                 null,
                                 null),
-                        IberdrolaElectricityBillProcessor.CODE,
+                        processorCode,
                         5,
                         NOW,
                         encryptedPassword)
@@ -825,6 +1209,61 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
             assertThat(stream).as("fixture PDF anonimizado").isNotNull();
             return stream.readAllBytes();
         }
+    }
+
+    private static byte[] aqualiaFixturePdf() throws IOException {
+        try (InputStream stream = InvoiceProcessingIntegrationTest.class
+                .getResourceAsStream("/invoices/aqualia-sample-anonymized.pdf")) {
+            assertThat(stream).as("fixture PDF anonimizado de Aqualia").isNotNull();
+            return stream.readAllBytes();
+        }
+    }
+
+    private static byte[] replacePdfText(byte[] pdf, String from, String to)
+            throws IOException {
+        try (PDDocument document = Loader.loadPDF(pdf);
+                ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            boolean replaced = false;
+            for (PDPage page : document.getPages()) {
+                Iterator<PDStream> streams = page.getContentStreams();
+                while (streams.hasNext()) {
+                    PDStream stream = streams.next();
+                    byte[] content;
+                    try (InputStream in = stream.createInputStream()) {
+                        content = in.readAllBytes();
+                    }
+                    String text = new String(content, StandardCharsets.ISO_8859_1);
+                    String updated = replacePdfMarker(text, from, to);
+                    if (!updated.equals(text)) {
+                        try (OutputStream os = stream.createOutputStream()) {
+                            os.write(updated.getBytes(StandardCharsets.ISO_8859_1));
+                        }
+                        replaced = true;
+                    }
+                }
+            }
+            assertThat(replaced).as("PDF text marker replaced").isTrue();
+            document.save(out);
+            return out.toByteArray();
+        }
+    }
+
+    private static String replacePdfMarker(String text, String from, String to) {
+        if (text.contains(from)) {
+            return text.replace(from, to);
+        }
+        HexFormat hex = HexFormat.of().withUpperCase();
+        String fromHex = hex.formatHex(from.getBytes(StandardCharsets.ISO_8859_1));
+        String toHex = hex.formatHex(to.getBytes(StandardCharsets.ISO_8859_1));
+        if (text.contains(fromHex)) {
+            return text.replace(fromHex, toHex);
+        }
+        if (text.contains(fromHex.toLowerCase(java.util.Locale.ROOT))) {
+            return text.replace(
+                    fromHex.toLowerCase(java.util.Locale.ROOT),
+                    toHex.toLowerCase(java.util.Locale.ROOT));
+        }
+        return text;
     }
 
     private static byte[] encryptedPdf(byte[] pdf, String userPassword) throws IOException {

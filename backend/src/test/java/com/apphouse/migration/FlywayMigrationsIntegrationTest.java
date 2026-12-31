@@ -733,6 +733,164 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void v18AddsAqualiaModelChecksAndWaterDetailPreservingIberdrolaData() throws Exception {
+        String schema = newSchema();
+        try {
+            migrate(schema, "16");
+            long groupId;
+            long messageId;
+            long attachmentId;
+            long filterId;
+            long existingInvoiceId;
+            try (Connection connection = connect(schema)) {
+                groupId = insertGroup(connection, "hist041-v18-group");
+                long accountId = insertMailAccount(connection, "hist041-v18-account", groupId);
+                filterId = insertMailFilter(connection, accountId, "Hist041 filter", "{}",
+                        "AQUALIA_WATER_BILL", 5);
+                messageId = insertMailMessage(connection, accountId, "hist041-v18-gmail");
+                attachmentId = insertMailAttachment(connection, messageId, "1.2");
+                existingInvoiceId = insertInvoice(connection, groupId, "F-IB-18",
+                        "2026-12-01", "100.00", "EUR", messageId, attachmentId, filterId);
+                insertInvoiceLine(connection, existingInvoiceId, "VAT", "IVA", 0, "21.00");
+            }
+
+            migrate(schema, "18");
+            try (Connection connection = connect(schema)) {
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM flyway_schema_history "
+                                + "WHERE version = '18' AND success = TRUE"))
+                        .isEqualTo(1);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM invoice WHERE id = " + existingInvoiceId
+                                + " AND supplier_code = 'IBERDROLA' "
+                                + "AND invoice_type = 'ELECTRICITY'"))
+                        .isEqualTo(1);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM invoice_line WHERE invoice_id = "
+                                + existingInvoiceId + " AND line_type = 'VAT'"))
+                        .isEqualTo(1);
+
+                assertThat(columnDataType(connection, "invoice", "issuer_name"))
+                        .isEqualTo("character varying");
+                assertThat(columnDataType(connection, "invoice", "issuer_tax_id"))
+                        .isEqualTo("character varying");
+                assertThat(columnDataType(connection, "invoice", "document_number"))
+                        .isEqualTo("character varying");
+                assertThat(columnDataType(connection, "invoice", "payment_total_amount"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice_line", "limit_quantity"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice_line", "tax_base_amount"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice_line", "vat_rate"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice_line", "vat_amount"))
+                        .isEqualTo("numeric");
+                assertThat(columnDataType(connection, "invoice_line", "total_amount"))
+                        .isEqualTo("numeric");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM information_schema.columns "
+                                + "WHERE table_schema = current_schema() "
+                                + "AND table_name = 'water_invoice_detail'"))
+                        .isEqualTo(19);
+                assertThat(primaryKeyColumns(connection, "water_invoice_detail"))
+                        .containsExactly("invoice_id");
+                assertThat(deleteRule(connection, "fk_water_invoice_detail_invoice"))
+                        .isEqualTo("CASCADE");
+                assertThat(columnDataType(
+                        connection, "water_invoice_detail", "previous_reading_date"))
+                        .isEqualTo("date");
+                assertThat(columnDataType(
+                        connection, "water_invoice_detail", "average_daily_amount"))
+                        .isEqualTo("numeric");
+
+                long waterId = insertAqualiaInvoice(connection, groupId, "WATER", "AGUA-V18",
+                        "00000000P0000001", messageId, attachmentId, filterId);
+                long wasteId = insertAqualiaInvoice(connection, groupId, "WASTE", "BASURA-V18",
+                        "00000000P0000001", messageId, attachmentId, filterId);
+                assertThat(waterId).isPositive();
+                assertThat(wasteId).isPositive();
+
+                for (String lineType : List.of(
+                        "WATER_CONSUMPTION", "METER_CANON", "SUPPLY_CONNECTION",
+                        "WATER_SUBTOTAL", "WATER_VAT", "WATER_TOTAL", "WASTE_COLLECTION",
+                        "WASTE_TOTAL", "TOTAL_TO_PAY")) {
+                    assertThat(insertInvoiceLine(connection, waterId, lineType, "Concepto", 0,
+                            "10.00")).isPositive();
+                }
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice_line (invoice_id, line_type, concept, amount, "
+                                + "vat_rate, sort_order) VALUES (" + waterId + ", 'WATER_VAT', "
+                                + "'IVA', 10.00, 101, 1)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice_line (invoice_id, line_type, concept, amount, "
+                                + "vat_rate, sort_order) VALUES (" + waterId + ", 'WATER_VAT', "
+                                + "'IVA', 10.00, -1, 1)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice_line (invoice_id, line_type, concept, amount, "
+                                + "sort_order) VALUES (" + waterId + ", 'UNKNOWN', "
+                                + "'Concepto', 10.00, 1)"))
+                        .isInstanceOf(SQLException.class);
+
+                execute(connection,
+                        "INSERT INTO water_invoice_detail (invoice_id, billing_period_label, "
+                                + "meter_number, caliber, max_flow_m3h, meter_type, "
+                                + "previous_reading, previous_reading_date, current_reading, "
+                                + "current_reading_date, consumption_m3, reading_type, "
+                                + "billed_days, tariff, category, main_activity, users, "
+                                + "average_daily_consumption_m3, average_daily_amount) VALUES ("
+                                + waterId + ", '263 JULIO / SEPTIEMBRE 2026', 'H22VA000001', "
+                                + "'13', 2.5, 'INDIVIDUAL NORMAL', 10, DATE '2026-05-18', 20, "
+                                + "DATE '2026-08-13', 10, 'REAL', 87, 'DOMESTICA', 'UNICA', "
+                                + "'DOMESTICA', 1, 0.32, 0.78)");
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM water_invoice_detail WHERE invoice_id = "
+                                + waterId)).isEqualTo(1);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO water_invoice_detail (invoice_id) VALUES (" + waterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO water_invoice_detail (invoice_id, billed_days) VALUES ("
+                                + wasteId + ", -1)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO water_invoice_detail (invoice_id, users) VALUES ("
+                                + wasteId + ", -1)"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO water_invoice_detail (invoice_id) VALUES (999999)"))
+                        .isInstanceOf(SQLException.class);
+
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (" + groupId + ", 'OTHER', 'WATER', 'BAD-V18-1', "
+                                + "DATE '2026-12-01', 10.00, 'EUR', " + messageId + ", "
+                                + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+                assertThatThrownBy(() -> execute(connection,
+                        "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                                + "invoice_number, issue_date, total_amount, currency, "
+                                + "source_message_id, source_attachment_id, source_filter_id) "
+                                + "VALUES (" + groupId + ", 'AQUALIA', 'GAS', 'BAD-V18-2', "
+                                + "DATE '2026-12-01', 10.00, 'EUR', " + messageId + ", "
+                                + attachmentId + ", " + filterId + ")"))
+                        .isInstanceOf(SQLException.class);
+
+                execute(connection, "DELETE FROM invoice WHERE id = " + waterId);
+                assertThat(count(connection,
+                        "SELECT COUNT(*) FROM water_invoice_detail WHERE invoice_id = "
+                                + waterId)).isZero();
+            }
+        } finally {
+            dropSchema(schema);
+        }
+    }
+
+    @Test
     void v17RegistersInvoicesModuleAndGrantsAdminToCurrentApprovedAdminsIdempotently()
             throws Exception {
         String schema = newSchema();
@@ -1154,6 +1312,41 @@ class FlywayMigrationsIntegrationTest extends PostgresTestSupport {
             statement.setLong(6, messageId);
             statement.setLong(7, attachmentId);
             statement.setLong(8, filterId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getLong(1);
+            }
+        }
+    }
+
+    private static long insertAqualiaInvoice(
+            Connection connection,
+            long ownerGroupId,
+            String invoiceType,
+            String invoiceNumber,
+            String documentNumber,
+            long messageId,
+            long attachmentId,
+            long filterId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO invoice (owner_group_id, supplier_code, invoice_type, "
+                        + "invoice_number, document_number, issuer_name, issuer_tax_id, "
+                        + "issue_date, total_amount, payment_total_amount, currency, "
+                        + "source_message_id, source_attachment_id, source_filter_id) "
+                        + "VALUES (?, 'AQUALIA', ?, ?, ?, 'FCC Aqualia, S.A.', 'A00000001', "
+                        + "CAST(? AS DATE), CAST(? AS NUMERIC), CAST(? AS NUMERIC), ?, ?, ?, ?) "
+                        + "RETURNING id")) {
+            statement.setLong(1, ownerGroupId);
+            statement.setString(2, invoiceType);
+            statement.setString(3, invoiceNumber);
+            statement.setString(4, documentNumber);
+            statement.setString(5, "2026-09-18");
+            statement.setString(6, "WATER".equals(invoiceType) ? "24.40" : "44.00");
+            statement.setString(7, "68.40");
+            statement.setString(8, "EUR");
+            statement.setLong(9, messageId);
+            statement.setLong(10, attachmentId);
+            statement.setLong(11, filterId);
             try (ResultSet resultSet = statement.executeQuery()) {
                 resultSet.next();
                 return resultSet.getLong(1);
