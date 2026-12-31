@@ -732,6 +732,10 @@ const TEST_TRANSLATIONS: Translation = {
       accountFallback: 'Account #{{ id }}',
       groupFallback: 'Group #{{ id }}',
     },
+    processors: {
+      IBERDROLA_ELECTRICITY_BILL: 'Iberdrola electricity bills',
+      AQUALIA_WATER_BILL: 'Aqualia water bills',
+    },
     status: {
       active: 'Active',
       inactive: 'Inactive',

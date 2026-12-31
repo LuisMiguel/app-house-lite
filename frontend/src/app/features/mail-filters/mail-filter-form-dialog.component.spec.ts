@@ -928,4 +928,58 @@ describe('MailFilterFormDialogComponent', () => {
     expect(selectedText(element, 'accountId')).toBe('Account #8');
     expect(element.textContent).toContain('—');
   });
+
+  it('shows translated processor options and sends the original processor code', async () => {
+    const { fixture } = setup({ mode: 'create' });
+    flushCatalogs(ACCOUNTS, [
+      ...PROCESSORS,
+      { code: 'IBERDROLA_ELECTRICITY_BILL' },
+      { code: 'AQUALIA_WATER_BILL' },
+    ]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const select = element.querySelector('mat-select[formcontrolname="processorCode"]');
+    const trigger = select?.querySelector('.mat-mdc-select-trigger') as HTMLElement | null;
+    trigger?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const panes = document.querySelectorAll('.cdk-overlay-pane');
+    const pane = panes[panes.length - 1];
+    const options = Array.from(pane?.querySelectorAll('mat-option') ?? []);
+    const optionTexts = options.map((option) => option.textContent?.trim());
+    expect(optionTexts).toContain('Iberdrola electricity bills');
+    expect(optionTexts).toContain('Aqualia water bills');
+    expect(optionTexts).toContain('EXAMPLE_LIGHT_INVOICE');
+    expect(optionTexts).not.toContain('IBERDROLA_ELECTRICITY_BILL');
+    const knownOption = options.find(
+      (option) => option.textContent?.trim() === 'Iberdrola electricity bills',
+    );
+    (knownOption as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(selectedText(element, 'processorCode')).toBe('Iberdrola electricity bills');
+    setInputValue(input(element, 'name'), 'Facturas luz');
+    await chooseOption(fixture, 'accountId', 'Support');
+    setInputValue(input(element, 'periodicityValue'), '10');
+    setInputValue(input(element, 'senderValue'), 'billing@example.com');
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mail-filters');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({
+      name: 'Facturas luz',
+      accountId: 5,
+      processorCode: 'IBERDROLA_ELECTRICITY_BILL',
+      periodicityMinutes: 10,
+      criteria: { sender: { mode: 'EQUALS', value: 'billing@example.com' } },
+    });
+    request.flush(filterResponse());
+  });
 });

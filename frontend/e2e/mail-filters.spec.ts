@@ -804,6 +804,50 @@ test('lists mail filters from the menu with account and status filters and execu
   await expectNoSeriousAxeViolations(page);
 });
 
+test('shows translated processor labels and sends the original processor code', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  state.filters[0].processorCode = 'IBERDROLA_ELECTRICITY_BILL';
+  state.processors.push('IBERDROLA_ELECTRICITY_BILL');
+  await openFiltersFromMenu(page, testInfo);
+
+  const facturas = filterEntry(page, 'Facturas');
+  await expect(facturas).toContainText('Facturas de electricidad de Iberdrola');
+  await expect(facturas).not.toContainText('IBERDROLA_ELECTRICITY_BILL');
+
+  await page.getByRole('button', { name: 'Nuevo filtro', exact: true }).click();
+  const dialog = dialogByTitle(page, 'Nuevo filtro de correo');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('input[formcontrolname="name"]').fill('Facturas electricidad');
+  await chooseOption(page, formSelect(dialog, 'Cuenta de correo'), 'Soporte');
+  await chooseOption(
+    page,
+    formSelect(dialog, 'Procesador'),
+    'Facturas de electricidad de Iberdrola',
+  );
+  await dialog.locator('input[formcontrolname="periodicityValue"]').fill('2');
+  await chooseOption(page, formSelect(dialog, 'Unidad'), 'Horas');
+  await chooseOption(page, formSelect(dialog, 'Coincidencia', 0), 'Contiene');
+  await dialog.locator('input[formcontrolname="senderValue"]').fill('factura');
+  await dialog.getByRole('button', { name: 'Crear filtro', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const createdEntry = filterEntry(page, 'Facturas electricidad');
+  await expect(createdEntry).toContainText('Facturas de electricidad de Iberdrola');
+  await expect(createdEntry).not.toContainText('IBERDROLA_ELECTRICITY_BILL');
+  const create = createRequests(state).at(-1);
+  expect(create?.body).toEqual({
+    name: 'Facturas electricidad',
+    accountId: 1,
+    criteria: { sender: { mode: 'CONTAINS', value: 'factura' } },
+    processorCode: 'IBERDROLA_ELECTRICITY_BILL',
+    periodicityMinutes: 120,
+  });
+});
+
 test('opens the create form from the keyboard with inactive notice, preview guide and visible focus', async ({
   page,
   context,

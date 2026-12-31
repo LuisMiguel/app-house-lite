@@ -22,6 +22,7 @@ import {
   mailFilterCriterionModeKey,
   mailFilterErrorKey,
   mailFilterExecutionsUrl,
+  mailFilterProcessorKey,
   mailFilterStatus,
   mailFilterStatusKey,
   mailFilterStatusTone,
@@ -483,6 +484,26 @@ describe('mail-filter utilities', () => {
       expect(periodicityUnitKey('MINUTES')).toBe('mailFilters.periodicity.units.MINUTES');
       expect(periodicityUnitKey('HOURS')).toBe('mailFilters.periodicity.units.HOURS');
       expect(periodicityUnitKey('DAYS')).toBe('mailFilters.periodicity.units.DAYS');
+    });
+  });
+
+  describe('processor labels', () => {
+    it('returns translation keys for known processor codes', () => {
+      expect(mailFilterProcessorKey('IBERDROLA_ELECTRICITY_BILL')).toBe(
+        'mailFilters.processors.IBERDROLA_ELECTRICITY_BILL',
+      );
+      expect(mailFilterProcessorKey(' AQUALIA_WATER_BILL ')).toBe(
+        'mailFilters.processors.AQUALIA_WATER_BILL',
+      );
+    });
+
+    it('returns null for unknown or empty processor codes', () => {
+      expect(mailFilterProcessorKey('EXAMPLE_LIGHT_INVOICE')).toBeNull();
+      expect(mailFilterProcessorKey('iberdrola_electricity_bill')).toBeNull();
+      expect(mailFilterProcessorKey('')).toBeNull();
+      expect(mailFilterProcessorKey('   ')).toBeNull();
+      expect(mailFilterProcessorKey(null)).toBeNull();
+      expect(mailFilterProcessorKey(undefined)).toBeNull();
     });
   });
 
