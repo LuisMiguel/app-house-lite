@@ -278,7 +278,8 @@ public class MailFiltersConfiguration {
             MailProcessorCatalog mailProcessorCatalog,
             MailFilterExecutionRepository mailFilterExecutionRepository,
             MailFilterRunRepository mailFilterRunRepository,
-            MailFilterExecutionSettings mailFilterExecutionSettings) {
+            MailFilterExecutionSettings mailFilterExecutionSettings,
+            TokenCipher tokenCipher) {
         return new MailFilterRunProcessor(
                 mailFilterRepository,
                 mailAccountRepository,
@@ -291,6 +292,7 @@ public class MailFiltersConfiguration {
                 mailFilterExecutionRepository,
                 mailFilterRunRepository,
                 mailFilterExecutionSettings,
+                tokenCipher,
                 Clock.systemUTC());
     }
 
