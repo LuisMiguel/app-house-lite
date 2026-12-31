@@ -283,6 +283,295 @@ class IberdrolaBillParserTest {
                 .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
     }
 
+    @Test
+    void regressionParsesJoinedLabelsHardSpaceAndVatVariant() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 1 && Math.abs(line.y() - 375.0) < 0.5);
+        lines.removeIf(line -> line.page() == 1 && Math.abs(line.y() - 384.0) < 0.5);
+        lines.add(l(1, 40, 375,
+                "PERIODO DE FACTURACIÓN: 22/10/2026 - 22/11/2026 Nº FACTURA: 21261125010038540"));
+        lines.replaceAll(line -> {
+            if (line.text().equals("65,07 €")) {
+                return new PdfTextLine(line.page(), line.x(), line.y(), "65,07\u00A0€");
+            }
+            if (line.page() == 2 && line.text().equals("IVA")) {
+                return new PdfTextLine(line.page(), line.x(), line.y(), "IVA (*)");
+            }
+            return line;
+        });
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.invoice().invoiceNumber()).isEqualTo("21261125010038540");
+        assertThat(result.invoice().billingPeriodStart()).isEqualTo(LocalDate.of(2026, 10, 22));
+        assertThat(result.invoice().billingPeriodEnd()).isEqualTo(LocalDate.of(2026, 11, 22));
+        assertThat(result.invoice().totalAmount()).isEqualByComparingTo("65.07");
+        assertThat(result.lines()).hasSize(15);
+    }
+
+    @Test
+    void parsesJoinedPeriodAndInvoiceLabelsWithValuesInNextRow() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 1 && Math.abs(line.y() - 375.0) < 0.5);
+        lines.add(l(1, 40, 375, "PERIODO DE FACTURACIÓN: Nº FACTURA:"));
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.invoice().invoiceNumber()).isEqualTo("21261125010038540");
+        assertThat(result.invoice().billingPeriodStart()).isEqualTo(LocalDate.of(2026, 10, 22));
+        assertThat(result.invoice().billingPeriodEnd()).isEqualTo(LocalDate.of(2026, 11, 22));
+    }
+
+    @Test
+    void parsesAmountsWithNonBreakingSpaceBeforeEuro() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.replaceAll(line -> {
+            if (line.text().equals("65,07 €")) {
+                return new PdfTextLine(line.page(), line.x(), line.y(), "65,07\u00A0€");
+            }
+            if (line.text().equals("44,51 €")) {
+                return new PdfTextLine(line.page(), line.x(), line.y(), "44,51\u00A0€");
+            }
+            return line;
+        });
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.invoice().totalAmount()).isEqualByComparingTo("65.07");
+        assertThat(result.invoice().energyAmount()).isEqualByComparingTo("44.51");
+    }
+
+    @Test
+    void recognizesIvaAsteriskVariant() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        replaceText(lines, "IVA", "IVA (*)");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        InvoiceLine vat = result.lines().stream()
+                .filter(line -> line.lineType() == InvoiceLineType.VAT)
+                .findFirst().orElseThrow();
+        assertThat(vat.concept()).isEqualTo("IVA (*)");
+        assertThat(vat.amount()).isEqualByComparingTo("11.29");
+    }
+
+    @Test
+    void recognizesIvaReducidoVariant() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        replaceText(lines, "IVA", "IVA REDUCIDO (*)");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        InvoiceLine vat = result.lines().stream()
+                .filter(line -> line.lineType() == InvoiceLineType.VAT)
+                .findFirst().orElseThrow();
+        assertThat(vat.concept()).isEqualTo("IVA REDUCIDO (*)");
+        assertThat(vat.amount()).isEqualByComparingTo("11.29");
+    }
+
+    @Test
+    void sumsAllVatDetailLinesForTotalsValidation() {
+        List<PdfTextLine> lines = withTwoDetailVatLines(
+                "IVA (*)", "6,00 €", "IVA REDUCIDO (*)", "5,29 €");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        List<InvoiceLine> vatLines = result.lines().stream()
+                .filter(line -> line.lineType() == InvoiceLineType.VAT)
+                .toList();
+        assertThat(vatLines).hasSize(2);
+        assertThat(vatLines.stream().map(InvoiceLine::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)).isEqualByComparingTo("11.29");
+    }
+
+    @Test
+    void returnsTotalsMismatchWhenSumOfVatLinesDoesNotReconcile() {
+        List<PdfTextLine> lines = withTwoDetailVatLines(
+                "IVA (*)", "6,00 €", "IVA REDUCIDO (*)", "5,00 €");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.INVOICE_TOTALS_MISMATCH);
+    }
+
+    @Test
+    void keepsRepeatedDetailLinesWhenBillingPeriodIsSplit() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.add(l(2, 49, 255, "Potencia facturada"));
+        lines.add(l(2, 270, 255, "Punta 4 kW x 15 días x 0,108192 €/kW día"));
+        lines.add(l(2, 539, 255, "12,98 €"));
+        lines.add(l(2, 49, 340, "Financiación bono social fijo"));
+        lines.add(l(2, 270, 340, "15 días x 0,024688 €/día"));
+        lines.add(l(2, 543, 340, "0,37 €"));
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        List<InvoiceLine> detail = result.lines();
+        assertThat(detail).hasSize(17);
+        assertThat(detail.stream()
+                .filter(line -> line.lineType() == InvoiceLineType.POWER_PEAK)
+                .count()).isEqualTo(2);
+        assertThat(detail.stream()
+                .filter(line -> line.lineType() == InvoiceLineType.REGULATED_BONO_SOCIAL)
+                .count()).isEqualTo(2);
+        assertThat(detail.stream()
+                .filter(line -> line.lineType() == InvoiceLineType.POWER_PEAK)
+                .map(InvoiceLine::amount))
+                .anySatisfy(amount -> assertThat(amount).isEqualByComparingTo("12.98"));
+        assertThat(detail.get(detail.size() - 1).sortOrder()).isEqualTo(detail.size() - 1);
+    }
+
+    @Test
+    void defaultsMissingEnergyConsumptionToZero() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        removeRows(lines, 2, 283);
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.lines()).hasSize(15);
+        InvoiceLine consumption = result.lines().stream()
+                .filter(line -> line.lineType() == InvoiceLineType.ENERGY_CONSUMPTION)
+                .findFirst().orElseThrow();
+        assertThat(consumption.amount()).isEqualByComparingTo("0");
+        assertThat(consumption.quantity()).isNull();
+    }
+
+    @Test
+    void toleratesAbsentOptionalEnergyTaxAndServiceLines() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        removeRows(lines, 2, 283, 295, 351, 363, 377, 388, 399, 411, 422);
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isTrue();
+        List<InvoiceLineType> types = result.lines().stream()
+                .map(InvoiceLine::lineType)
+                .toList();
+        assertThat(types).doesNotContain(
+                InvoiceLineType.ENERGY_DISCOUNT,
+                InvoiceLineType.ELECTRICITY_TAX,
+                InvoiceLineType.ENERGY_TOTAL,
+                InvoiceLineType.SERVICE_METER_RENTAL,
+                InvoiceLineType.SERVICE_EMERGENCY_ELECTRIC,
+                InvoiceLineType.SERVICE_SMART_HOME,
+                InvoiceLineType.SERVICES_TOTAL);
+        assertThat(types).contains(
+                InvoiceLineType.SUBTOTAL,
+                InvoiceLineType.VAT,
+                InvoiceLineType.INVOICE_TOTAL,
+                InvoiceLineType.ENERGY_CONSUMPTION);
+        assertThat(result.lines().stream()
+                .filter(line -> line.lineType() == InvoiceLineType.ENERGY_CONSUMPTION)
+                .findFirst().orElseThrow().amount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void rejectsInvoiceWhenPeriodStartIsMissing() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        replaceText(lines, "22/10/2026 - 22/11/2026", "- 22/11/2026");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
+        assertThat(result.toString()).doesNotContain("21261125010038540");
+    }
+
+    @Test
+    void rejectsInvoiceWhenPeriodEndIsMissing() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        replaceText(lines, "22/10/2026 - 22/11/2026", "22/10/2026");
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
+    }
+
+    @Test
+    void rejectsInvoiceWhenPeriodLabelIsMissing() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 1
+                && line.text().equals("PERIODO DE FACTURACIÓN:"));
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
+    }
+
+    @Test
+    void rejectsInvoiceWhenHeaderTotalIsMissing() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 1
+                && (line.text().equals("TOTAL") || line.text().equals("65,07 €")));
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
+    }
+
+    @Test
+    void rejectsInvoiceWhenInvoiceTotalLineHasNoAmount() {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 2 && Math.abs(line.y() - 459.0) < 0.5
+                && line.text().equals("65,07 €"));
+
+        IberdrolaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(IberdrolaInvoiceFailureReasons.NOT_IBERDROLA_INVOICE);
+    }
+
+    private static List<PdfTextLine> withTwoDetailVatLines(
+            String firstLabel, String firstAmount, String secondLabel, String secondAmount) {
+        List<PdfTextLine> lines = new ArrayList<>(sampleLines());
+        lines.removeIf(line -> line.page() == 2 && Math.abs(line.y() - 448.0) < 0.5);
+        lines.add(l(2, 49, 448, firstLabel));
+        lines.add(l(2, 270, 448, "21 % s/26,39 €"));
+        lines.add(l(2, 541, 448, firstAmount));
+        lines.add(l(2, 49, 453, secondLabel));
+        lines.add(l(2, 270, 453, "5 % s/..."));
+        lines.add(l(2, 541, 453, secondAmount));
+        return lines;
+    }
+
+    private static void replaceText(List<PdfTextLine> lines, String from, String to) {
+        lines.replaceAll(line -> line.text().equals(from)
+                ? new PdfTextLine(line.page(), line.x(), line.y(), to)
+                : line);
+    }
+
+    private static void removeRows(List<PdfTextLine> lines, int page, double... ys) {
+        lines.removeIf(line -> {
+            if (line.page() != page) {
+                return false;
+            }
+            for (double y : ys) {
+                if (Math.abs(line.y() - y) < 0.5) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
     private static List<PdfTextLine> sampleLines() {
         List<PdfTextLine> lines = new ArrayList<>();
         int p = 1;

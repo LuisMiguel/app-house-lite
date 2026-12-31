@@ -290,6 +290,36 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
     }
 
     @Test
+    void generatedVariantWithJoinedLabelsAndVatVariantIsProcessedEndToEnd() throws Exception {
+        MailAccount account = saveAccount("invoice-proc-it-variant-account",
+                MailAccountStatus.CONNECTED);
+        MailFilter filter = saveActiveFilterWithPassword(
+                account, "invoice-proc-it-variant-filter", null);
+        MailMessageRecord message = saveMessage(account, "g-variant-1",
+                "Factura Iberdrola variante", List.of(attachment("1.2",
+                        "factura-variante.pdf", MailAttachmentStatus.NOT_DOWNLOADED)));
+        mockDownload("g-variant-1", "1.2", "factura-variante.pdf",
+                generatedVariantInvoicePdf("INV-HIST-042-VAR"));
+
+        MailFilterRun run = runAndAwait(filter);
+
+        assertThat(run.result()).isEqualTo(MailFilterRunResult.SUCCESS);
+        assertThat(run.processedCount()).isEqualTo(1);
+        assertThat(run.errorCount()).isZero();
+        InvoicePage page = invoiceRepository.findPage(Set.of(scope.id()),
+                new InvoiceQuery(0, 20, null, null, null, null, null));
+        var saved = page.content().stream()
+                .filter(invoice -> invoice.invoiceNumber().equals("INV-HIST-042-VAR"))
+                .findFirst().orElseThrow();
+        var detail = invoiceRepository.findById(saved.id()).orElseThrow();
+        assertThat(detail.lines()).anySatisfy(line -> {
+            assertThat(line.lineType().name()).isEqualTo("VAT");
+            assertThat(line.concept()).isEqualTo("IVA (*)");
+            assertThat(line.amount()).isEqualByComparingTo("11.29");
+        });
+    }
+
+    @Test
     void severalPdfsInOneMessagePersistSeveralInvoices() throws Exception {
         MailAccount account = saveAccount("invoice-proc-it-multi-account",
                 MailAccountStatus.CONNECTED);
@@ -1279,6 +1309,15 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
     }
 
     private static byte[] generatedInvoicePdf(String invoiceNumber) throws IOException {
+        return generatedInvoicePdf(invoiceNumber, false);
+    }
+
+    private static byte[] generatedVariantInvoicePdf(String invoiceNumber) throws IOException {
+        return generatedInvoicePdf(invoiceNumber, true);
+    }
+
+    private static byte[] generatedInvoicePdf(String invoiceNumber, boolean variant)
+            throws IOException {
         try (PDDocument document = new PDDocument();
                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
@@ -1300,9 +1339,16 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                 writeTop(stream, font, 228, 40, height, "No DE CONTRATO: 423025599");
                 // (label kept accent-free to match parser normalisation)
                 writeTop(stream, font, 246, 40, height, "RESUMEN DE FACTURA");
-                writeTop(stream, font, 264, 40, height,
-                        "PERIODO DE FACTURACION: 22/10/2026 - 22/11/2026");
-                writeTop(stream, font, 282, 40, height, "No FACTURA: " + invoiceNumber);
+                if (variant) {
+                    writeTop(stream, font, 264, 40, height,
+                            "PERIODO DE FACTURACION: 22/10/2026 - 22/11/2026"
+                                    + " No FACTURA: " + invoiceNumber);
+                } else {
+                    writeTop(stream, font, 264, 40, height,
+                            "PERIODO DE FACTURACION: 22/10/2026 - 22/11/2026");
+                    writeTop(stream, font, 282, 40, height,
+                            "No FACTURA: " + invoiceNumber);
+                }
                 writeTop(stream, font, 300, 40, height, "DIAS FACTURADOS: 31");
                 writeTop(stream, font, 318, 40, height,
                         "FECHA DE EMISION: 25 de noviembre de 2026");
@@ -1322,7 +1368,8 @@ class InvoiceProcessingIntegrationTest extends PostgresTestSupport {
                 float height = page2.getMediaBox().getHeight();
                 writeTop(stream, font, 60, 50, height, "DETALLE DE FACTURA");
                 writeRowTop(stream, font, 88, height, "IMPORTE TOTAL", "53,78 €");
-                writeRowTop(stream, font, 104, height, "IVA", "11,29 €");
+                writeRowTop(stream, font, 104, height, variant ? "IVA (*)" : "IVA",
+                        "11,29 €");
                 writeRowTop(stream, font, 120, height, "TOTAL IMPORTE FACTURA", "65,07 €");
             }
             document.save(out);
