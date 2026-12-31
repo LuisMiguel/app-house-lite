@@ -587,7 +587,11 @@ relativas al mismo origen.
   el listado sigue con los fallbacks traducidos `Cuenta #<id>`/`Grupo #<id>`. Paginador de
   servidor (20 por defecto; 10/20/50), estados de carga, vacío (distinto con filtros), error con
   reintento, tabla Material en escritorio y tarjetas `<dl>` en móvil con nombre, cuenta, grupo,
-  procesador, periodicidad legible y estado con texto y tono accesible. Los selectores locales de
+  procesador, periodicidad legible y estado con texto y tono accesible. La etiqueta del procesador
+  se traduce con `mailFilters.processors.<CODE>` para códigos conocidos
+  (`IBERDROLA_ELECTRICITY_BILL` y `AQUALIA_WATER_BILL` en `es`/`en`), cae al código crudo si es
+  desconocido y muestra `mailFilters.values.empty` (`—`) si no hay código (HIST-042, iteración 2).
+  Los selectores locales de
   cuenta («Todas las cuentas») y estado («Todos», «Activos», «Inactivos») resetean la página a 0 y
   vuelven a consultar. El interruptor accesible de activar/desactivar (solo `ADMIN`) no es
   optimista: se deshabilita mientras la petición está en vuelo, envía `POST /{id}/activate` o
@@ -601,8 +605,10 @@ relativas al mismo origen.
   o los procesadores muestra error con reintento y bloquea el guardado, y si fallan los límites
   usa el fallback documentado. Campos: `name` obligatorio no blanco (máx. 120), `description`
   opcional (máx. 500), `accountId` obligatorio con el grupo de la cuenta en solo lectura
-  (`groupName` o `Grupo #<id>`, nunca se envía), `processorCode` obligatorio del catálogo (en
-  edición, si el procesador actual ya no existe se advierte con
+  (`groupName` o `Grupo #<id>`, nunca se envía), `processorCode` obligatorio del catálogo (la
+  opción muestra la etiqueta traducida por `mailFilters.processors.<CODE>` o el código crudo si el
+  procesador es desconocido, pero el valor del control, la validación y el payload conservan el
+  código original; en edición, si el procesador actual ya no existe se advierte con
   `mailFilters.form.processorMissing` y `PROCESSOR_NOT_FOUND` y hay que elegir uno vigente),
   periodicidad numérica + unidad y criterios de remitente (`EQUALS`/`CONTAINS`), asunto
   (`EQUALS`/`CONTAINS`/`REGEX`), adjuntos (tri-estado indiferente/con/sin adjunto), nombre y tipo
