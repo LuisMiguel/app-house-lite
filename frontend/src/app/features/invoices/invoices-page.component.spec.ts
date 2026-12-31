@@ -30,6 +30,7 @@ class ViewportStub {
 type InvoicesForm = FormGroup<{
   supplier: FormControl<string | null>;
   invoiceNumber: FormControl<string>;
+  documentNumber: FormControl<string>;
   from: FormControl<string>;
   to: FormControl<string>;
 }>;
@@ -153,11 +154,13 @@ describe('InvoicesPageComponent', () => {
       th.textContent?.trim(),
     );
     expect(headers).toEqual([
-      'Invoice number',
+      'Document / Invoice number',
       'Supplier',
+      'Invoice type',
       'Issue date',
       'Billing period',
       'Total amount',
+      'Total to pay',
       'Actions',
     ]);
 
@@ -202,6 +205,49 @@ describe('InvoicesPageComponent', () => {
     expect(link?.getAttribute('aria-label')).toBe('View details of invoice 2026-0001');
   });
 
+  it('lists Aqualia water and waste invoices by document number, type and payment total', () => {
+    const { fixture, element } = create();
+    flushInitial(
+      fixture,
+      pageResponse({
+        content: [
+          invoiceResponse({
+            id: 10,
+            supplierCode: 'AQUALIA',
+            invoiceType: 'WATER',
+            invoiceNumber: 'AGUA-1',
+            documentNumber: 'DOC-001',
+            totalAmount: 40,
+            paymentTotalAmount: 55.5,
+          }),
+          invoiceResponse({
+            id: 11,
+            supplierCode: 'AQUALIA',
+            invoiceType: 'WASTE',
+            invoiceNumber: 'BASURA-1',
+            documentNumber: 'DOC-001',
+            totalAmount: 15.5,
+            paymentTotalAmount: 55.5,
+          }),
+        ],
+        totalElements: 2,
+      }),
+    );
+
+    const rows = Array.from(element.querySelectorAll('tr[mat-row]'));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.textContent).toContain('DOC-001');
+    expect(rows[0]?.textContent).not.toContain('AGUA-1');
+    expect(rows[0]?.textContent).toContain('Aqualia');
+    expect(rows[0]?.textContent).toContain('Water');
+    expect(rows[0]?.textContent).toContain(formattedMoney(55.5, 'EUR'));
+    expect(rows[1]?.textContent).toContain('DOC-001');
+    expect(rows[1]?.textContent).toContain('Waste');
+    const links = Array.from(element.querySelectorAll('a[href]'));
+    expect(links[0]?.getAttribute('aria-label')).toBe('View details of invoice DOC-001');
+    expect(links[0]?.getAttribute('href')).toBe('/mantenimiento/facturas/10');
+  });
+
   it('shows loading state while the request is pending', () => {
     const { fixture, element } = create();
     expect(element.querySelector('app-loading-state')?.textContent).toContain('Loading invoices…');
@@ -231,8 +277,9 @@ describe('InvoicesPageComponent', () => {
     fixture.detectChanges();
 
     const form = formOf(fixture);
-    form.controls.supplier.setValue('IBERDROLA');
+    form.controls.supplier.setValue('AQUALIA');
     form.controls.invoiceNumber.setValue('  2026-0001  ');
+    form.controls.documentNumber.setValue('  DOC-2026  ');
     form.controls.from.setValue('2026-01-01');
     form.controls.to.setValue('2026-01-31');
     buttonWithText(element, 'Apply').click();
@@ -240,7 +287,7 @@ describe('InvoicesPageComponent', () => {
 
     httpMock
       .expectOne(
-        '/api/v1/invoices?page=0&size=10&supplier=IBERDROLA&invoiceNumber=2026-0001&from=2026-01-01&to=2026-01-31',
+        '/api/v1/invoices?page=0&size=10&supplier=AQUALIA&invoiceNumber=2026-0001&documentNumber=DOC-2026&from=2026-01-01&to=2026-01-31',
       )
       .flush(pageResponse({ content: [], totalElements: 0, totalPages: 0 }));
     fixture.detectChanges();
@@ -256,6 +303,7 @@ describe('InvoicesPageComponent', () => {
     fixture.detectChanges();
     expect(form.controls.supplier.value).toBeNull();
     expect(form.controls.invoiceNumber.value).toBe('');
+    expect(form.controls.documentNumber.value).toBe('');
     expect(form.controls.from.value).toBe('');
     expect(form.controls.to.value).toBe('');
     expect(element.querySelector('app-empty-state')?.textContent).toContain(
@@ -277,6 +325,15 @@ describe('InvoicesPageComponent', () => {
     httpMock.expectNone((request) => request.url.includes('/api/v1/invoices'));
 
     form.controls.invoiceNumber.setValue('');
+    form.controls.documentNumber.setValue('x'.repeat(65));
+    buttonWithText(element, 'Apply').click();
+    fixture.detectChanges();
+    expect(element.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+      'The document number cannot exceed 64 characters.',
+    );
+    httpMock.expectNone((request) => request.url.includes('/api/v1/invoices'));
+
+    form.controls.documentNumber.setValue('');
     form.controls.from.setValue('2026-02-01');
     form.controls.to.setValue('2026-01-01');
     buttonWithText(element, 'Apply').click();
