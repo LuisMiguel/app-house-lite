@@ -107,6 +107,7 @@ const FILTER: MockFilter = {
   groupId: 2,
   criteria: { subject: { mode: 'CONTAINS', value: 'factura' } },
   processorCode: 'NOOP',
+  hasProcessorPassword: false,
   periodicityMinutes: 60,
   active: true,
   createdAt: '2026-01-01T09:00:00Z',
