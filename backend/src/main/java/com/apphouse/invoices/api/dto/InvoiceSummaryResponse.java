@@ -15,9 +15,13 @@ public record InvoiceSummaryResponse(
         @Schema(description = "Tipo de factura", example = "ELECTRICITY")
         String invoiceType,
         String invoiceNumber,
+        @Schema(description = "Número de documento común a varias facturas del mismo PDF")
+        String documentNumber,
         LocalDate issueDate,
         LocalDate billingPeriodStart,
         LocalDate billingPeriodEnd,
         BigDecimal totalAmount,
+        @Schema(description = "Total a pagar del documento, si la factura lo expone")
+        BigDecimal paymentTotalAmount,
         String currency) {
 }

@@ -325,27 +325,35 @@ class InvoiceDomainModelTest {
 
     @Test
     void queryPageDetailResultAndPdfModelsValidateTheirState() {
-        InvoiceQuery query = new InvoiceQuery(0, 20, " iberdrola ", " F-1 ", null, null);
+        InvoiceQuery query = new InvoiceQuery(
+                0, 20, " iberdrola ", " F-1 ", " doc-1 ", null, null);
         assertThat(query.supplier()).isEqualTo("IBERDROLA");
         assertThat(query.invoiceNumber()).isEqualTo("F-1");
-        assertThat(new InvoiceQuery(0, 100, "  ", "  ",
+        assertThat(query.documentNumber()).isEqualTo("DOC-1");
+        assertThat(new InvoiceQuery(0, 100, "  ", "  ", "  ",
                 LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 1)))
-                .extracting(InvoiceQuery::supplier, InvoiceQuery::invoiceNumber)
-                .containsExactly(null, null);
-        assertThat(InvoiceQuery.firstPage("IBERDROLA", null, null, null))
-                .isEqualTo(new InvoiceQuery(0, 20, "IBERDROLA", null, null, null));
+                .extracting(InvoiceQuery::supplier, InvoiceQuery::invoiceNumber,
+                        InvoiceQuery::documentNumber)
+                .containsExactly(null, null, null);
+        assertThat(InvoiceQuery.firstPage("IBERDROLA", null, null, null, null))
+                .isEqualTo(new InvoiceQuery(0, 20, "IBERDROLA", null, null, null, null));
 
-        assertThatThrownBy(() -> new InvoiceQuery(-1, 20, null, null, null, null))
+        assertThatThrownBy(() -> new InvoiceQuery(-1, 20, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new InvoiceQuery(0, 0, null, null, null, null))
+        assertThatThrownBy(() -> new InvoiceQuery(0, 0, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new InvoiceQuery(0, 101, null, null, null, null))
+        assertThatThrownBy(() -> new InvoiceQuery(0, 101, null, null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new InvoiceQuery(0, 20, "x".repeat(33), null, null, null))
+        assertThatThrownBy(() -> new InvoiceQuery(
+                0, 20, "x".repeat(33), null, null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new InvoiceQuery(0, 20, null, "x".repeat(65), null, null))
+        assertThatThrownBy(() -> new InvoiceQuery(
+                0, 20, null, "x".repeat(65), null, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new InvoiceQuery(0, 20, null, null,
+        assertThatThrownBy(() -> new InvoiceQuery(
+                0, 20, null, null, "x".repeat(65), null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new InvoiceQuery(0, 20, null, null, null,
                 LocalDate.of(2026, 2, 1), LocalDate.of(2026, 1, 1)))
                 .isInstanceOf(IllegalArgumentException.class);
 

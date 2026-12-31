@@ -50,7 +50,7 @@ class InvoiceControllerTest {
                 .willReturn(new InvoicePage(List.of(invoice), 1, 10, 11, 2));
 
         InvoicePageResponse response = controller.list(
-                1, 10, "iberdrola", "fact", "2026-01-01", "2026-12-31", authentication);
+                1, 10, "iberdrola", "fact", "doc-1", "2026-01-01", "2026-12-31", authentication);
 
         ArgumentCaptor<InvoiceQuery> captor = ArgumentCaptor.forClass(InvoiceQuery.class);
         verify(useCase).listInvoices(org.mockito.ArgumentMatchers.eq(ACTOR), captor.capture());
@@ -59,6 +59,7 @@ class InvoiceControllerTest {
         assertThat(query.size()).isEqualTo(10);
         assertThat(query.supplier()).isEqualTo("IBERDROLA");
         assertThat(query.invoiceNumber()).isEqualTo("FACT");
+        assertThat(query.documentNumber()).isEqualTo("DOC-1");
         assertThat(query.from()).isEqualTo(LocalDate.of(2026, 1, 1));
         assertThat(query.to()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(response.page()).isEqualTo(1);
@@ -71,7 +72,8 @@ class InvoiceControllerTest {
                 org.mockito.ArgumentMatchers.eq(ACTOR),
                 org.mockito.ArgumentMatchers.any(InvoiceQuery.class)))
                 .willReturn(new InvoicePage(List.of(), 0, 20, 0, 0));
-        assertThat(controller.list(0, 20, null, null, "  ", null, authentication).content())
+        assertThat(controller.list(
+                0, 20, null, null, null, "  ", null, authentication).content())
                 .isEmpty();
     }
 
@@ -90,14 +92,14 @@ class InvoiceControllerTest {
     @Test
     void rejectsInvalidDatesAndDateRangeAsValidationError() {
         assertThatThrownBy(() -> controller.list(
-                0, 20, null, null, "2026-13-40", null, authentication))
+                0, 20, null, null, null, "2026-13-40", null, authentication))
                 .isInstanceOfSatisfying(ApiException.class, ex -> {
                     assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                     assertThat(ex.fieldErrors()).singleElement()
                             .satisfies(field -> assertThat(field.field()).isEqualTo("from"));
                 });
         assertThatThrownBy(() -> controller.list(
-                0, 20, null, null, null, "no-es-fecha", authentication))
+                0, 20, null, null, null, null, "no-es-fecha", authentication))
                 .isInstanceOfSatisfying(ApiException.class, ex -> {
                     assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
                     assertThat(ex.fieldErrors()).singleElement()
@@ -108,7 +110,11 @@ class InvoiceControllerTest {
                 org.mockito.ArgumentMatchers.any(InvoiceQuery.class)))
                 .willThrow(new IllegalArgumentException("from after to"));
         assertThatThrownBy(() -> controller.list(
-                0, 20, null, null, "2026-12-31", "2026-01-01", authentication))
+                0, 20, null, null, null, "2026-12-31", "2026-01-01", authentication))
+                .isInstanceOfSatisfying(ApiException.class, ex ->
+                        assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+        assertThatThrownBy(() -> controller.list(
+                0, 20, null, null, "x".repeat(65), null, null, authentication))
                 .isInstanceOfSatisfying(ApiException.class, ex ->
                         assertThat(ex.errorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
     }
@@ -119,14 +125,16 @@ class InvoiceControllerTest {
                 org.mockito.ArgumentMatchers.eq(ACTOR),
                 org.mockito.ArgumentMatchers.any(InvoiceQuery.class)))
                 .willThrow(new AuthenticationRequiredException("auth"));
-        assertThatThrownBy(() -> controller.list(0, 20, null, null, null, null, authentication))
+        assertThatThrownBy(() -> controller.list(
+                0, 20, null, null, null, null, null, authentication))
                 .isInstanceOf(InsufficientAuthenticationException.class);
 
         given(useCase.listInvoices(
                 org.mockito.ArgumentMatchers.eq(ACTOR),
                 org.mockito.ArgumentMatchers.any(InvoiceQuery.class)))
                 .willThrow(new ModuleInaccessibleException("module"));
-        assertThatThrownBy(() -> controller.list(0, 20, null, null, null, null, authentication))
+        assertThatThrownBy(() -> controller.list(
+                0, 20, null, null, null, null, null, authentication))
                 .isInstanceOfSatisfying(ApiException.class, ex ->
                         assertThat(ex.errorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND));
 
@@ -160,7 +168,7 @@ class InvoiceControllerTest {
                 InvoiceSupplier.IBERDROLA,
                 InvoiceType.ELECTRICITY,
                 "INV-1",
-                null,
+                "DOC-1",
                 null,
                 null,
                 null,
