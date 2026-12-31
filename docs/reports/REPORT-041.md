@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-041 (Procesador de facturas Aqualia en el módulo de facturas) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | Pendiente de `verify` y `review` · Gate 12 (Operación) cumplido por `devops` en `df6f900`; resto de gates pendiente de verificación |
-| **Verificado (ver Gates)** | Gate 12 ✅; gates 1–11 y 13 pendientes de `verify`/`review` · hallazgos `DEP-` abiertos: 0 |
-| **Debes mirar tú** | 1) Riesgos RSK-252 a RSK-257 del `DESIGN-041`: ratificar su aceptación en G2. 2) Revisor técnico de PR #35 (`OPEN`, autor `LuisMiguel`) pendiente antes del merge. 3) `git push`, actualización de la PR y merge son acciones humanas. 4) Resultados de `verify` y `review` cuando completen sus secciones |
+| **Recomendación del agente** | **Aprobado con observaciones** · 13/13 gates cumplidos; sin hallazgos Crítico/Alto; abiertos VAL-031 (Media) y VAL-032 (Baja) con acción planificada; antes del merge: actualizar la PR #35 (push) y revisión técnica por persona distinta del autor |
+| **Verificado (ver Gates)** | 13 de 13 gates cumplidos: 1–12 medidos en `8647e72` (código en `df6f900`, Operación en `df6f900`) y sin cambios de código desde `8647e72` (`git diff --stat 8647e72..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío); 13 comprobado por `review` en `8e842e2` · hallazgos abiertos C/A/M/B = 0/0/1/1 · sin excepciones |
+| **Debes mirar tú** | 1) Ratificar en G2 los riesgos RSK-252 a RSK-257 del `DESIGN-041` (no hay excepciones `EXC-*`). 2) PR #35 solo refleja `15a6ace` (DESIGN/ADR; remoto sin código, tests ni REPORT): la rama local está 11 commits por delante; antes del merge hay que autorizar `git push`, actualizar la PR enlazando `REPORT-041.md` y verificarla. 3) Revisor técnico distinto del autor: PR #35 (autor `LuisMiguel`) no tiene revisiones ni revisores asignados; requisito de Done/git.md antes del merge. 4) VAL-031 (Media, 8 avisos Sonar de regex/Unicode) y VAL-032 (Baja, 16 `npm audit` moderate preexistentes) siguen abiertos con acción planificada. 5) `git push`, revisión técnica y merge son acciones humanas |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
 | **Decisión final** | _(pendiente; la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
 
 ## Metadatos
 
-Origen: `docs/backlog/HIST-041.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-041.md` (ADR-032) · PR #35 / rama `feature/hist-041-aqualia-invoices` · Commit medido: `8647e72` (código en `df6f900`) · Iteraciones: dev 4 tandas, devops 1, verify 1, review pendiente
+Origen: `docs/backlog/HIST-041.md` · Loop: Feature · DESIGN: `docs/design/DESIGN-041.md` (ADR-032) · PR #35 / rama `feature/hist-041-aqualia-invoices` · Commit medido: `8647e72` (código en `df6f900`; review sin cambios de código en `8e842e2`) · Iteraciones: dev 4 tandas, devops 1, verify 1, review 1
 
 ## Gates
 
@@ -35,13 +35,14 @@ Origen: `docs/backlog/HIST-041.md` · Loop: Feature · DESIGN: `docs/design/DESI
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature | — |
 | 11 | Documentación | ✅ | `git diff --stat 52ec406..HEAD`: `backend/README.md` +100/-8, `frontend/README.md` +72/-39, `docs/api/openapi.json` +117/-2, `docs/api/error-codes.md` +28; `grep` confirma AQUALIA_WATER_BILL, V18, `water_invoice_detail`, `documentNumber`, `waterDetail`, `paymentTotalAmount`; `npm run api:check` OK | `8647e72` |
 | 12 | Operación | ✅ | `devops` en `dind` medido en `df6f900`; `git diff --stat df6f900..HEAD` de ficheros de despliegue/dependencias/config/CI vacío | `df6f900` / `8647e72` |
-| 13 | Trazabilidad | pendiente | `review` (cadena origen → DESIGN/ADR → commits → tests → REPORT → PR #35) | — |
+| 13 | Trazabilidad | ✅ | Cadena completa: `HIST-041` → `DESIGN-041` + `ADR-032` → 12 commits `15a6ace`..`8e842e2` (11 con `(HIST-041)`; `15a6ace` referencia `DESIGN-041`) → tests citados en el detalle → `REPORT-041.md` → PR #35 (abierta, autor `LuisMiguel`); PR remota aún en `15a6ace` y sin revisor técnico: pendiente humano antes del merge | `8e842e2` |
 
 ## Hallazgos abiertos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
 | — | — | Sin hallazgos `DEP-` abiertos en Operación | — |
+| — | — | Sin hallazgos `REV-` nuevos: diseño ↔ código ↔ documentación coherentes y trazabilidad completa en la rama | — |
 | VAL-031 | Media | 8 avisos Sonar nuevos en código HIST-041 (quality gate en ERROR por `new_violations`): `AqualiaBillParser.java:38,40,42,44,765` (S8786, regex con backtracking superlineal) y `:39,41` (S5866, falta flag Unicode); `InvoicePdfTextSupport.java:40` (S5866). Sin impacto funcional observado: entrada de una línea de PDF ya normalizada sin acentos | Planificada (deuda técnica): simplificar las regex y usar `Pattern.UNICODE_CASE`/`UNICODE_CHARACTER_CLASS`; no bloquea |
 | VAL-032 | Baja | `npm audit`: 16 avisos moderate (p. ej. `glob`), 0 high/critical; `package.json`/`package-lock.json` sin cambios frente a `52ec406`, preexistente | Planificada: actualizar dependencias transitivas en un `chore` aparte |
 
@@ -60,11 +61,11 @@ Sin excepciones `EXC-*` conocidas.
 
 ## Desviaciones respecto al DESIGN
 
-Ninguna en Operación. Sin cambios de despliegue: `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, CI, dependencias (`backend/pom.xml`, `frontend/package.json`, `frontend/package-lock.json`) y configuración (`application.yml`) no cambian frente a `52ec406`; la migración `V18` viaja en el jar.
+Ninguna. Código, migración `V18`, API, frontend y documentación implementan las decisiones aprobadas en `DESIGN-041` y `ADR-032` (dos filas `invoice` por documento, `water_invoice_detail` 1:1, `TOTAL_TO_PAY` una sola vez en la factura del agua, población concatenada en `supply_address`, `vat_rate=0` para exento, números de factura obligatorios y distintos → `NOT_AQUALIA_INVOICE`, `CHECK` ampliados sin migración de datos). G1 vigente: ninguna decisión de diseño cambia tras su aprobación. En Operación tampoco hay cambios de despliegue: `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, CI, dependencias (`backend/pom.xml`, `frontend/package.json`, `frontend/package-lock.json`) y configuración (`application.yml`) no cambian frente a `52ec406`; la migración `V18` viaja en el jar.
 
 ## Trazabilidad y PR
 
-Cadena: `docs/backlog/HIST-041.md` → `docs/design/DESIGN-041.md` (G1 aprobado 2026-12-31) + `docs/adr/ADR-032.md` → 10 commits de la rama (`15a6ace`..`df6f900`) → `docs/reports/REPORT-041.md` → PR #35 (`OPEN`, rama `feature/hist-041-aqualia-invoices` → `master`). Autor de PR: `LuisMiguel`; revisor técnico distinto del autor pendiente en `review`/G2.
+Cadena: `docs/backlog/HIST-041.md` → `docs/design/DESIGN-041.md` (G1 aprobado 2026-12-31) + `docs/adr/ADR-032.md` (G1 aprobado 2026-12-31) → 12 commits de la rama (`15a6ace`..`8e842e2`; 11 con sufijo `(HIST-041)`, `15a6ace` referencia `DESIGN-041`) → implementación y pruebas citadas en el detalle de verificación → `docs/reports/REPORT-041.md` → PR #35 (`OPEN`, `feature/hist-041-aqualia-invoices` → `master`, autor `LuisMiguel`, sin revisiones ni revisores asignados). `gh pr view 35 --json headRefOid,files`: remoto en `15a6ace` con solo `docs/adr/ADR-032.md` y `docs/design/DESIGN-041.md` (+319/-0); la rama local está 11 commits por delante sin push. Gate 13 ✅ en la rama; pendientes humanos antes del merge: autorizar `git push`, actualizar la PR enlazando `REPORT-041.md` y revisión técnica por persona distinta del autor.
 
 ## Operación (solo si aplica)
 
@@ -150,3 +151,4 @@ Medido en `8647e72` (código idéntico a `df6f900`; el commit `8647e72` solo añ
 
 - it.1 (2026-12-31): devops 1: gate 12 cumplido en `dind` con `df6f900` (sin cambios de despliegue, dependencias ni variables; versiones fijadas, backend reproducible bit a bit, `V18` fresca y sobre esquema `V17`, `ddl-auto=validate`, healthy, recuperación y ausencia de secretos); sin hallazgos `DEP-`.
 - it.2 (2026-12-31): verify 1 sobre `8647e72`: gates 1–8 y 11 cumplidos (backend 1262 tests y frontend 866 tests verdes, Playwright 20/20, cobertura nuevo/modificado 93.5 % backend / 96.4 % frontend en Sonar, duplicación ≤0.41 % nuevo, secretos 0, OSV 0 vulnerabilidades y `npm audit` 0 críticas/altas, documentación al día); gate 12 válido (`devops` sin diff en ficheros de despliegue); 2 hallazgos Media/Baja (VAL-031, VAL-032); sin Críticos/Altos.
+- it.3 (2026-12-31): review 1 sobre `8e842e2` (sin cambios de código desde `8647e72`): gate 13 cumplido (origen → DESIGN/ADR → 12 commits → tests → REPORT → PR #35); coherencia diseño/código/documentación sin desviaciones ni hallazgos `REV-` nuevos; recomendación **Aprobado con observaciones** (VAL-031 y VAL-032 con acción planificada; ratificar RSK-252..257 en G2; `git push`/actualización de PR #35 y revisor técnico distinto del autor pendientes antes del merge).
