@@ -27,6 +27,7 @@ const PAYLOADS: Record<(typeof FEATURE_TRANSLATION_FILES)[number], object> = {
   logs: { logs: { title: 'Logs' } },
   mailbox: { mailbox: { title: 'Mail accounts' } },
   'mail-filters': { mailFilters: { title: 'Mail filters' } },
+  invoices: { invoices: { title: 'Invoices' } },
 };
 
 function configureTestingModule(): void {

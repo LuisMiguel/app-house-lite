@@ -8,6 +8,7 @@
     "accessLogs": "Registros",
     "mailbox": "Correos",
     "mailFilters": "Filtros de correo",
+    "invoices": "Facturas",
     "pendingUsers": "{{ count }} usuarios pendientes de aprobación"
   }
 }

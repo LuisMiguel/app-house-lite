@@ -22,6 +22,8 @@ const ICON_PATHS: Readonly<Record<string, string>> = {
   inbox:
     'M19 3H4.99C3.88 3 3 3.89 3 5v14c0 1.1.88 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.11-.9-2-2-2zm0 12h-4c0 1.66-1.35 3-3 3s-3-1.34-3-3H4.99V5H19v10z',
   chevron_right: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
+  receipt_long:
+    'M19.5 3.5L18 2l-1.5 1.5L15 2l-1.5 1.5L12 2l-1.5 1.5L9 2 7.5 3.5 6 2v14H3v2c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V2l-1.5 1.5zM19 19H5v-1h13v-2H8V5h11v14zM11 7h6v2h-6V7zm0 4h6v2h-6v-2z',
 };
 
 function buildSvg(pathData: string): string {

@@ -57,6 +57,12 @@ export const MENU_CONFIG: MenuConfig = {
     labelKey: 'menu.mailFilters',
     group: 'maintenance',
   },
+  invoices: {
+    route: '/mantenimiento/facturas',
+    icon: 'receipt_long',
+    labelKey: 'menu.invoices',
+    group: 'maintenance',
+  },
 };
 
 export const MENU_CONFIG_TOKEN = new InjectionToken<MenuConfig>('MENU_CONFIG', {

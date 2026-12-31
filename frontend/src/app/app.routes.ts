@@ -63,6 +63,12 @@ function loadFilterExecutionsPage() {
   );
 }
 
+function loadInvoicesPage() {
+  return import('./features/invoices/invoices-page.component').then(
+    (module) => module.InvoicesPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -148,6 +154,12 @@ export const routes: Routes = [
             path: 'filtros/:id/ejecuciones',
             canActivate: [moduleAccessGuard('mail-filters')],
             loadComponent: loadFilterExecutionsPage,
+          },
+          {
+            path: 'facturas',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('invoices')],
+            loadComponent: loadInvoicesPage,
           },
         ],
       },

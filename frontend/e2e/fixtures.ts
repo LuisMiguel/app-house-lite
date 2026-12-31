@@ -28,6 +28,14 @@ export const ACTIVE_MODULES = [
     active: true,
     role: 'ADMIN',
   },
+  {
+    id: 7,
+    code: 'invoices',
+    name: 'Invoices',
+    description: 'Invoices module',
+    active: true,
+    role: 'READER',
+  },
 ];
 
 export interface ModuleCatalogEntry {
@@ -85,6 +93,14 @@ export const MODULE_CATALOG: readonly ModuleCatalogEntry[] = [
     code: 'mail-filters',
     name: 'Filtros de correo',
     description: 'Filtros de correo entrante',
+    active: true,
+    version: 1,
+  },
+  {
+    id: 7,
+    code: 'invoices',
+    name: 'Facturas',
+    description: 'Facturas de electricidad',
     active: true,
     version: 1,
   },

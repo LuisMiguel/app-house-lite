@@ -32,6 +32,16 @@ import {
   mailFilterRunResultKey,
   mailFilterRunTriggerKey,
 } from '../../features/mail-filters/mail-filter-executions';
+import {
+  INVOICE_LINE_GROUPS,
+  INVOICE_LINE_TYPES,
+  INVOICE_SUPPLIERS,
+  INVOICE_TYPES,
+  invoiceLineGroupKey,
+  invoiceLineTypeKey,
+  invoiceSupplierKey,
+  invoiceTypeKey,
+} from '../../features/invoices/invoice';
 
 type JsonValue = string | JsonObject;
 interface JsonObject {
@@ -51,6 +61,7 @@ const FEATURES = [
   'logs',
   'mailbox',
   'mail-filters',
+  'invoices',
 ] as const;
 const FALLBACK_CODES = ['UNKNOWN_CODE', 'NETWORK_ERROR', 'SERVER_ERROR'] as const;
 
@@ -393,6 +404,42 @@ describe('translation catalog', () => {
     }
   });
 
+  it('translates every invoice supplier, type, line type and line group in both languages', () => {
+    for (const lang of LANGUAGES) {
+      const translation = readTranslation(lang, 'invoices');
+
+      for (const supplier of INVOICE_SUPPLIERS) {
+        const key = invoiceSupplierKey(supplier);
+        expect(getNestedValue(translation, key.split('.')), `${key} in ${lang}`).toBeTruthy();
+      }
+      const unknownSupplierKey = invoiceSupplierKey('OTHER');
+      expect(
+        getNestedValue(translation, unknownSupplierKey.split('.')),
+        `${unknownSupplierKey} in ${lang}`,
+      ).toBeTruthy();
+
+      for (const type of INVOICE_TYPES) {
+        const key = invoiceTypeKey(type);
+        expect(getNestedValue(translation, key.split('.')), `${key} in ${lang}`).toBeTruthy();
+      }
+      const unknownTypeKey = invoiceTypeKey('OTHER');
+      expect(
+        getNestedValue(translation, unknownTypeKey.split('.')),
+        `${unknownTypeKey} in ${lang}`,
+      ).toBeTruthy();
+
+      for (const lineType of [...INVOICE_LINE_TYPES, 'OTHER']) {
+        const key = invoiceLineTypeKey(lineType);
+        expect(getNestedValue(translation, key.split('.')), `${key} in ${lang}`).toBeTruthy();
+      }
+
+      for (const group of INVOICE_LINE_GROUPS) {
+        const key = invoiceLineGroupKey(group);
+        expect(getNestedValue(translation, key.split('.')), `${key} in ${lang}`).toBeTruthy();
+      }
+    }
+  });
+
   it('keeps the same key structure in Spanish and English for every feature file', () => {
     for (const feature of FEATURES) {
       const es = readTranslation('es', feature);
@@ -423,6 +470,7 @@ describe('translation catalog', () => {
         'menu.accessLogs',
         'menu.mailbox',
         'menu.mailFilters',
+        'menu.invoices',
         'menu.pendingUsers',
       ],
       layout: [
@@ -1077,6 +1125,85 @@ describe('translation catalog', () => {
         'mailFilters.executions.values.filterFallback',
         'mailFilters.executions.values.noSubject',
         'mailFilters.executions.values.noSender',
+      ],
+      invoices: [
+        'invoices.title',
+        'invoices.subtitle',
+        'invoices.values.empty',
+        'invoices.suppliers.label',
+        'invoices.suppliers.all',
+        'invoices.types.ELECTRICITY',
+        'invoices.types.UNKNOWN',
+        'invoices.lineGroups.POWER',
+        'invoices.lineGroups.ENERGY',
+        'invoices.lineGroups.SERVICES',
+        'invoices.lineGroups.TOTALS',
+        'invoices.lineGroups.OTHER',
+        'invoices.filters.label',
+        'invoices.filters.invoiceNumber',
+        'invoices.filters.invoiceNumberTooLong',
+        'invoices.filters.from',
+        'invoices.filters.to',
+        'invoices.filters.rangeError',
+        'invoices.filters.apply',
+        'invoices.filters.clear',
+        'invoices.table.label',
+        'invoices.table.number',
+        'invoices.table.supplier',
+        'invoices.table.issueDate',
+        'invoices.table.billingPeriod',
+        'invoices.table.total',
+        'invoices.table.actions',
+        'invoices.table.empty',
+        'invoices.table.emptyFiltered',
+        'invoices.cards.label',
+        'invoices.pagination.label',
+        'invoices.actions.detail',
+        'invoices.actions.detailAria',
+        'invoices.states.loading',
+        'invoices.states.loadError',
+        'invoices.states.detailLoading',
+        'invoices.states.detailLoadError',
+        'invoices.states.notFound',
+        'invoices.states.notFoundDescription',
+        'invoices.states.back',
+        'invoices.states.backAria',
+        'invoices.detail.title',
+        'invoices.detail.subtitle',
+        'invoices.detail.headerTitle',
+        'invoices.detail.linesTitle',
+        'invoices.detail.invoiceNumber',
+        'invoices.detail.supplier',
+        'invoices.detail.invoiceType',
+        'invoices.detail.issueDate',
+        'invoices.detail.expectedPaymentDate',
+        'invoices.detail.billingPeriod',
+        'invoices.detail.billedDays',
+        'invoices.detail.holderName',
+        'invoices.detail.supplyAddress',
+        'invoices.detail.contractedPlan',
+        'invoices.detail.contractNumber',
+        'invoices.detail.peakPowerKw',
+        'invoices.detail.valleyPowerKw',
+        'invoices.detail.energyAmount',
+        'invoices.detail.energyDiscountAmount',
+        'invoices.detail.regulatedChargesAmount',
+        'invoices.detail.servicesOtherAmount',
+        'invoices.detail.vatAmount',
+        'invoices.detail.totalAmount',
+        'invoices.detail.currency',
+        'invoices.detail.createdAt',
+        'invoices.detail.ownerGroupId',
+        'invoices.lines.tableLabel',
+        'invoices.lines.concept',
+        'invoices.lines.type',
+        'invoices.lines.quantity',
+        'invoices.lines.unit',
+        'invoices.lines.unitPrice',
+        'invoices.lines.discount',
+        'invoices.lines.periodEndDate',
+        'invoices.lines.amount',
+        'invoices.lines.empty',
       ],
     };
 

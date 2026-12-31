@@ -15,6 +15,7 @@ export const FEATURE_TRANSLATION_FILES = [
   'logs',
   'mailbox',
   'mail-filters',
+  'invoices',
 ] as const;
 
 @Injectable({ providedIn: 'root' })
