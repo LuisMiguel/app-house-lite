@@ -21,6 +21,7 @@ export const MAIL_FILTER_SENDER_MAX_LENGTH = 1000;
 export const MAIL_FILTER_SUBJECT_MAX_LENGTH = 1000;
 export const MAIL_FILTER_ATTACHMENT_FILENAME_MAX_LENGTH = 500;
 export const MAIL_FILTER_ATTACHMENT_MIME_TYPE_MAX_LENGTH = 255;
+export const MAIL_FILTER_PROCESSOR_PASSWORD_MAX_LENGTH = 500;
 
 export const MAIL_FILTER_STATUSES = ['active', 'inactive'] as const;
 export type MailFilterStatus = (typeof MAIL_FILTER_STATUSES)[number];
@@ -58,6 +59,7 @@ export interface MailFilter {
   readonly groupId: number | null;
   readonly criteria: MailFilterCriteria;
   readonly processorCode: string;
+  readonly hasProcessorPassword: boolean;
   readonly periodicityMinutes: number | null;
   readonly active: boolean;
   readonly createdAt: string | null;
@@ -466,6 +468,7 @@ export function normalizeMailFilter(raw: MailFilterResponse | null | undefined):
     groupId: isPositiveInteger(raw.groupId) ? raw.groupId : null,
     criteria: normalizeMailFilterCriteria(raw.criteria),
     processorCode: normalizeString(raw.processorCode) ?? '',
+    hasProcessorPassword: raw.hasProcessorPassword === true,
     periodicityMinutes: isPositiveInteger(raw.periodicityMinutes)
       ? raw.periodicityMinutes
       : null,

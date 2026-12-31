@@ -864,6 +864,19 @@ const TEST_TRANSLATIONS: Translation = {
       processorAria: 'Select processor',
       processorMissing:
         'The current processor is no longer available. Choose a valid one to save.',
+      processorPassword: 'PDF password (optional)',
+      processorPasswordAria: 'Optional PDF password',
+      passwordNew: 'New PDF password',
+      passwordNewAria: 'New PDF password',
+      passwordStatus: 'PDF password',
+      passwordConfigured: 'Configured',
+      passwordNotConfigured: 'Not configured',
+      passwordHelp: 'Optional. It is stored encrypted and never shown again.',
+      passwordKeepHelp:
+        'Leave it empty to keep the current password. If you enter a new one, it will replace it.',
+      clearProcessorPassword: 'Remove the stored password',
+      passwordConflict:
+        'You cannot enter a new password and mark the stored password for removal at the same time.',
       periodicity: 'Periodicity',
       periodicityValue: 'Amount',
       periodicityValueAria: 'Periodicity amount',

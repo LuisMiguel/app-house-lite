@@ -31,6 +31,7 @@ const FILTER: MailFilterResponse = {
     hasAttachment: true,
   },
   processorCode: 'INVOICE',
+  hasProcessorPassword: true,
   periodicityMinutes: 60,
   active: true,
   createdAt: '2026-01-15T10:00:00.000Z',
@@ -248,6 +249,35 @@ describe('MailFiltersApiService', () => {
     request.flush(FILTER);
 
     expect(result).toEqual(FILTER);
+  });
+
+  it('forwards processor password fields on create and update', () => {
+    document.cookie = 'XSRF-TOKEN=csrf-token; path=/';
+    let created: MailFilterResponse | undefined;
+    let updated: MailFilterResponse | undefined;
+
+    service
+      .create({ ...CREATE_BODY, processorPassword: 'secret-pass' })
+      .subscribe((filter) => (created = filter));
+    const createRequest = httpMock.expectOne('/api/v1/mail-filters');
+    expect(createRequest.request.body).toEqual({
+      ...CREATE_BODY,
+      processorPassword: 'secret-pass',
+    });
+    createRequest.flush(FILTER);
+
+    service
+      .update(7, { ...UPDATE_BODY, clearProcessorPassword: true })
+      .subscribe((filter) => (updated = filter));
+    const updateRequest = httpMock.expectOne('/api/v1/mail-filters/7');
+    expect(updateRequest.request.body).toEqual({
+      ...UPDATE_BODY,
+      clearProcessorPassword: true,
+    });
+    updateRequest.flush(FILTER);
+
+    expect(created).toEqual(FILTER);
+    expect(updated).toEqual(FILTER);
   });
 
   it('removes a filter with DELETE and the CSRF header', () => {

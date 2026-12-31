@@ -106,6 +106,14 @@ function input(element: HTMLElement, controlName: string): HTMLInputElement | HT
   return found as HTMLInputElement | HTMLTextAreaElement;
 }
 
+function checkboxInput(element: HTMLElement): HTMLInputElement {
+  const found = element.querySelector('input[type="checkbox"]');
+  if (found === null) {
+    throw new Error('Missing checkbox');
+  }
+  return found as HTMLInputElement;
+}
+
 function alerts(element: HTMLElement): string[] {
   return Array.from(element.querySelectorAll('[role="alert"]'))
     .map((node) => node.textContent?.trim() ?? '')
@@ -302,6 +310,138 @@ describe('MailFilterFormDialogComponent', () => {
     const saved = filterResponse({ id: 11, active: false });
     request.flush(saved);
     expect(dialogRef.close).toHaveBeenCalledWith(saved);
+  });
+
+  it('sends the optional processor password when creating a filter', async () => {
+    const { fixture, dialogRef } = setup({ mode: 'create' });
+    flushCatalogs();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const element = await fillValidCreate(fixture);
+    const password = input(element, 'processorPassword');
+    expect(password.type).toBe('password');
+    setInputValue(password, 'secret-pass');
+    fixture.detectChanges();
+
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mail-filters');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toMatchObject({
+      processorPassword: 'secret-pass',
+      processorCode: 'EXAMPLE_LIGHT_INVOICE',
+    });
+    const saved = filterResponse({ id: 11, hasProcessorPassword: true });
+    request.flush(saved);
+    expect(dialogRef.close).toHaveBeenCalledWith(saved);
+  });
+
+  it('shows configured password status in edit mode without prefilling it and keeps it when blank', async () => {
+    const { fixture, dialogRef } = setup({
+      mode: 'edit',
+      filter: normalizedFilter({ hasProcessorPassword: true }),
+    });
+    flushCatalogs();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('PDF password');
+    expect(element.textContent).toContain('Configured');
+    expect(input(element, 'processorPassword').value).toBe('');
+    expect(element.textContent).toContain(
+      'Leave it empty to keep the current password. If you enter a new one, it will replace it.',
+    );
+    expect(checkboxInput(element).checked).toBe(false);
+
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7');
+    expect(request.request.body).not.toHaveProperty('processorPassword');
+    expect(request.request.body).not.toHaveProperty('clearProcessorPassword');
+    request.flush(filterResponse({ version: 5, hasProcessorPassword: true }));
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('sends a new password from edit mode without the clear flag', async () => {
+    const { fixture, dialogRef } = setup({
+      mode: 'edit',
+      filter: normalizedFilter({ hasProcessorPassword: true }),
+    });
+    flushCatalogs();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    setInputValue(input(element, 'processorPassword'), 'new-secret');
+    fixture.detectChanges();
+
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7');
+    expect(request.request.body).toMatchObject({ processorPassword: 'new-secret' });
+    expect(request.request.body).not.toHaveProperty('clearProcessorPassword');
+    request.flush(filterResponse({ version: 5, hasProcessorPassword: true }));
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('sends the clear flag from edit mode without a password', async () => {
+    const { fixture, dialogRef } = setup({
+      mode: 'edit',
+      filter: normalizedFilter({ hasProcessorPassword: true }),
+    });
+    flushCatalogs();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    checkboxInput(element).click();
+    fixture.detectChanges();
+
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    const request = httpMock.expectOne('/api/v1/mail-filters/7');
+    expect(request.request.body).toMatchObject({ clearProcessorPassword: true });
+    expect(request.request.body).not.toHaveProperty('processorPassword');
+    request.flush(filterResponse({ version: 5, hasProcessorPassword: false }));
+    expect(dialogRef.close).toHaveBeenCalled();
+  });
+
+  it('blocks sending a new password and the clear flag at the same time', async () => {
+    const { fixture } = setup({
+      mode: 'edit',
+      filter: normalizedFilter({ hasProcessorPassword: true }),
+    });
+    flushCatalogs();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    setInputValue(input(element, 'processorPassword'), 'new-secret');
+    checkboxInput(element).click();
+    fixture.detectChanges();
+
+    const submit = element.querySelector('button[type="submit"]') as HTMLButtonElement;
+    submit.click();
+    fixture.detectChanges();
+
+    httpMock.expectNone('/api/v1/mail-filters/7');
+    expect(alerts(element)).toContain(
+      'You cannot enter a new password and mark the stored password for removal at the same time.',
+    );
   });
 
   it('validates required fields and periodicity minimum before sending', async () => {
