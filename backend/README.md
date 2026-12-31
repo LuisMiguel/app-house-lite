@@ -1263,12 +1263,22 @@ idempotente en `invoice`/`invoice_line` y las expone en el módulo de solo lectu
   modelos `Invoice`, `InvoiceLine`, enums de proveedor/tipo/línea, `InvoiceQuery`, `InvoicePage`,
   `InvoiceDetail`, excepciones, `IberdrolaInvoiceFailureReasons` y los puertos
   `PdfDocumentReader`, `InvoiceRepository` e `InvoiceQueryUseCase`.
-  `IberdrolaBillParser` normaliza etiquetas (acentos, mayúsculas, espacios, `Nº`/`N°`, puntos de
-  relleno), interpreta importes y fechas españolas (`1.234,56`, `-12,34`, `€`, `%`, `kWh`, `kW`,
-  `dd/mm/yyyy`), extrae cabecera, resumen y detalle de los 15 tipos de línea y normaliza la moneda
-  a `EUR`. Si no reconoce la factura devuelve `NOT_IBERDROLA_INVOICE`; si no hay texto,
-  `PDF_TEXT_UNAVAILABLE`; si `SUBTOTAL + IVA` no coincide con el total de factura o el total de
-  cabecera difiere, `INVOICE_TOTALS_MISMATCH`.
+  `IberdrolaBillParser` normaliza las líneas de entrada (espacios duros y repetidos) y genera
+  filas con texto canónico sin acentos; localiza secciones y campos por patrones sobre las filas
+  (sin depender de que la etiqueta empiece en un fragmento ni de posiciones fijas de columnas,
+  admitiendo etiquetas unidas como `PERIODO DE FACTURACIÓN` y `Nº FACTURA` en el mismo fragmento)
+  y conserva coordenadas solo para bloques ambiguos de cabecera. Interpreta importes y fechas
+  españolas (`1.234,56`, `-12,34`, `€`, `%`, `kWh`, `kW`, `dd/mm/yyyy`, con espacio duro antes de
+  `€`), extrae cabecera, resumen y detalle de los 15 tipos de línea y normaliza la moneda a `EUR`
+  (HIST-042). Reconoce `IVA`, `IVA (*)` e `IVA REDUCIDO (*)` como líneas `VAT` y suma todas las
+  líneas `VAT` del detalle; mantiene las líneas repetidas (periodos partidos: dos bloques de
+  potencia, dos financiaciones de bono social, etc.) y admite la ausencia de líneas opcionales de
+  energía, impuestos o servicios. Exige siempre periodo de facturación (inicio y fin válidos),
+  número de factura no vacío, línea de detalle `TOTAL IMPORTE FACTURA` con importe y total de
+  cabecera presente y coincidente; si falta alguno devuelve `NOT_IBERDROLA_INVOICE` sin datos
+  parciales. Si `ENERGÍA CONSUMIDA` no aparece, emite una línea `ENERGY_CONSUMPTION` con importe 0.
+  Si `SUBTOTAL + suma(IVA)` no coincide con `TOTAL IMPORTE FACTURA` o el total de cabecera difiere,
+  devuelve `INVOICE_TOTALS_MISMATCH`; si no hay texto, `PDF_TEXT_UNAVAILABLE`.
 - **PDFBox aislado** (`infrastructure/pdf.PdfBoxDocumentReader`, ADR-031): PDFBox 3.0.8 y
   BouncyCastle `bcprov-jdk18on`/`bcpkix-jdk18on` 1.86 fijados en `pom.xml`; lee texto por líneas y
   posición con `PDFTextStripper.setSortByPosition(true)` y `canExtractContent()`. Sin OCR. Devuelve
@@ -1323,7 +1333,9 @@ idempotente en `invoice`/`invoice_line` y las expone en el módulo de solo lectu
 - **Limitaciones**: solo Iberdrola electricidad (`IBERDROLA`, `ELECTRICITY`); sin OCR (PDFs
   escaneados fallan con `PDF_TEXT_UNAVAILABLE`); sin edición ni borrado manual de facturas; sin
   importación manual de PDFs; sin retención propia de facturas en esta historia (RSK-249); el
-  número de factura es único por grupo y proveedor (RSK-250).
+  número de factura es único por grupo y proveedor (RSK-250); las variantes de etiquetas o
+  formatos no descritos devuelven `NOT_IBERDROLA_INVOICE` y no se versionan PDFs reales con datos
+  personales (solo fixtures anonimizados o generados por código, RSK-259).
 - **Pruebas**: dominio y parser (`InvoiceDomainModelTest`, `IberdrolaBillParserTest`), PDFBox
   (`PdfBoxDocumentReaderTest` con PDF normal, cifrado correcto/incorrecto/ausente y sin texto),
   procesador (`IberdrolaElectricityBillProcessorTest` con todos los motivos, varios PDFs y
