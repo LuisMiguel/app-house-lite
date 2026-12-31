@@ -7,4 +7,5 @@ export { GroupsService } from './services/groups.service';
 export { AuthService } from './services/auth.service';
 export { PingService } from './services/ping.service';
 export { MailOAuthCallbackControllerService } from './services/mail-o-auth-callback-controller.service';
+export { InvoicesService } from './services/invoices.service';
 export { AuditService } from './services/audit.service';

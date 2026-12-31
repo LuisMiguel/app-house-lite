@@ -58,6 +58,7 @@ class MailFilterPersistenceAdapterTest {
             return new MailFilterJpaEntity(
                     5L, entity.getAccountId(), entity.getName(), entity.getDescription(),
                     entity.getCriteria(), entity.getProcessorCode(),
+                    entity.getProcessorPasswordEncrypted(),
                     entity.getPeriodicityMinutes(), entity.isActive(), entity.isDeleted(),
                     entity.getCreatedAt(), 1);
         });
@@ -209,6 +210,6 @@ class MailFilterPersistenceAdapterTest {
         return new MailFilterJpaEntity(
                 id, 3L, "Factura Luz", null,
                 criteriaMapper.toMap(CRITERIA),
-                "EXAMPLE_LIGHT_INVOICE", 5, true, false, NOW, 2);
+                "EXAMPLE_LIGHT_INVOICE", null, 5, true, false, NOW, 2);
     }
 }

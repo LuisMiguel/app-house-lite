@@ -121,3 +121,20 @@ propios del motor de ejecución son:
 
 En los fallos informados por el procesador mediante `ProcessingResult.failure(reason)`, `lastError`
 es el motivo no vacío devuelto por el propio procesador (hasta 500 caracteres).
+
+### Motivos del procesador `IBERDROLA_ELECTRICITY_BILL` (HIST-040)
+
+El procesador devuelve mediante `ProcessingResult.failure(reason)` los siguientes motivos estables
+para `lastError`. Nunca incluyen contenido del correo ni del PDF, importes, nombres, direcciones,
+contraseñas ni rutas. Si un correo contiene varios PDFs y alguno falla, los válidos se guardan y la
+pareja queda en error con el motivo del primer fallo (los reintentos son idempotentes).
+
+| Código (`lastError`) | Significado |
+|---|---|
+| `NO_PDF_ATTACHMENT` | El correo no tiene adjuntos PDF (`application/pdf` o extensión `.pdf`); no se procesa nada. |
+| `NOT_IBERDROLA_INVOICE` | El texto extraído no corresponde a una factura de Iberdrola reconocible. |
+| `PDF_TEXT_UNAVAILABLE` | El PDF no tiene texto extraíble (por ejemplo, escaneado) o no se pudo extraer. No hay OCR. |
+| `PDF_PASSWORD_REQUIRED` | El PDF está cifrado y el filtro no tiene contraseña configurada. |
+| `PROCESSOR_PASSWORD_UNAVAILABLE` | El PDF está cifrado y la contraseña cifrada del filtro no se pudo descifrar (clave ausente o inválida/cambio de clave). |
+| `PDF_PASSWORD_INVALID` | El PDF está cifrado y PDFBox rechazó la contraseña descifrada del filtro. |
+| `INVOICE_TOTALS_MISMATCH` | Los importes de la factura no cuadran: `SUBTOTAL + IVA` no coincide con el total de factura o el total de cabecera difiere del total de factura. |

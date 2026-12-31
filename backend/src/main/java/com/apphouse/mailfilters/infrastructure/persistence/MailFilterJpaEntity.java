@@ -41,6 +41,9 @@ public class MailFilterJpaEntity {
     @Column(name = "processor_code", nullable = false, length = 64)
     private String processorCode;
 
+    @Column(name = "processor_password_encrypted", columnDefinition = "text")
+    private String processorPasswordEncrypted;
+
     @Column(name = "periodicity_minutes", nullable = false)
     private int periodicityMinutes;
 
@@ -68,6 +71,7 @@ public class MailFilterJpaEntity {
             String description,
             Map<String, Object> criteria,
             String processorCode,
+            String processorPasswordEncrypted,
             int periodicityMinutes,
             boolean active,
             boolean deleted,
@@ -79,6 +83,7 @@ public class MailFilterJpaEntity {
         this.description = description;
         this.criteria = criteria;
         this.processorCode = processorCode;
+        this.processorPasswordEncrypted = processorPasswordEncrypted;
         this.periodicityMinutes = periodicityMinutes;
         this.active = active;
         this.deleted = deleted;
@@ -108,6 +113,10 @@ public class MailFilterJpaEntity {
 
     public String getProcessorCode() {
         return processorCode;
+    }
+
+    public String getProcessorPasswordEncrypted() {
+        return processorPasswordEncrypted;
     }
 
     public int getPeriodicityMinutes() {

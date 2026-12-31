@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,6 +28,7 @@ import com.apphouse.mailbox.domain.model.MailAccountNotFoundException;
 import com.apphouse.mailbox.domain.model.MailAccountStatus;
 import com.apphouse.mailbox.domain.model.MailMessageRecord;
 import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
+import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailfilters.domain.model.AttachmentCriteria;
 import com.apphouse.mailfilters.domain.model.CreateMailFilterCommand;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
@@ -47,6 +49,8 @@ import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
 import com.apphouse.mailfilters.domain.model.MailMatchPage;
 import com.apphouse.mailfilters.domain.model.MatchMode;
 import com.apphouse.mailfilters.domain.model.ProcessorNotFoundException;
+import com.apphouse.mailfilters.domain.model.ProcessorPassword;
+import com.apphouse.mailfilters.domain.model.ProcessorPasswordChange;
 import com.apphouse.mailfilters.domain.model.TextCriterion;
 import com.apphouse.mailfilters.domain.model.UpdateMailFilterCommand;
 import com.apphouse.mailfilters.domain.port.out.GroupNameLookup;
@@ -62,6 +66,8 @@ import com.apphouse.users.domain.model.UserModuleRole;
 import com.apphouse.users.domain.model.UserStatus;
 import com.apphouse.users.domain.port.out.UserModuleRoleRepository;
 import com.apphouse.users.domain.port.out.UserRepository;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,6 +80,7 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 class MailFilterServiceTest {
 
@@ -101,6 +108,7 @@ class MailFilterServiceTest {
     private final MailFilterSettings settings =
             new MailFilterSettings(5, 200, Duration.ofMillis(100));
     private final AuditLogRecorder auditLogRecorder = mock(AuditLogRecorder.class);
+    private final TokenCipher tokenCipher = mock(TokenCipher.class);
     private final AuthorizationService authorization = new AuthorizationService(
             userRepository, moduleRepository, roleRepository, groupRepository);
     private final MailFilterService service = new MailFilterService(
@@ -113,6 +121,7 @@ class MailFilterServiceTest {
             settings,
             authorization,
             auditLogRecorder,
+            tokenCipher,
             CLOCK);
 
     private User admin;
@@ -186,6 +195,7 @@ class MailFilterServiceTest {
                     input.description(),
                     input.criteria(),
                     input.processorCode(),
+                    input.processorPasswordEncrypted(),
                     input.periodicityMinutes(),
                     input.active(),
                     input.deleted(),
@@ -218,11 +228,139 @@ class MailFilterServiceTest {
                 .containsEntry("name", "Factura luz")
                 .containsEntry("accountId", 10L)
                 .containsEntry("processorCode", "EXAMPLE_A")
+                .containsEntry("hasProcessorPassword", false)
                 .containsEntry("periodicityMinutes", 5)
                 .containsEntry("active", false)
                 .containsKeys("criteria");
         assertThat(event.newValue()).doesNotContainKeys("body", "content", "subjectValue");
         assertThat(event.occurredAt()).isEqualTo(NOW);
+        verify(tokenCipher, never()).encrypt(any());
+    }
+
+    @Test
+    void createFilterEncryptsProcessorPasswordAndAuditsOnlyPresence() {
+        String sentinel = "centinela-secreto-123";
+        given(tokenCipher.encrypt(sentinel)).willReturn("cifrado-" + sentinel);
+        CreateMailFilterCommand command = new CreateMailFilterCommand(
+                "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                ProcessorPasswordChange.replace(new ProcessorPassword(sentinel)));
+
+        MailFilterView created = service.createFilter(admin.email(), command);
+
+        assertThat(created.filter().hasProcessorPassword()).isTrue();
+        assertThat(created.filter().processorPasswordEncrypted())
+                .isEqualTo("cifrado-" + sentinel);
+        assertThat(created.filter().toString()).doesNotContain(sentinel);
+        verify(tokenCipher).encrypt(sentinel);
+        AuditEvent event = capturedSingleAudit();
+        assertThat(event.newValue()).containsEntry("hasProcessorPassword", true);
+        assertThat(event.newValue().values())
+                .noneMatch(value -> String.valueOf(value).contains(sentinel));
+        assertThat(event.newValue().values())
+                .noneMatch(value -> String.valueOf(value).contains("cifrado-"));
+    }
+
+    @Test
+    void updateFilterKeepsReplacesAndClearsProcessorPassword() {
+        String previous = "cifrado-previo-centinela";
+        String sentinel = "centinela-nuevo-456";
+        MailFilter target = filterWithPassword(1L, 10L, previous);
+        given(repository.findActiveById(1L)).willReturn(Optional.of(target));
+
+        MailFilterView kept = service.updateFilter(
+                admin.email(), 1L,
+                new UpdateMailFilterCommand(
+                        "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                        ProcessorPasswordChange.KEEP, 0));
+        assertThat(kept.filter().processorPasswordEncrypted()).isEqualTo(previous);
+        verify(tokenCipher, never()).encrypt(any());
+        AuditEvent keptAudit = capturedSingleAudit();
+        assertThat(keptAudit.previousValue()).containsEntry("hasProcessorPassword", true);
+        assertThat(keptAudit.newValue()).containsEntry("hasProcessorPassword", true);
+        assertThat(keptAudit.newValue().values())
+                .noneMatch(value -> String.valueOf(value).contains(previous));
+
+        clearInvocations(auditLogRecorder);
+        given(tokenCipher.encrypt(sentinel)).willReturn("cifrado-" + sentinel);
+        MailFilterView replaced = service.updateFilter(
+                admin.email(), 1L,
+                new UpdateMailFilterCommand(
+                        "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                        ProcessorPasswordChange.replace(sentinel), 1));
+        assertThat(replaced.filter().processorPasswordEncrypted())
+                .isEqualTo("cifrado-" + sentinel);
+        verify(tokenCipher).encrypt(sentinel);
+        assertThat(replaced.filter().toString()).doesNotContain(sentinel);
+
+        clearInvocations(auditLogRecorder);
+        MailFilterView cleared = service.updateFilter(
+                admin.email(), 1L,
+                new UpdateMailFilterCommand(
+                        "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                        ProcessorPasswordChange.CLEAR, 2));
+        assertThat(cleared.filter().hasProcessorPassword()).isFalse();
+        assertThat(cleared.filter().processorPasswordEncrypted()).isNull();
+        AuditEvent clearedAudit = capturedSingleAudit();
+        assertThat(clearedAudit.previousValue()).containsEntry("hasProcessorPassword", true);
+        assertThat(clearedAudit.newValue()).containsEntry("hasProcessorPassword", false);
+    }
+
+    @Test
+    void updateFilterEncryptsNewPasswordAndAuditsPresenceOnly() {
+        String sentinel = "centinela-nuevo-789";
+        given(tokenCipher.encrypt(sentinel)).willReturn("cifrado-" + sentinel);
+        MailFilter target = filter(1L, 10L, false);
+        given(repository.findActiveById(1L)).willReturn(Optional.of(target));
+
+        MailFilterView updated = service.updateFilter(
+                admin.email(), 1L,
+                new UpdateMailFilterCommand(
+                        "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                        ProcessorPasswordChange.replace(new ProcessorPassword(sentinel)), 0));
+
+        assertThat(updated.filter().processorPasswordEncrypted())
+                .isEqualTo("cifrado-" + sentinel);
+        verify(tokenCipher).encrypt(sentinel);
+        AuditEvent event = capturedSingleAudit();
+        assertThat(event.previousValue()).containsEntry("hasProcessorPassword", false);
+        assertThat(event.newValue()).containsEntry("hasProcessorPassword", true);
+        assertThat(event.newValue().values())
+                .noneMatch(value -> String.valueOf(value).contains(sentinel));
+        assertThat(event.newValue().values())
+                .noneMatch(value -> String.valueOf(value).contains("cifrado-"));
+    }
+
+    @Test
+    void updateFilterLogsOnlyExceptionClassWhenEncryptionFails() {
+        String sentinel = "centinela-fallo-000";
+        given(tokenCipher.encrypt(sentinel))
+                .willThrow(new IllegalStateException("fallo de cifrado"));
+        MailFilter target = filter(1L, 10L, false);
+        given(repository.findActiveById(1L)).willReturn(Optional.of(target));
+
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) LoggerFactory.getLogger(MailFilterService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            assertThatThrownBy(() -> service.updateFilter(
+                    admin.email(), 1L,
+                    new UpdateMailFilterCommand(
+                            "Factura luz", "desc", 10L, createCriteria(), "EXAMPLE_A", 5,
+                            ProcessorPasswordChange.replace(sentinel), 0)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("fallo de cifrado");
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> {
+                    assertThat(message).contains("IllegalStateException");
+                    assertThat(message).doesNotContain(sentinel);
+                });
+        verify(repository, never()).save(any(MailFilter.class));
+        verifyNoInteractions(auditLogRecorder);
     }
 
     @Test
@@ -367,8 +505,9 @@ class MailFilterServiceTest {
             MailFilter input = invocation.getArgument(0);
             return new MailFilter(
                     input.id(), input.accountId(), input.name(), input.description(),
-                    input.criteria(), input.processorCode(), input.periodicityMinutes(),
-                    input.active(), input.deleted(), input.createdAt(), input.version() + 1);
+                    input.criteria(), input.processorCode(), input.processorPasswordEncrypted(),
+                    input.periodicityMinutes(), input.active(), input.deleted(),
+                    input.createdAt(), input.version() + 1);
         });
 
         MailFilterView updated = service.updateFilter(
@@ -769,6 +908,12 @@ class MailFilterServiceTest {
         return new MailFilter(
                 id, accountId, "Factura luz", "desc", createCriteria(), "EXAMPLE_A", 5,
                 active, false, NOW, 0);
+    }
+
+    private static MailFilter filterWithPassword(Long id, Long accountId, String encrypted) {
+        return new MailFilter(
+                id, accountId, "Factura luz", "desc", createCriteria(), "EXAMPLE_A", encrypted,
+                5, false, false, NOW, 0);
     }
 
     private static MailFilterCriteria createCriteria() {

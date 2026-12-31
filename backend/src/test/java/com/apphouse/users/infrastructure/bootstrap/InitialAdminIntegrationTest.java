@@ -82,8 +82,9 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
         assertThat(admin.lastAccessAt()).isNull();
         assertThat(modules).extracting(Module::code)
                 .containsExactlyInAnyOrder(
-                        "users", "groups", "modules", "access-logs", "mailbox", "mail-filters");
-        assertThat(roles).hasSize(6);
+                        "users", "groups", "modules", "access-logs", "mailbox", "mail-filters",
+                        "invoices");
+        assertThat(roles).hasSize(7);
         assertThat(roles).extracting(UserModuleRole::role)
                 .containsOnly(ModuleRole.ADMIN);
         Set<Long> roleModuleIds = roles.stream()
@@ -97,6 +98,10 @@ class InitialAdminIntegrationTest extends PostgresTestSupport {
                 .containsExactly(ModuleRole.ADMIN);
         assertThat(roles.stream()
                 .filter(role -> moduleCode(role.moduleId()).equals("mail-filters"))
+                .map(UserModuleRole::role))
+                .containsExactly(ModuleRole.ADMIN);
+        assertThat(roles.stream()
+                .filter(role -> moduleCode(role.moduleId()).equals("invoices"))
                 .map(UserModuleRole::role))
                 .containsExactly(ModuleRole.ADMIN);
         assertThat(countUsers()).isEqualTo(1);

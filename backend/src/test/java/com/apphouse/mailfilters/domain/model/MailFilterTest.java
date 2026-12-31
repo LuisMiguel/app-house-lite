@@ -132,4 +132,49 @@ class MailFilterTest {
         assertThat(deleted.name()).isEqualTo("Name");
         assertThat(deleted.createdAt()).isEqualTo(NOW);
     }
+
+    @Test
+    void encryptedPasswordIsRedactedAndPreservedReplacedOrCleared() {
+        MailFilter withPassword = MailFilter.create(
+                7L, "Name", null, CRITERIA, "EXAMPLE_A", 5, NOW, "cifrado-centinela");
+
+        assertThat(withPassword.hasProcessorPassword()).isTrue();
+        assertThat(withPassword.processorPasswordEncrypted()).isEqualTo("cifrado-centinela");
+        assertThat(withPassword.toString())
+                .contains("processorPasswordEncrypted=REDACTED")
+                .doesNotContain("cifrado-centinela");
+
+        MailFilter withoutPassword = MailFilter.create(
+                7L, "Name", null, CRITERIA, "EXAMPLE_A", 5, NOW);
+        assertThat(withoutPassword.hasProcessorPassword()).isFalse();
+        assertThat(withoutPassword.toString()).contains("processorPasswordEncrypted=null");
+
+        MailFilter kept = withPassword.withDetails(
+                "New", null, 7L, CRITERIA, "EXAMPLE_A", 5, 1);
+        assertThat(kept.hasProcessorPassword()).isTrue();
+        assertThat(kept.processorPasswordEncrypted()).isEqualTo("cifrado-centinela");
+
+        MailFilter replaced = withPassword.withDetails(
+                "New", null, 7L, CRITERIA, "EXAMPLE_A", 5, 1, "cifrado-nuevo");
+        assertThat(replaced.processorPasswordEncrypted()).isEqualTo("cifrado-nuevo");
+
+        MailFilter cleared = withPassword.withDetails(
+                "New", null, 7L, CRITERIA, "EXAMPLE_A", 5, 1, null);
+        assertThat(cleared.hasProcessorPassword()).isFalse();
+        assertThat(cleared.processorPasswordEncrypted()).isNull();
+
+        assertThat(withPassword.activate().processorPasswordEncrypted())
+                .isEqualTo("cifrado-centinela");
+        assertThat(withPassword.deactivate().processorPasswordEncrypted())
+                .isEqualTo("cifrado-centinela");
+        assertThat(withPassword.markDeleted().processorPasswordEncrypted())
+                .isEqualTo("cifrado-centinela");
+    }
+
+    @Test
+    void rejectsBlankEncryptedPassword() {
+        assertThatThrownBy(() -> MailFilter.create(
+                7L, "Name", null, CRITERIA, "EXAMPLE_A", 5, NOW, "   "))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

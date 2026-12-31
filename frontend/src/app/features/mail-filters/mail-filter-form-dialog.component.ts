@@ -18,6 +18,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import {
   MAT_DIALOG_DATA,
   MatDialog,
@@ -56,6 +57,7 @@ import {
   MAIL_FILTER_DESCRIPTION_MAX_LENGTH,
   MAIL_FILTER_NAME_MAX_LENGTH,
   MAIL_FILTER_PERIODICITY_UNITS,
+  MAIL_FILTER_PROCESSOR_PASSWORD_MAX_LENGTH,
   MAIL_FILTER_SENDER_MAX_LENGTH,
   MAIL_FILTER_SENDER_MODES,
   MAIL_FILTER_SUBJECT_MAX_LENGTH,
@@ -123,6 +125,8 @@ interface MailFilterFormControls {
   description: FormControl<string>;
   accountId: FormControl<number | null>;
   processorCode: FormControl<string>;
+  processorPassword: FormControl<string>;
+  clearProcessorPassword: FormControl<boolean>;
   periodicityValue: FormControl<number | null>;
   periodicityUnit: FormControl<MailFilterPeriodicityUnit>;
   senderMode: FormControl<MailFilterSenderMode>;
@@ -147,6 +151,7 @@ interface MailFilterRequestBody {
   criteria: MailFilterCriteriaDto;
   processorCode: string;
   periodicityMinutes: number;
+  processorPassword?: string;
 }
 
 function nonBlankValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -239,6 +244,7 @@ function criteriaFromValues(values: MailFilterFormValue): MailFilterCriteria {
     FieldErrorComponent,
     LoadingStateComponent,
     MatButtonModule,
+    MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
@@ -346,6 +352,61 @@ function criteriaFromValues(values: MailFilterFormValue): MailFilterCriteria {
               @if (processorMissing()) {
                 <p class="app-mail-filter-form__warning" role="alert">
                   {{ 'mailFilters.form.processorMissing' | transloco }}
+                </p>
+              }
+            </div>
+
+            <div class="app-mail-filter-form__field">
+              @if (isEdit) {
+                <p class="app-mail-filter-form__group" role="note">
+                  <span class="app-mail-filter-form__group-label">
+                    {{ 'mailFilters.form.passwordStatus' | transloco }}:
+                  </span>
+                  <span>
+                    {{
+                      (hasProcessorPassword()
+                        ? 'mailFilters.form.passwordConfigured'
+                        : 'mailFilters.form.passwordNotConfigured') | transloco
+                    }}
+                  </span>
+                </p>
+              }
+              <mat-form-field appearance="outline">
+                <mat-label>
+                  {{
+                    (isEdit ? 'mailFilters.form.passwordNew' : 'mailFilters.form.processorPassword')
+                      | transloco
+                  }}
+                </mat-label>
+                <input
+                  matInput
+                  type="password"
+                  formControlName="processorPassword"
+                  autocomplete="new-password"
+                  [maxlength]="processorPasswordMaxLength"
+                  [attr.aria-label]="
+                    (isEdit
+                      ? 'mailFilters.form.passwordNewAria'
+                      : 'mailFilters.form.processorPasswordAria') | transloco
+                  "
+                />
+              </mat-form-field>
+              <p class="app-mail-filter-form__help">
+                {{
+                  (isEdit && hasProcessorPassword()
+                    ? 'mailFilters.form.passwordKeepHelp'
+                    : 'mailFilters.form.passwordHelp') | transloco
+                }}
+              </p>
+              <app-field-error [control]="form.controls.processorPassword" />
+              @if (isEdit && hasProcessorPassword()) {
+                <mat-checkbox formControlName="clearProcessorPassword">
+                  {{ 'mailFilters.form.clearProcessorPassword' | transloco }}
+                </mat-checkbox>
+              }
+              @if (validationShown() && passwordConflict()) {
+                <p class="app-mail-filter-form__error" role="alert">
+                  {{ 'mailFilters.form.passwordConflict' | transloco }}
                 </p>
               }
             </div>
@@ -758,6 +819,7 @@ export class MailFilterFormDialogComponent implements OnInit {
   protected readonly subjectMaxLength = MAIL_FILTER_SUBJECT_MAX_LENGTH;
   protected readonly attachmentFilenameMaxLength = MAIL_FILTER_ATTACHMENT_FILENAME_MAX_LENGTH;
   protected readonly attachmentMimeTypeMaxLength = MAIL_FILTER_ATTACHMENT_MIME_TYPE_MAX_LENGTH;
+  protected readonly processorPasswordMaxLength = MAIL_FILTER_PROCESSOR_PASSWORD_MAX_LENGTH;
   protected readonly periodicityUnits = MAIL_FILTER_PERIODICITY_UNITS;
   protected readonly senderModes = MAIL_FILTER_SENDER_MODES;
   protected readonly subjectModes = MAIL_FILTER_CRITERION_MODES;
@@ -784,6 +846,11 @@ export class MailFilterFormDialogComponent implements OnInit {
       nonNullable: true,
       validators: [nonBlankValidator, processorCatalogValidator(() => this.processors())],
     }),
+    processorPassword: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(MAIL_FILTER_PROCESSOR_PASSWORD_MAX_LENGTH)],
+    }),
+    clearProcessorPassword: new FormControl(false, { nonNullable: true }),
     periodicityValue: new FormControl<number | null>(this.initialPeriodicity.value),
     periodicityUnit: new FormControl<MailFilterPeriodicityUnit>(this.initialPeriodicity.unit, {
       nonNullable: true,
@@ -843,6 +910,10 @@ export class MailFilterFormDialogComponent implements OnInit {
     toSubjectMode(this.initialFilter?.criteria.subject?.mode),
   );
   protected readonly processorMissing = signal(false);
+  protected readonly hasProcessorPassword = signal(
+    this.initialFilter?.hasProcessorPassword === true,
+  );
+  protected readonly passwordConflict = signal(false);
   protected readonly validationShown = signal(false);
   protected readonly criteriaState = signal<MailFilterCriteriaValidation | null>(null);
   protected readonly periodicityIssue = signal<MailFilterPeriodicityIssue | null>(null);
@@ -992,6 +1063,15 @@ export class MailFilterFormDialogComponent implements OnInit {
       return;
     }
 
+    const processorPassword = values.processorPassword;
+    const clearProcessorPassword =
+      this.data.mode === 'edit' && this.hasProcessorPassword() && values.clearProcessorPassword;
+    const passwordConflict = clearProcessorPassword && processorPassword.length > 0;
+    this.passwordConflict.set(passwordConflict);
+    if (passwordConflict) {
+      return;
+    }
+
     const periodicityMinutes = periodicityToMinutes(periodicity);
     const accountId = values.accountId;
     if (periodicityMinutes === null || accountId === null) {
@@ -1018,6 +1098,9 @@ export class MailFilterFormDialogComponent implements OnInit {
     if (description.length > 0) {
       base.description = description;
     }
+    if (processorPassword.length > 0) {
+      base.processorPassword = processorPassword;
+    }
 
     if (this.data.mode === 'create') {
       const body: CreateMailFilterRequest = base;
@@ -1043,6 +1126,9 @@ export class MailFilterFormDialogComponent implements OnInit {
       return;
     }
     const body: UpdateMailFilterRequest = { ...base, version };
+    if (clearProcessorPassword) {
+      body.clearProcessorPassword = true;
+    }
     const context = new HttpContext()
       .set(FIELD_ERRORS_CONTROL, this.form)
       .set(SILENCED_ERROR_CODES, SILENCED_FILTER_ERROR_CODES)
@@ -1120,11 +1206,15 @@ export class MailFilterFormDialogComponent implements OnInit {
     const periodicity = periodicityFromMinutes(filter.periodicityMinutes);
     this.clearServerErrors();
     this.validationShown.set(false);
+    this.hasProcessorPassword.set(filter.hasProcessorPassword);
+    this.passwordConflict.set(false);
     this.form.patchValue({
       name: filter.name,
       description: filter.description ?? '',
       accountId: filter.accountId,
       processorCode: filter.processorCode,
+      processorPassword: '',
+      clearProcessorPassword: false,
       periodicityValue: periodicity.value,
       periodicityUnit: periodicity.unit,
       senderMode: toSenderMode(criteria.sender?.mode),
@@ -1172,6 +1262,12 @@ export class MailFilterFormDialogComponent implements OnInit {
       code.length > 0 &&
       !this.processors().includes(code);
     this.processorMissing.set(missing);
+    this.passwordConflict.set(
+      this.isEdit &&
+        this.hasProcessorPassword() &&
+        values.clearProcessorPassword &&
+        values.processorPassword.length > 0,
+    );
   }
 
   private watchServerErrorClear(

@@ -8,4 +8,9 @@ export interface CreateMailFilterRequest {
   name: string;
   periodicityMinutes: number;
   processorCode: string;
+
+  /**
+   * Contraseña de apertura de PDFs cifrada; opcional y de solo escritura
+   */
+  processorPassword?: string;
 }

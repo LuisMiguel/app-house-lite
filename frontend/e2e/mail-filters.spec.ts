@@ -36,6 +36,7 @@ interface MockFilter {
   groupId?: number | null;
   criteria: MockCriteria;
   processorCode: string;
+  hasProcessorPassword: boolean;
   periodicityMinutes: number;
   active: boolean;
   createdAt: string;
@@ -99,6 +100,7 @@ function initialFilters(): MockFilter[] {
         subject: { mode: 'CONTAINS', value: 'factura' },
       },
       processorCode: 'INVOICE_LIGHT',
+      hasProcessorPassword: true,
       periodicityMinutes: 60,
       active: true,
       createdAt: '2026-01-01T09:00:00Z',
@@ -111,6 +113,7 @@ function initialFilters(): MockFilter[] {
       groupId: 3,
       criteria: { subject: { mode: 'EQUALS', value: 'boletin' } },
       processorCode: 'NOOP',
+      hasProcessorPassword: false,
       periodicityMinutes: 1440,
       active: false,
       createdAt: '2026-01-02T09:00:00Z',
@@ -123,6 +126,7 @@ function initialFilters(): MockFilter[] {
       groupId: 2,
       criteria: { sender: { mode: 'EQUALS', value: 'old@example.com' } },
       processorCode: 'OLD_PROCESSOR',
+      hasProcessorPassword: false,
       periodicityMinutes: 15,
       active: true,
       createdAt: '2026-01-03T09:00:00Z',
@@ -135,6 +139,7 @@ function initialFilters(): MockFilter[] {
       groupId: 2,
       criteria: { hasAttachment: true },
       processorCode: 'NOOP',
+      hasProcessorPassword: false,
       periodicityMinutes: 5,
       active: true,
       createdAt: '2026-01-04T09:00:00Z',
@@ -147,6 +152,7 @@ function initialFilters(): MockFilter[] {
       groupId: 3,
       criteria: { hasAttachment: false },
       processorCode: 'NOOP',
+      hasProcessorPassword: false,
       periodicityMinutes: 120,
       active: false,
       createdAt: '2026-01-05T09:00:00Z',
@@ -241,6 +247,7 @@ function filterResponse(filter: MockFilter): Record<string, unknown> {
     groupId: filter.groupId ?? null,
     criteria: filter.criteria,
     processorCode: filter.processorCode,
+    hasProcessorPassword: filter.hasProcessorPassword,
     periodicityMinutes: filter.periodicityMinutes,
     active: filter.active,
     createdAt: filter.createdAt,
@@ -402,6 +409,9 @@ async function setupApi(
         criteria: asRecord(body?.['criteria']),
         processorCode:
           typeof body?.['processorCode'] === 'string' ? body['processorCode'] : '',
+        hasProcessorPassword:
+          typeof body?.['processorPassword'] === 'string' &&
+          body['processorPassword'].length > 0,
         periodicityMinutes:
           typeof body?.['periodicityMinutes'] === 'number' ? body['periodicityMinutes'] : 5,
         active: false,
@@ -524,6 +534,18 @@ async function setupApi(
           });
           return;
         }
+        const processorPassword =
+          typeof body['processorPassword'] === 'string' ? body['processorPassword'] : '';
+        const clearProcessorPassword = body['clearProcessorPassword'] === true;
+        if (clearProcessorPassword && processorPassword.length > 0) {
+          await route.fulfill({
+            status: 400,
+            json: errorPayload(400, 'VALIDATION_ERROR', path, [
+              { field: 'processorPassword', code: 'CONFLICT' },
+            ]),
+          });
+          return;
+        }
         const accountId =
           typeof body['accountId'] === 'number' ? body['accountId'] : filter.accountId;
         const account = state.accounts.find((candidate) => candidate.id === accountId);
@@ -539,6 +561,11 @@ async function setupApi(
             typeof body['processorCode'] === 'string'
               ? body['processorCode']
               : filter.processorCode,
+          hasProcessorPassword: clearProcessorPassword
+            ? false
+            : processorPassword.length > 0
+              ? true
+              : filter.hasProcessorPassword,
           periodicityMinutes:
             typeof body['periodicityMinutes'] === 'number'
               ? body['periodicityMinutes']
@@ -1036,6 +1063,193 @@ test('edits a filter with a missing processor warning, blocks save until valid a
   expect(stored?.processorCode).toBe('NOOP');
   expect(stored?.version).toBe(3);
   await expectNoHorizontalOverflow(page);
+});
+
+test('creates a filter with an optional processor password without exposing the secret in responses', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  await openFiltersFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Nuevo filtro', exact: true }).click();
+  const dialog = dialogByTitle(page, 'Nuevo filtro de correo');
+  await expect(dialog).toBeVisible();
+
+  const passwordInput = dialog.locator('input[formcontrolname="processorPassword"]');
+  await expect(passwordInput).toHaveAttribute('type', 'password');
+  await expect(passwordInput).toHaveAttribute('maxlength', '500');
+  await expect(passwordInput).toHaveAttribute('aria-label', 'Contraseña del PDF opcional');
+  await expect(dialog).toContainText('Opcional. Se guarda cifrada y no se vuelve a mostrar.');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+
+  const secret = 'secret-pdf-pass-123';
+  await dialog.locator('input[formcontrolname="name"]').fill('Facturas con contraseña');
+  await chooseOption(page, formSelect(dialog, 'Cuenta de correo'), 'Soporte');
+  await chooseOption(page, formSelect(dialog, 'Procesador'), 'NOOP');
+  await dialog.locator('input[formcontrolname="periodicityValue"]').fill('2');
+  await chooseOption(page, formSelect(dialog, 'Unidad'), 'Horas');
+  await chooseOption(page, formSelect(dialog, 'Coincidencia', 0), 'Contiene');
+  await dialog.locator('input[formcontrolname="senderValue"]').fill('factura');
+  await passwordInput.fill(secret);
+
+  await dialog.getByRole('button', { name: 'Crear filtro', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  expect(createRequests(state)).toHaveLength(1);
+  const create = createRequests(state)[0];
+  expect(create?.headers['x-xsrf-token']).toBe(CSRF_TOKEN);
+  expect(create?.body).toEqual({
+    name: 'Facturas con contraseña',
+    accountId: 1,
+    criteria: { sender: { mode: 'CONTAINS', value: 'factura' } },
+    processorCode: 'NOOP',
+    periodicityMinutes: 120,
+    processorPassword: secret,
+  });
+  const stored = state.filters.find((filter) => filter.name === 'Facturas con contraseña');
+  expect(stored?.hasProcessorPassword).toBe(true);
+  expect(JSON.stringify(state.filters)).not.toContain(secret);
+  await expect(filterEntry(page, 'Facturas con contraseña')).toBeVisible();
+  await expect(page.locator('body')).not.toContainText(secret);
+
+  await page.getByRole('button', { name: 'Editar el filtro Facturas con contraseña' }).click();
+  const editDialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(editDialog).toBeVisible();
+  await expect(editDialog).toContainText('Contraseña del PDF');
+  await expect(editDialog).toContainText('Configurada');
+  await expect(editDialog.locator('input[formcontrolname="processorPassword"]')).toHaveValue('');
+  await editDialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(editDialog).toHaveCount(0);
+
+  await expectNoHorizontalOverflow(page);
+  await expectNoSessionInWebStorage(page);
+  await expectNoSeriousAxeViolations(page);
+});
+
+test('edits a filter processor password: keeps, replaces, blocks conflict and clears without secret', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  await openFiltersFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Editar el filtro Facturas' }).click();
+  let dialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Configurada');
+  await expect(dialog).toContainText(
+    'Déjala vacía para conservar la contraseña actual. Si escribes una nueva, se sustituirá.',
+  );
+  const keepPasswordInput = dialog.locator('input[formcontrolname="processorPassword"]');
+  await expect(keepPasswordInput).toHaveValue('');
+  await expect(keepPasswordInput).toHaveAttribute('type', 'password');
+  const clearCheckbox = dialog.getByRole('checkbox', {
+    name: 'Eliminar la contraseña guardada',
+  });
+  await expect(clearCheckbox).toBeVisible();
+  await expect(clearCheckbox).not.toBeChecked();
+
+  await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(putRequests(state, 1)).toHaveLength(1);
+  expect(putRequests(state, 1)[0]?.body).not.toHaveProperty('processorPassword');
+  expect(putRequests(state, 1)[0]?.body).not.toHaveProperty('clearProcessorPassword');
+  expect(state.filters.find((filter) => filter.id === 1)?.hasProcessorPassword).toBe(true);
+
+  await page.getByRole('button', { name: 'Editar el filtro Facturas' }).click();
+  dialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Configurada');
+  const firstSecret = 'secret-new-pass-456';
+  await dialog.locator('input[formcontrolname="processorPassword"]').fill(firstSecret);
+  await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(putRequests(state, 1)).toHaveLength(2);
+  expect(putRequests(state, 1)[1]?.body).toMatchObject({
+    processorPassword: firstSecret,
+    version: 4,
+  });
+  expect(putRequests(state, 1)[1]?.body).not.toHaveProperty('clearProcessorPassword');
+  expect(state.filters.find((filter) => filter.id === 1)?.hasProcessorPassword).toBe(true);
+  await expect(page.locator('body')).not.toContainText(firstSecret);
+
+  await page.getByRole('button', { name: 'Editar el filtro Facturas' }).click();
+  dialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Configurada');
+  await dialog.locator('input[formcontrolname="processorPassword"]').fill('secret-conflict-789');
+  const conflictCheckbox = dialog.getByRole('checkbox', {
+    name: 'Eliminar la contraseña guardada',
+  });
+  await conflictCheckbox.check();
+  await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(
+    dialog.getByRole('alert').filter({
+      hasText: 'No puedes introducir una contraseña nueva y marcar eliminar la contraseña a la vez.',
+    }),
+  ).toBeVisible();
+  expect(putRequests(state, 1)).toHaveLength(2);
+  expect(state.filters.find((filter) => filter.id === 1)?.hasProcessorPassword).toBe(true);
+
+  await dialog.locator('input[formcontrolname="processorPassword"]').fill('');
+  await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(putRequests(state, 1)).toHaveLength(3);
+  expect(putRequests(state, 1)[2]?.body).toMatchObject({
+    clearProcessorPassword: true,
+    version: 5,
+  });
+  expect(putRequests(state, 1)[2]?.body).not.toHaveProperty('processorPassword');
+  const cleared = state.filters.find((filter) => filter.id === 1);
+  expect(cleared?.hasProcessorPassword).toBe(false);
+  expect(JSON.stringify(state.filters)).not.toContain(firstSecret);
+
+  await page.getByRole('button', { name: 'Editar el filtro Facturas' }).click();
+  dialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Sin configurar');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+  await expect(dialog.locator('input[formcontrolname="processorPassword"]')).toHaveValue('');
+
+  await expectNoHorizontalOverflow(page);
+  await expectNoSessionInWebStorage(page);
+  await expectNoSeriousAxeViolations(page);
+});
+
+test('adds a processor password to a filter without configured password', async ({
+  page,
+  context,
+  baseURL,
+}, testInfo) => {
+  const state = await setupApi(page, context, baseURL, 'ADMIN');
+  await openFiltersFromMenu(page, testInfo);
+
+  await page.getByRole('button', { name: 'Editar el filtro Boletines' }).click();
+  const dialog = dialogByTitle(page, 'Editar filtro de correo');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Sin configurar');
+  await expect(dialog).toContainText('Opcional. Se guarda cifrada y no se vuelve a mostrar.');
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
+
+  const secret = 'first-secret-pass-123';
+  await dialog.locator('input[formcontrolname="processorPassword"]').fill(secret);
+  await dialog.getByRole('button', { name: 'Guardar cambios', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(putRequests(state, 2)).toHaveLength(1);
+  expect(putRequests(state, 2)[0]?.body).toMatchObject({
+    processorPassword: secret,
+    version: 1,
+  });
+  expect(putRequests(state, 2)[0]?.body).not.toHaveProperty('clearProcessorPassword');
+  expect(state.filters.find((filter) => filter.id === 2)?.hasProcessorPassword).toBe(true);
+  await expect(page.locator('body')).not.toContainText(secret);
+
+  await expectNoHorizontalOverflow(page);
+  await expectNoSessionInWebStorage(page);
+  await expectNoSeriousAxeViolations(page);
 });
 
 test('shows page preview with server pagination from the list and from the edit dialog without snippet', async ({

@@ -110,7 +110,8 @@ class MailFiltersConfigurationTest {
                 catalog,
                 settings,
                 mock(com.apphouse.authorization.domain.port.in.AuthorizationUseCase.class),
-                mock(com.apphouse.audit.domain.port.out.AuditLogRecorder.class)))
+                mock(com.apphouse.audit.domain.port.out.AuditLogRecorder.class),
+                mock(com.apphouse.mailbox.domain.port.out.TokenCipher.class)))
                 .isInstanceOf(com.apphouse.mailfilters.application.service.MailFilterService.class);
     }
 

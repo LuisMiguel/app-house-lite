@@ -98,7 +98,7 @@ export class MailFiltersService extends BaseService {
   /**
    * Modificar un filtro de correo.
    *
-   * Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. Requiere rol ADMIN sobre el módulo 'mail-filters'.
+   * Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. La contraseña de procesado omitida o vacía conserva la actual, una cadena no vacía la sustituye y clearProcessorPassword=true la elimina; enviar ambas a la vez es 400 VALIDATION_ERROR. Requiere rol ADMIN sobre el módulo 'mail-filters'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `update2()` instead.
@@ -111,7 +111,7 @@ export class MailFiltersService extends BaseService {
   /**
    * Modificar un filtro de correo.
    *
-   * Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. Requiere rol ADMIN sobre el módulo 'mail-filters'.
+   * Modifica nombre, descripción, cuenta, criterios, procesador y periodicidad con la versión leída previamente; no altera el estado activo ni el histórico de procesado. Valida alcance en la cuenta actual y, si cambia, en la nueva. La contraseña de procesado omitida o vacía conserva la actual, una cadena no vacía la sustituye y clearProcessorPassword=true la elimina; enviar ambas a la vez es 400 VALIDATION_ERROR. Requiere rol ADMIN sobre el módulo 'mail-filters'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `update2$Response()` instead.
@@ -194,7 +194,7 @@ export class MailFiltersService extends BaseService {
   /**
    * Crear un filtro de correo.
    *
-   * Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. Requiere rol ADMIN sobre el módulo 'mail-filters'.
+   * Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. La contraseña de procesado es opcional, de solo escritura y se guarda cifrada; nunca se devuelve en la respuesta. Requiere rol ADMIN sobre el módulo 'mail-filters'.
    *
    * This method provides access to the full `HttpResponse`, allowing access to response headers.
    * To access only the response body, use `create1()` instead.
@@ -207,7 +207,7 @@ export class MailFiltersService extends BaseService {
   /**
    * Crear un filtro de correo.
    *
-   * Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. Requiere rol ADMIN sobre el módulo 'mail-filters'.
+   * Crea un filtro siempre inactivo en la cuenta indicada dentro del subárbol visible del actor. Valida criterios, regex acotada, procesador del catálogo y periodicidad mínima; el nombre es único por cuenta entre filtros no eliminados. La contraseña de procesado es opcional, de solo escritura y se guarda cifrada; nunca se devuelve en la respuesta. Requiere rol ADMIN sobre el módulo 'mail-filters'.
    *
    * This method provides access only to the response body.
    * To access the full response (for headers, for example), `create1$Response()` instead.

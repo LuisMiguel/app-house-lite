@@ -8,6 +8,7 @@
     "accessLogs": "Logs",
     "mailbox": "Mailboxes",
     "mailFilters": "Mail filters",
+    "invoices": "Invoices",
     "pendingUsers": "{{ count }} users pending approval"
   }
 }

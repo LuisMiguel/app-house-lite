@@ -18,6 +18,7 @@ import com.apphouse.mailfilters.api.dto.ProcessorResponse;
 import com.apphouse.mailfilters.api.dto.TextCriterionDto;
 import com.apphouse.mailfilters.domain.model.AttachmentCriteria;
 import com.apphouse.mailfilters.domain.model.InvalidFilterCriteriaException;
+import com.apphouse.mailfilters.domain.model.InvalidProcessorPasswordChangeException;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterAccountOption;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
@@ -30,6 +31,8 @@ import com.apphouse.mailfilters.domain.model.MailFilterSummary;
 import com.apphouse.mailfilters.domain.model.MailFilterView;
 import com.apphouse.mailfilters.domain.model.MailFilterViewPage;
 import com.apphouse.mailfilters.domain.model.MailMatchPage;
+import com.apphouse.mailfilters.domain.model.ProcessorPassword;
+import com.apphouse.mailfilters.domain.model.ProcessorPasswordChange;
 import com.apphouse.mailfilters.domain.model.TextCriterion;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -53,6 +56,30 @@ public class MailFilterApiMapper {
                 dto.receivedFrom());
     }
 
+    public ProcessorPasswordChange toCreatePasswordChange(String processorPassword) {
+        if (processorPassword == null || processorPassword.isEmpty()) {
+            return ProcessorPasswordChange.KEEP;
+        }
+        return ProcessorPasswordChange.replace(new ProcessorPassword(processorPassword));
+    }
+
+    public ProcessorPasswordChange toUpdatePasswordChange(
+            String processorPassword, Boolean clearProcessorPassword) {
+        boolean clear = Boolean.TRUE.equals(clearProcessorPassword);
+        boolean hasPassword = processorPassword != null && !processorPassword.isEmpty();
+        if (clear && hasPassword) {
+            throw new InvalidProcessorPasswordChangeException(
+                    "Cannot clear and replace the processor password at the same time");
+        }
+        if (clear) {
+            return ProcessorPasswordChange.CLEAR;
+        }
+        if (!hasPassword) {
+            return ProcessorPasswordChange.KEEP;
+        }
+        return ProcessorPasswordChange.replace(new ProcessorPassword(processorPassword));
+    }
+
     public MailFilterResponse toResponse(MailFilterView view) {
         MailFilter filter = view.filter();
         return new MailFilterResponse(
@@ -63,6 +90,7 @@ public class MailFilterApiMapper {
                 view.groupId(),
                 toDto(filter.criteria()),
                 filter.processorCode(),
+                filter.hasProcessorPassword(),
                 filter.periodicityMinutes(),
                 filter.active(),
                 filter.createdAt(),

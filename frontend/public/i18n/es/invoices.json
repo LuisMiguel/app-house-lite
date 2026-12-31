@@ -1,0 +1,131 @@
+{
+  "invoices": {
+    "title": "Facturas",
+    "subtitle": "Consulta las facturas de electricidad recibidas en tus filtros de correo.",
+    "values": {
+      "empty": "—"
+    },
+    "suppliers": {
+      "label": "Proveedor",
+      "all": "Todos los proveedores",
+      "IBERDROLA": "Iberdrola",
+      "UNKNOWN": "Proveedor desconocido"
+    },
+    "types": {
+      "ELECTRICITY": "Electricidad",
+      "UNKNOWN": "Tipo desconocido"
+    },
+    "lineTypes": {
+      "POWER_PEAK": "Potencia punta",
+      "POWER_VALLEY": "Potencia valle",
+      "POWER_TOTAL": "Total potencia",
+      "ENERGY_CONSUMPTION": "Consumo de energía",
+      "ENERGY_DISCOUNT": "Descuento de consumo",
+      "REGULATED_BONO_SOCIAL": "Bono social",
+      "ELECTRICITY_TAX": "Impuesto de electricidad",
+      "ENERGY_TOTAL": "Total energía",
+      "SERVICE_METER_RENTAL": "Alquiler de equipos",
+      "SERVICE_EMERGENCY_ELECTRIC": "Servicio urgente eléctricas",
+      "SERVICE_SMART_HOME": "Smart Hogar",
+      "SERVICES_TOTAL": "Total servicios",
+      "SUBTOTAL": "Subtotal",
+      "VAT": "IVA",
+      "INVOICE_TOTAL": "Total factura",
+      "UNKNOWN": "Otro concepto"
+    },
+    "lineGroups": {
+      "POWER": "Potencia",
+      "ENERGY": "Energía",
+      "SERVICES": "Servicios",
+      "TOTALS": "Totales",
+      "OTHER": "Otros"
+    },
+    "filters": {
+      "label": "Filtros del listado",
+      "supplierAria": "Filtrar por proveedor",
+      "invoiceNumber": "Nº de factura",
+      "invoiceNumberTooLong": "El número de factura no puede superar {{ max }} caracteres.",
+      "from": "Desde",
+      "fromAria": "Fecha de emisión desde",
+      "to": "Hasta",
+      "toAria": "Fecha de emisión hasta",
+      "rangeError": "La fecha inicial no puede ser posterior a la fecha final.",
+      "apply": "Aplicar",
+      "clear": "Limpiar"
+    },
+    "table": {
+      "label": "Listado de facturas",
+      "number": "Nº de factura",
+      "supplier": "Proveedor",
+      "issueDate": "Fecha de emisión",
+      "billingPeriod": "Periodo de facturación",
+      "total": "Importe total",
+      "actions": "Acciones",
+      "empty": "No hay facturas que mostrar.",
+      "emptyFiltered": "No hay facturas que coincidan con los filtros seleccionados."
+    },
+    "cards": {
+      "label": "Facturas"
+    },
+    "pagination": {
+      "label": "Paginación de facturas",
+      "pageSize": "Filas por página",
+      "page": "Página"
+    },
+    "actions": {
+      "detail": "Detalle",
+      "detailAria": "Ver detalle de la factura {{ number }}"
+    },
+    "states": {
+      "loading": "Cargando facturas…",
+      "loadError": "No se pudieron cargar las facturas.",
+      "detailLoading": "Cargando factura…",
+      "detailLoadError": "No se pudo cargar la factura.",
+      "notFound": "Factura no encontrada",
+      "notFoundDescription": "La factura no existe o no está disponible para tu grupo.",
+      "back": "Volver a facturas",
+      "backAria": "Volver al listado de facturas"
+    },
+    "detail": {
+      "title": "Detalle de factura",
+      "subtitle": "Consulta la cabecera y el desglose de líneas de la factura.",
+      "headerTitle": "Cabecera de la factura",
+      "linesTitle": "Desglose de líneas",
+      "invoiceNumber": "Nº de factura",
+      "supplier": "Proveedor",
+      "invoiceType": "Tipo de factura",
+      "issueDate": "Fecha de emisión",
+      "expectedPaymentDate": "Fecha prevista de pago",
+      "billingPeriod": "Periodo de facturación",
+      "billedDays": "Días facturados",
+      "holderName": "Titular",
+      "supplyAddress": "Dirección de suministro",
+      "contractedPlan": "Plan contratado",
+      "contractNumber": "Nº de contrato",
+      "peakPowerKw": "Potencia punta",
+      "valleyPowerKw": "Potencia valle",
+      "energyAmount": "Importe de energía",
+      "energyDiscountAmount": "Descuento de energía",
+      "regulatedChargesAmount": "Cargos regulados",
+      "servicesOtherAmount": "Servicios y otros",
+      "vatAmount": "IVA",
+      "totalAmount": "Importe total",
+      "currency": "Moneda",
+      "createdAt": "Fecha de alta",
+      "ownerGroupId": "Grupo"
+    },
+    "lines": {
+      "tableLabel": "Líneas de la factura",
+      "groupLabel": "{{ group }}",
+      "concept": "Concepto",
+      "type": "Tipo",
+      "quantity": "Cantidad",
+      "unit": "Unidad",
+      "unitPrice": "Precio unitario",
+      "discount": "Descuento",
+      "periodEndDate": "Fin de periodo",
+      "amount": "Importe",
+      "empty": "Esta factura no tiene líneas de detalle."
+    }
+  }
+}

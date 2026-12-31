@@ -8,6 +8,11 @@ export interface MailFilterResponse {
   criteria?: MailFilterCriteriaDto;
   description?: string;
   groupId?: number;
+
+  /**
+   * Indica si el filtro tiene contraseña de procesado configurada
+   */
+  hasProcessorPassword?: boolean;
   id?: number;
   name?: string;
   periodicityMinutes?: number;

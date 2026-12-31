@@ -79,7 +79,8 @@ class MailFiltersExecutionConfigurationTest {
                 mock(com.apphouse.mailfilters.domain.processor.MailProcessorCatalog.class),
                 executionRepository,
                 runRepository,
-                defaults);
+                defaults,
+                mock(com.apphouse.mailbox.domain.port.out.TokenCipher.class));
         assertThat(processor).isInstanceOf(MailFilterRunProcessor.class);
 
         MailFilterRunLauncher launcher = configuration.mailFilterRunLauncher(

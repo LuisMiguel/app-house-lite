@@ -63,6 +63,18 @@ function loadFilterExecutionsPage() {
   );
 }
 
+function loadInvoicesPage() {
+  return import('./features/invoices/invoices-page.component').then(
+    (module) => module.InvoicesPageComponent,
+  );
+}
+
+function loadInvoiceDetailPage() {
+  return import('./features/invoices/invoice-detail-page.component').then(
+    (module) => module.InvoiceDetailPageComponent,
+  );
+}
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -148,6 +160,17 @@ export const routes: Routes = [
             path: 'filtros/:id/ejecuciones',
             canActivate: [moduleAccessGuard('mail-filters')],
             loadComponent: loadFilterExecutionsPage,
+          },
+          {
+            path: 'facturas',
+            pathMatch: 'full',
+            canActivate: [moduleAccessGuard('invoices')],
+            loadComponent: loadInvoicesPage,
+          },
+          {
+            path: 'facturas/:id',
+            canActivate: [moduleAccessGuard('invoices')],
+            loadComponent: loadInvoiceDetailPage,
           },
         ],
       },

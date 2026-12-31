@@ -45,6 +45,7 @@ describe('FeatureTranslocoLoader', () => {
       logs: { key: 'logs-es' },
       mailbox: { key: 'mailbox-es' },
       'mail-filters': { key: 'mail-filters-es' },
+      invoices: { key: 'invoices-es' },
     });
   });
 

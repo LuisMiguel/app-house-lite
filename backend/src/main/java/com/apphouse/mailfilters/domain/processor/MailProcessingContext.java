@@ -7,13 +7,15 @@ import java.util.List;
 
 /**
  * Contexto de procesado de un correo: metadatos del mensaje, adjuntos ya descargados, grupo
- * propietario y filtro que originó el procesado. Java puro.
+ * propietario, filtro que originó el procesado y contraseña de apertura de PDFs redactada. Java
+ * puro.
  */
 public record MailProcessingContext(
         MailMessageRecord message,
         List<MailAttachment> attachments,
         Long ownerGroupId,
-        MailFilter filter) {
+        MailFilter filter,
+        ProcessorPassword processorPassword) {
 
     public MailProcessingContext {
         if (message == null) {
@@ -26,5 +28,19 @@ public record MailProcessingContext(
         if (filter == null) {
             throw new IllegalArgumentException("Mail processing filter must not be null");
         }
+        processorPassword = processorPassword == null
+                ? ProcessorPassword.absent()
+                : processorPassword;
+    }
+
+    /**
+     * Constructor compatible sin contraseña de procesado disponible.
+     */
+    public MailProcessingContext(
+            MailMessageRecord message,
+            List<MailAttachment> attachments,
+            Long ownerGroupId,
+            MailFilter filter) {
+        this(message, attachments, ownerGroupId, filter, ProcessorPassword.absent());
     }
 }

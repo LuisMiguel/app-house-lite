@@ -11,6 +11,7 @@ import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentStoragePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterExecution;
 import com.apphouse.mailfilters.domain.model.MailFilterExecutionSettings;
@@ -26,6 +27,7 @@ import com.apphouse.mailfilters.domain.processor.MailProcessingContext;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
 import com.apphouse.mailfilters.domain.processor.ProcessingResult;
+import com.apphouse.mailfilters.domain.processor.ProcessorPassword;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
 import java.time.Clock;
 import java.time.Instant;
@@ -64,6 +66,7 @@ public class MailFilterRunProcessor {
     private final MailFilterExecutionRepository executionRepository;
     private final MailFilterRunRepository runRepository;
     private final MailFilterExecutionSettings settings;
+    private final TokenCipher tokenCipher;
     private final Clock clock;
 
     public MailFilterRunProcessor(
@@ -78,6 +81,7 @@ public class MailFilterRunProcessor {
             MailFilterExecutionRepository executionRepository,
             MailFilterRunRepository runRepository,
             MailFilterExecutionSettings settings,
+            TokenCipher tokenCipher,
             Clock clock) {
         this.mailFilterRepository = mailFilterRepository;
         this.mailAccountRepository = mailAccountRepository;
@@ -90,6 +94,7 @@ public class MailFilterRunProcessor {
         this.executionRepository = executionRepository;
         this.runRepository = runRepository;
         this.settings = settings;
+        this.tokenCipher = tokenCipher;
         this.clock = clock;
     }
 
@@ -133,11 +138,14 @@ public class MailFilterRunProcessor {
                 abortRun(run, "processor-not-found");
                 return;
             }
+            ProcessorPassword processorPassword = resolveProcessorPassword(filter);
             if (onlyMessageIdOrNull != null) {
                 processSingleMessage(
-                        run, filter, account, processor, onlyMessageIdOrNull, counters);
+                        run, filter, account, processor, processorPassword, onlyMessageIdOrNull,
+                        counters);
             } else {
-                processMatchingMessages(run, filter, account, processor, counters);
+                processMatchingMessages(run, filter, account, processor, processorPassword,
+                        counters);
             }
             MailFilterRun finished = run.finish(
                     clock.instant(), counters.processed, counters.errors);
@@ -161,11 +169,35 @@ public class MailFilterRunProcessor {
         }
     }
 
+    private ProcessorPassword resolveProcessorPassword(MailFilter filter) {
+        String encrypted = filter.processorPasswordEncrypted();
+        if (encrypted == null) {
+            return ProcessorPassword.absent();
+        }
+        try {
+            String plain = tokenCipher.decrypt(encrypted);
+            if (plain == null || plain.isEmpty()) {
+                log.warn(
+                        "Mail filter processor password unavailable filterId={} cause=EmptyPassword",
+                        filter.id());
+                return ProcessorPassword.unavailable();
+            }
+            return ProcessorPassword.present(plain);
+        } catch (RuntimeException ex) {
+            log.warn(
+                    "Mail filter processor password unavailable filterId={} cause={}",
+                    filter.id(),
+                    ex.getClass().getSimpleName());
+            return ProcessorPassword.unavailable();
+        }
+    }
+
     private void processMatchingMessages(
             MailFilterRun run,
             MailFilter filter,
             MailAccount account,
             MailProcessor processor,
+            ProcessorPassword processorPassword,
             Counters counters) {
         int page = 0;
         while (true) {
@@ -180,7 +212,9 @@ public class MailFilterRunProcessor {
                     continue;
                 }
                 try {
-                    processMatchedMessage(run, filter, account, processor, message, counters);
+                    processMatchedMessage(
+                            run, filter, account, processor, processorPassword, message,
+                            counters);
                 } catch (RuntimeException ex) {
                     log.warn(
                             "Mail filter execution pair failed runId={} filterId={} messageId={} "
@@ -203,6 +237,7 @@ public class MailFilterRunProcessor {
             MailFilter filter,
             MailAccount account,
             MailProcessor processor,
+            ProcessorPassword processorPassword,
             MailMessageRecord message,
             Counters counters) {
         Instant now = clock.instant();
@@ -214,7 +249,8 @@ public class MailFilterRunProcessor {
         } else if (!isEligible(execution, now)) {
             return;
         }
-        processExecution(run, filter, account, processor, message, execution, counters);
+        processExecution(run, filter, account, processor, processorPassword, message, execution,
+                counters);
     }
 
     private static boolean isEligible(MailFilterExecution execution, Instant now) {
@@ -230,6 +266,7 @@ public class MailFilterRunProcessor {
             MailFilter filter,
             MailAccount account,
             MailProcessor processor,
+            ProcessorPassword processorPassword,
             Long messageId,
             Counters counters) {
         Optional<MailMessageRecord> message = mailMessageRepository.findById(messageId);
@@ -255,7 +292,8 @@ public class MailFilterRunProcessor {
             return;
         }
         processExecution(
-                run, filter, account, processor, message.get(), execution.get(), counters);
+                run, filter, account, processor, processorPassword, message.get(), execution.get(),
+                counters);
     }
 
     private void processExecution(
@@ -263,6 +301,7 @@ public class MailFilterRunProcessor {
             MailFilter filter,
             MailAccount account,
             MailProcessor processor,
+            ProcessorPassword processorPassword,
             MailMessageRecord message,
             MailFilterExecution execution,
             Counters counters) {
@@ -278,7 +317,7 @@ public class MailFilterRunProcessor {
         ProcessingResult result;
         try {
             result = processor.process(new MailProcessingContext(
-                    message, attachments, account.groupId(), filter));
+                    message, attachments, account.groupId(), filter, processorPassword));
         } catch (RuntimeException ex) {
             log.warn(
                     "Mail filter processor failed runId={} filterId={} messageId={} cause={}",

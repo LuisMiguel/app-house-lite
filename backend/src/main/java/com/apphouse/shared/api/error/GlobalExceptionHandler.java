@@ -119,7 +119,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApiException(
             ApiException ex, HttpServletRequest request) {
-        return build(ex.errorCode(), List.of(), List.of(), request);
+        List<ErrorDetail> details = ex.fieldErrors().stream()
+                .map(fieldError -> new ErrorDetail(fieldError.field(), fieldError.message()))
+                .toList();
+        return build(ex.errorCode(), details, ex.fieldErrors(), request);
     }
 
     @ExceptionHandler(Exception.class)

@@ -67,6 +67,11 @@ springdoc:
   swagger-ui:
     enabled: false
 
+logging:
+  level:
+    org.apache.pdfbox: ERROR
+    org.apache.fontbox: ERROR
+
 app:
   initial-admin-email: ${APP_INITIAL_ADMIN_EMAIL:}
   mail:

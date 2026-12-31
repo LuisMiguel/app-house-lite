@@ -38,7 +38,7 @@ describe('MenuService', () => {
     httpMock?.verify();
   });
 
-  it('configures the six known modules with route, icon and maintenance group', () => {
+  it('configures the known modules with route, icon and maintenance group', () => {
     expect(Object.keys(MENU_CONFIG)).toEqual([
       'users',
       'groups',
@@ -46,6 +46,7 @@ describe('MenuService', () => {
       'access-logs',
       'mailbox',
       'mail-filters',
+      'invoices',
     ]);
     expect(MENU_CONFIG['users']).toMatchObject({
       route: '/mantenimiento/usuarios',
@@ -73,7 +74,14 @@ describe('MenuService', () => {
     });
     expect(MENU_CONFIG['mail-filters']).toMatchObject({
       route: '/mantenimiento/filtros',
+      icon: 'filter_alt',
       labelKey: 'menu.mailFilters',
+      group: 'maintenance',
+    });
+    expect(MENU_CONFIG['invoices']).toMatchObject({
+      route: '/mantenimiento/facturas',
+      icon: 'receipt_long',
+      labelKey: 'menu.invoices',
       group: 'maintenance',
     });
   });

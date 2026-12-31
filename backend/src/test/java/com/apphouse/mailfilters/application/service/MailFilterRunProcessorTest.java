@@ -22,6 +22,7 @@ import com.apphouse.mailbox.domain.port.out.MailAccountRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentRepository;
 import com.apphouse.mailbox.domain.port.out.MailAttachmentStoragePort;
 import com.apphouse.mailbox.domain.port.out.MailMessageRepository;
+import com.apphouse.mailbox.domain.port.out.TokenCipher;
 import com.apphouse.mailfilters.domain.model.MailFilter;
 import com.apphouse.mailfilters.domain.model.MailFilterCriteria;
 import com.apphouse.mailfilters.domain.model.MailFilterExecution;
@@ -38,8 +39,12 @@ import com.apphouse.mailfilters.domain.port.out.MailFilterRepository;
 import com.apphouse.mailfilters.domain.port.out.MailFilterRunRepository;
 import com.apphouse.mailfilters.domain.processor.MailProcessingContext;
 import com.apphouse.mailfilters.domain.processor.MailProcessor;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.apphouse.mailfilters.domain.processor.MailProcessorCatalog;
 import com.apphouse.mailfilters.domain.processor.ProcessingResult;
+import com.apphouse.mailfilters.domain.processor.ProcessorPassword;
 import com.apphouse.mailfilters.domain.service.MailMatcher;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,6 +55,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 
 class MailFilterRunProcessorTest {
 
@@ -76,6 +82,7 @@ class MailFilterRunProcessorTest {
     private final MailFilterExecutionRepository executionRepository =
             mock(MailFilterExecutionRepository.class);
     private final MailFilterRunRepository runRepository = mock(MailFilterRunRepository.class);
+    private final TokenCipher tokenCipher = mock(TokenCipher.class);
     private final MailFilterRunProcessor service = new MailFilterRunProcessor(
             filterRepository,
             accountRepository,
@@ -88,6 +95,7 @@ class MailFilterRunProcessorTest {
             executionRepository,
             runRepository,
             SETTINGS,
+            tokenCipher,
             CLOCK);
 
     private MailFilter filter;
@@ -576,6 +584,132 @@ class MailFilterRunProcessorTest {
                 ArgumentCaptor.forClass(MailProcessingContext.class);
         verify(processor).process(context.capture());
         assertThat(context.getValue().attachments()).isEmpty();
+    }
+
+    @Test
+    void exposesAbsentPasswordWithoutDecryptingWhenFilterHasNoPassword() {
+        given(matcher.findMatches(filter, 0, 100))
+                .willReturn(new MailMatchPage(List.of(message(50L)), 0, 100, 1, 1));
+        given(executionRepository.find(FILTER_ID, 50L)).willReturn(Optional.empty());
+        given(processor.process(any())).willReturn(ProcessingResult.success());
+
+        service.process(RUN_ID, null);
+
+        ArgumentCaptor<MailProcessingContext> context =
+                ArgumentCaptor.forClass(MailProcessingContext.class);
+        verify(processor).process(context.capture());
+        assertThat(context.getValue().processorPassword().state())
+                .isEqualTo(ProcessorPassword.State.ABSENT);
+        assertThatThrownBy(() -> context.getValue().processorPassword().reveal())
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(tokenCipher);
+    }
+
+    @Test
+    void decryptsPasswordOncePerRunAndExposesPresentRedactedToEveryContext() {
+        String encrypted = "cifrado-centinela";
+        String secret = "secreto-centinela";
+        MailFilter securedFilter = securedFilter(encrypted);
+        given(filterRepository.findActiveById(FILTER_ID)).willReturn(Optional.of(securedFilter));
+        given(tokenCipher.decrypt(encrypted)).willReturn(secret);
+        given(matcher.findMatches(securedFilter, 0, 100))
+                .willReturn(new MailMatchPage(List.of(message(50L), message(51L)), 0, 100, 2, 1));
+        given(executionRepository.find(FILTER_ID, 50L)).willReturn(Optional.empty());
+        given(executionRepository.find(FILTER_ID, 51L)).willReturn(Optional.empty());
+        given(processor.process(any())).willReturn(ProcessingResult.success());
+
+        service.process(RUN_ID, null);
+
+        ArgumentCaptor<MailProcessingContext> contexts =
+                ArgumentCaptor.forClass(MailProcessingContext.class);
+        verify(processor, times(2)).process(contexts.capture());
+        for (MailProcessingContext context : contexts.getAllValues()) {
+            assertThat(context.processorPassword().state())
+                    .isEqualTo(ProcessorPassword.State.PRESENT);
+            assertThat(context.processorPassword().isPresent()).isTrue();
+            assertThat(context.processorPassword().reveal()).isEqualTo(secret);
+            assertThat(context.processorPassword().toString())
+                    .contains("REDACTED")
+                    .doesNotContain(secret);
+            assertThat(context.toString()).doesNotContain(secret);
+        }
+        verify(tokenCipher, times(1)).decrypt(encrypted);
+    }
+
+    @Test
+    void marksPasswordUnavailableWhenDecryptionFailsWithoutLeakingContent() {
+        String encrypted = "cifrado-centinela";
+        String secret = "secreto-centinela";
+        MailFilter securedFilter = securedFilter(encrypted);
+        given(filterRepository.findActiveById(FILTER_ID)).willReturn(Optional.of(securedFilter));
+        given(tokenCipher.decrypt(encrypted))
+                .willThrow(new IllegalStateException("error con " + secret));
+        given(matcher.findMatches(securedFilter, 0, 100))
+                .willReturn(new MailMatchPage(List.of(message(50L), message(51L)), 0, 100, 2, 1));
+        given(executionRepository.find(FILTER_ID, 50L)).willReturn(Optional.empty());
+        given(executionRepository.find(FILTER_ID, 51L)).willReturn(Optional.empty());
+        given(processor.process(any())).willReturn(ProcessingResult.success());
+        ListAppender<ILoggingEvent> appender = attachAppender();
+
+        service.process(RUN_ID, null);
+
+        ArgumentCaptor<MailProcessingContext> contexts =
+                ArgumentCaptor.forClass(MailProcessingContext.class);
+        verify(processor, times(2)).process(contexts.capture());
+        for (MailProcessingContext context : contexts.getAllValues()) {
+            assertThat(context.processorPassword().state())
+                    .isEqualTo(ProcessorPassword.State.UNAVAILABLE);
+            assertThat(context.processorPassword().isPresent()).isFalse();
+            assertThat(context.processorPassword().toString()).doesNotContain(secret);
+            assertThatThrownBy(() -> context.processorPassword().reveal())
+                    .isInstanceOf(IllegalStateException.class);
+        }
+        verify(tokenCipher, times(1)).decrypt(encrypted);
+        assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .anySatisfy(message -> assertThat(message)
+                        .contains("filterId=" + FILTER_ID)
+                        .contains("IllegalStateException")
+                        .doesNotContain(secret));
+        assertThat(appender.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .allSatisfy(message -> assertThat(message).doesNotContain(secret));
+    }
+
+    @Test
+    void marksPasswordUnavailableWhenDecryptionReturnsBlank() {
+        String encrypted = "cifrado-centinela";
+        MailFilter securedFilter = securedFilter(encrypted);
+        given(filterRepository.findActiveById(FILTER_ID)).willReturn(Optional.of(securedFilter));
+        given(tokenCipher.decrypt(encrypted)).willReturn("");
+        given(matcher.findMatches(securedFilter, 0, 100))
+                .willReturn(new MailMatchPage(List.of(message(50L)), 0, 100, 1, 1));
+        given(executionRepository.find(FILTER_ID, 50L)).willReturn(Optional.empty());
+        given(processor.process(any())).willReturn(ProcessingResult.success());
+
+        service.process(RUN_ID, null);
+
+        ArgumentCaptor<MailProcessingContext> context =
+                ArgumentCaptor.forClass(MailProcessingContext.class);
+        verify(processor).process(context.capture());
+        assertThat(context.getValue().processorPassword().state())
+                .isEqualTo(ProcessorPassword.State.UNAVAILABLE);
+    }
+
+    private static ListAppender<ILoggingEvent> attachAppender() {
+        Logger logger = (Logger) LoggerFactory.getLogger(MailFilterRunProcessor.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        return appender;
+    }
+
+    private static MailFilter securedFilter(String encryptedPassword) {
+        MailFilterCriteria criteria = new MailFilterCriteria(
+                new TextCriterion(MatchMode.CONTAINS, "factura"), null, null, null, null);
+        return new MailFilter(
+                FILTER_ID, ACCOUNT_ID, "Factura luz", null, criteria, "EXAMPLE_A",
+                encryptedPassword, 5, true, false, NOW, 0);
     }
 
     private MailFilterRun capturedFinishedRun() {
