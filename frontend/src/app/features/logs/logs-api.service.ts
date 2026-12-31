@@ -30,7 +30,7 @@ export class LogsApiService {
   private readonly auditService = inject(AuditService);
 
   access(params: AccessLogsParams, context?: HttpContext): Observable<AccessLogPageResponse> {
-    return this.auditService.list6(
+    return this.auditService.list7(
       {
         ...(params.userId !== null && params.userId !== undefined
           ? { userId: params.userId }
@@ -46,7 +46,7 @@ export class LogsApiService {
   }
 
   audit(params: AuditLogsParams, context?: HttpContext): Observable<AuditLogPageResponse> {
-    return this.auditService.list5(
+    return this.auditService.list6(
       {
         ...(params.userId !== null && params.userId !== undefined
           ? { userId: params.userId }
