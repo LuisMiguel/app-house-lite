@@ -106,6 +106,24 @@ class InvoicePdfTextSupportTest {
     }
 
     @Test
+    void matchesUnicodeUnitsAndMoneyFlags() {
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("3 DÍAS").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("3 días").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("1 Día").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("2 dias").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("5 kWh").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("5 kW").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.QUANTITY_UNIT.matcher("3 DÍAX").find()).isFalse();
+
+        assertThat(InvoicePdfTextSupport.MONEY_IN_TEXT.matcher("10,00 €").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.MONEY_IN_TEXT.matcher("10,00 EUR").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.MONEY_IN_TEXT.matcher("10,00 eur").find()).isTrue();
+        assertThat(InvoicePdfTextSupport.MONEY_FRAGMENT.matcher("10,00 €").matches()).isTrue();
+        assertThat(InvoicePdfTextSupport.MONEY_FRAGMENT.matcher("10,00 EUR").matches()).isTrue();
+        assertThat(InvoicePdfTextSupport.MONEY_FRAGMENT.matcher("10,00 eur").matches()).isTrue();
+    }
+
+    @Test
     void parsesSpanishDatesAndTextHelpers() {
         assertThat(InvoicePdfTextSupport.parseDate("18/09/2026"))
                 .isEqualTo(LocalDate.of(2026, 9, 18));

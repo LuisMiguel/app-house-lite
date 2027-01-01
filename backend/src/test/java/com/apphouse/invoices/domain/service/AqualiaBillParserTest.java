@@ -158,6 +158,137 @@ class AqualiaBillParserTest {
     }
 
     @Test
+    void stripsTrailingPunctuationFromIssuerNames() {
+        List<PdfTextLine> lines = replaceText(
+                replaceText(baseLines(),
+                        "FCC Aqualia, S.A. A00000001", "Aqualia, S.A.,A00000001"),
+                "Excmo. Ayto. de Ejemplo P0000000A", "Ayuntamiento de X;P0000000A");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        assertThat(document.invoices().get(0).invoice().issuerName())
+                .isEqualTo("Aqualia, S.A.");
+        assertThat(document.invoices().get(1).invoice().issuerName())
+                .isEqualTo("Ayuntamiento de X");
+
+        List<PdfTextLine> colonLines = replaceText(
+                baseLines(), "FCC Aqualia, S.A. A00000001", "Aqualia:A00000001");
+        assertThat(parser.parse(colonLines).document().invoices().get(0).invoice()
+                .issuerName()).isEqualTo("Aqualia");
+    }
+
+    @Test
+    void parsesUnicodeLabelsAndCaseVariants() {
+        List<PdfTextLine> lines = replaceText(
+                replaceText(
+                        replaceText(baseLines(),
+                                "FCC Aqualia, S.A. Factura Nº: AGUA-1",
+                                "FCC Aqualia, S.A. Factura N.º: AGUA-1"),
+                        "Excmo. Ayto. de Ejemplo Factura Nº: BASURA-1",
+                        "Excmo. Ayto. de Ejemplo Factura N°: BASURA-1"),
+                "DATOS DEL CONTRATO Nº 99999-1/1 - 000000",
+                "DATOS DEL CONTRATO n.º: 99999-1/1 - 000000");
+        lines = replaceText(lines,
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: ACTIVIDAD CON Ñ Y ACENTOS USUARIOS: 12");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        assertThat(document.invoices().get(0).invoice().invoiceNumber())
+                .isEqualTo("AGUA-1");
+        assertThat(document.invoices().get(1).invoice().invoiceNumber())
+                .isEqualTo("BASURA-1");
+        assertThat(document.invoices().get(0).invoice().contractNumber())
+                .isEqualTo("99999-1/1 - 000000");
+        WaterInvoiceDetail detail = document.invoices().get(0).waterDetail();
+        assertThat(detail.mainActivity()).isEqualTo("ACTIVIDAD CON Ñ Y ACENTOS");
+        assertThat(detail.users()).isEqualTo(12);
+    }
+
+    @Test
+    void extractsUsersFromSeparateFragment() {
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: DOMESTICA");
+        lines = withFragment(lines, 1, 300, 400, "USUARIOS 5");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        assertThat(document.invoices().get(0).waterDetail().mainActivity())
+                .isEqualTo("DOMESTICA");
+        assertThat(document.invoices().get(0).waterDetail().users()).isEqualTo(5);
+    }
+
+    @Test
+    void handlesLongRepeatedSpacesAndLongActivities() {
+        String longSpaces = " ".repeat(4000);
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "FCC Aqualia, S.A. Factura Nº: AGUA-1",
+                "FCC Aqualia, S.A. Factura" + longSpaces + "Nº: AGUA-1");
+        lines = replaceText(lines,
+                "Excmo. Ayto. de Ejemplo Factura Nº: BASURA-1",
+                "Excmo. Ayto. de Ejemplo Factura" + longSpaces + "N°: BASURA-1");
+        lines = replaceText(lines,
+                "DATOS DEL CONTRATO Nº 99999-1/1 - 000000",
+                "DATOS DEL CONTRATO N" + longSpaces + "°" + longSpaces
+                        + "99999-1/1 - 000000");
+        lines = replaceText(lines,
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: Actividad muy larga" + longSpaces
+                        + "con espacios repetidos   usuarios: 7");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        assertThat(document.invoices().get(0).invoice().invoiceNumber())
+                .isEqualTo("AGUA-1");
+        assertThat(document.invoices().get(1).invoice().invoiceNumber())
+                .isEqualTo("BASURA-1");
+        assertThat(document.invoices().get(0).invoice().contractNumber())
+                .isEqualTo("99999-1/1 - 000000");
+        WaterInvoiceDetail detail = document.invoices().get(0).waterDetail();
+        assertThat(detail.mainActivity())
+                .isEqualTo("Actividad muy larga con espacios repetidos");
+        assertThat(detail.users()).isEqualTo(7);
+    }
+
+    @Test
+    void handlesLongTokenizedActivityUpToMaximumLengthWithUsersSuffix() {
+        String words = "A ".repeat(125);
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: " + words + "USUARIOS: 9");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        WaterInvoiceDetail detail = document.invoices().get(0).waterDetail();
+        assertThat(detail.mainActivity()).isEqualTo(words.trim());
+        assertThat(detail.mainActivity()).hasSize(249);
+        assertThat(detail.users()).isEqualTo(9);
+    }
+
+    @Test
+    void usesLastUsersSuffixAndRequiresWhitespaceBeforeKeyword() {
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS ANTIGUOS   USUARIOS: 4");
+
+        WaterInvoiceDetail detail = parser.parse(lines).document().invoices().get(0).waterDetail();
+
+        assertThat(detail.mainActivity()).isEqualTo("DOMESTICA USUARIOS ANTIGUOS");
+        assertThat(detail.users()).isEqualTo(4);
+
+        List<PdfTextLine> gluedLines = withFragment(replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: DOMESTICAusuarios: 6"), 1, 300, 400, "USUARIOS 6");
+
+        WaterInvoiceDetail gluedDetail = parser.parse(gluedLines).document()
+                .invoices().get(0).waterDetail();
+
+        assertThat(gluedDetail.mainActivity()).isEqualTo("DOMESTICAusuarios: 6");
+        assertThat(gluedDetail.users()).isEqualTo(6);
+    }
+
+    @Test
     void returnsPdfTextUnavailableWhenThereAreNoUsefulLines() {
         assertThat(parser.parse(null).failureReason())
                 .isEqualTo(AqualiaInvoiceFailureReasons.PDF_TEXT_UNAVAILABLE);
