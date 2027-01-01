@@ -265,6 +265,59 @@ describe('MailFiltersPageComponent', () => {
     expect(table?.querySelectorAll('.app-mail-filters-page__actions button').length).toBe(12);
   });
 
+  it('translates known processor labels in the table and falls back to raw code or empty', () => {
+    const { fixture, element } = create();
+    flushInitial(
+      fixture,
+      ACCOUNTS,
+      pageResponse({
+        content: [
+          filterResponse({ id: 1, name: 'Luz', processorCode: 'IBERDROLA_ELECTRICITY_BILL' }),
+          filterResponse({ id: 2, name: 'Agua', processorCode: 'AQUALIA_WATER_BILL' }),
+          filterResponse({ id: 3, name: 'Desconocido', processorCode: 'EXAMPLE_LIGHT_INVOICE' }),
+          filterResponse({ id: 4, name: 'Vacío', processorCode: '' }),
+        ],
+        totalElements: 4,
+      }),
+    );
+
+    const rows = Array.from(element.querySelectorAll('tr[mat-row]'));
+    expect(rows).toHaveLength(4);
+    expect(rows[0]?.textContent).toContain('Iberdrola electricity bills');
+    expect(rows[0]?.textContent).not.toContain('IBERDROLA_ELECTRICITY_BILL');
+    expect(rows[1]?.textContent).toContain('Aqualia water bills');
+    expect(rows[1]?.textContent).not.toContain('AQUALIA_WATER_BILL');
+    expect(rows[2]?.textContent).toContain('EXAMPLE_LIGHT_INVOICE');
+    expect(rows[3]?.textContent).toContain('—');
+  });
+
+  it('translates known processor labels in cards and falls back to raw code or empty', () => {
+    viewport.setDesktop(false);
+    const { fixture, element } = create();
+    flushInitial(
+      fixture,
+      ACCOUNTS,
+      pageResponse({
+        content: [
+          filterResponse({ id: 1, name: 'Luz', processorCode: 'IBERDROLA_ELECTRICITY_BILL' }),
+          filterResponse({ id: 2, name: 'Agua', processorCode: 'AQUALIA_WATER_BILL' }),
+          filterResponse({ id: 3, name: 'Desconocido', processorCode: 'EXAMPLE_LIGHT_INVOICE' }),
+          filterResponse({ id: 4, name: 'Vacío', processorCode: '' }),
+        ],
+        totalElements: 4,
+      }),
+    );
+
+    const cards = Array.from(element.querySelectorAll('.app-mail-filters-page__card'));
+    expect(cards).toHaveLength(4);
+    expect(cards[0]?.textContent).toContain('Iberdrola electricity bills');
+    expect(cards[0]?.textContent).not.toContain('IBERDROLA_ELECTRICITY_BILL');
+    expect(cards[1]?.textContent).toContain('Aqualia water bills');
+    expect(cards[1]?.textContent).not.toContain('AQUALIA_WATER_BILL');
+    expect(cards[2]?.textContent).toContain('EXAMPLE_LIGHT_INVOICE');
+    expect(cards[3]?.textContent).toContain('—');
+  });
+
   it('renders cards instead of a table on mobile', () => {
     viewport.setDesktop(false);
     const { fixture, element } = create();

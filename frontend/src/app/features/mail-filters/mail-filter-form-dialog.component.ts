@@ -29,7 +29,7 @@ import {
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { catchError, forkJoin, map, of } from 'rxjs';
 
 import type { CreateMailFilterRequest } from '../../core/api/generated/models/create-mail-filter-request';
@@ -78,6 +78,7 @@ import {
   criteriaToDto,
   extractMailFilterErrorCode,
   hasAttachmentFromAttachmentState,
+  mailFilterProcessorKey,
   normalizeMailFilter,
   normalizeMailFilterAccountOptions,
   normalizeMailFilterLimits,
@@ -344,7 +345,7 @@ function criteriaFromValues(values: MailFilterFormValue): MailFilterCriteria {
                   [attr.aria-label]="'mailFilters.form.processorAria' | transloco"
                 >
                   @for (processor of processors(); track processor) {
-                    <mat-option [value]="processor">{{ processor }}</mat-option>
+                    <mat-option [value]="processor">{{ processorLabel(processor) }}</mat-option>
                   }
                 </mat-select>
               </mat-form-field>
@@ -805,6 +806,7 @@ export class MailFilterFormDialogComponent implements OnInit {
   private readonly editVersion = inject(EditVersionService);
   private readonly serverFieldErrors = inject(ServerFieldErrorsService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly transloco = inject(TranslocoService);
 
   private readonly initialFilter = this.data.mode === 'edit' ? this.data.filter : null;
   private readonly initialPeriodicity = periodicityFromMinutes(
@@ -1016,6 +1018,11 @@ export class MailFilterFormDialogComponent implements OnInit {
           this.catalogsError.set('mailFilters.form.catalogsError');
         },
       });
+  }
+
+  protected processorLabel(processor: string): string {
+    const key = mailFilterProcessorKey(processor);
+    return key === null ? processor : this.transloco.translate(key);
   }
 
   protected openPreview(): void {
