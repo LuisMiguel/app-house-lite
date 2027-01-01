@@ -60,7 +60,11 @@ class ProcessorPasswordTest {
     void commandsValidateAllowedPasswordChanges() {
         MailFilterCriteria criteria = new MailFilterCriteria(null, null, true, null, null);
 
-        assertThat(ProcessorPasswordChange.KEEP).isSameAs(ProcessorPasswordChange.KEEP);
+        assertThat(ProcessorPasswordChange.KEEP)
+                .isInstanceOf(ProcessorPasswordChange.Keep.class);
+        assertThat(new CreateMailFilterCommand(
+                "name", null, 1L, criteria, "EXAMPLE_A", 5,
+                ProcessorPasswordChange.KEEP)).isNotNull();
         assertThat(new CreateMailFilterCommand(
                 "name", null, 1L, criteria, "EXAMPLE_A", 5)).isNotNull();
         assertThat(new CreateMailFilterCommand(
