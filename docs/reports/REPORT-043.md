@@ -9,15 +9,15 @@
 |---|---|
 | **Qué decides** | Si HIST-043 (Parseo de facturas Aqualia con cabeceras de conceptos combinadas) puede cerrarse y mergearse |
 | **Por qué lo decides tú** | Decide alguien distinto de quien generó el cambio; el agente solo recomienda |
-| **Recomendación del agente** | **Rechazado → vuelve a: dev** (apertura/publicación de la PR; después review revalida gate 13) · Motivo: no existe PR para la rama `feature/hist-043-aqualia-combined-concepts` (`gh pr view` → `no pull requests found`), por lo que falta un eslabón de trazabilidad (gate 13) y la revisión técnica por persona distinta del autor (REV-043) |
-| **Verificado (ver Gates)** | 11 de 12 gates aplicables ✅ (gate 10 n.a.); gate 13 ❌ por ausencia de PR · hallazgos abiertos: C/A/M/B = 0/1/0/0 |
-| **Debes mirar tú** | 1) Abrir/confirmar PR tras push (lo hace dev con tu confirmación) vinculada a HIST-043 y DESIGN-043, y que la revise técnicamente una persona distinta del autor. 2) Confirmar en G2 los riesgos RSK-262 (Media) y RSK-263 (Baja) ya aceptados en G1, con la mitigación implementada. 3) Confirmar que `docs/evidence/*.pdf` y `docs/backlog/aqualia.pdf` siguen sin versionar (hoy sin seguimiento; solo está el fixture anonimizado). |
+| **Recomendación del agente** | **Aprobado con observaciones** · Motivo: la PR #38 existe y la trazabilidad se cierra (gate 13 revalidado ✅, REV-043 resuelto); quedan REV-044 (Media: descripción de la PR sin enlaces a los artefactos ni estado de etapas) y la revisión técnica por una persona distinta de quien generó el cambio, pendiente antes del merge |
+| **Verificado (ver Gates)** | 12 de 12 gates aplicables ✅ (gate 10 n.a.); gate 13 revalidado con la PR #38 · hallazgos abiertos: C/A/M/B = 0/0/1/0; REV-044 resuelto en G2 por confirmación de la persona (cuerpo de la PR actualizado) |
+| **Debes mirar tú** | 1) Hacer la revisión técnica de la PR #38 como persona distinta de quien generó el cambio (`gh pr view 38`: 0 revisiones, 0 revisores asignados; requisito de la Definition of Done y del merge). 2) Confirmar en G2 los riesgos RSK-262 (Media) y RSK-263 (Baja) ya aceptados en G1, con la mitigación implementada. 3) REV-044 (Media): resuelto en G2 según confirmación de la persona de que la descripción de la PR ya está actualizada. 4) Confirmar que `docs/evidence/*.pdf`, `docs/backlog/aqualia.pdf` y `utils/` siguen sin versionar (no están en la PR #38). |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona usuaria (G2, distinta del agente autor del cambio) · 2027-01-01 · distinto de quien generó el cambio: Sí · **Aprobado** · riesgos RSK-262/RSK-263 asumidos · REV-044 resuelto por confirmación: cuerpo de la PR #38 actualizado |
 
 ## Metadatos
 
-Origen HIST-043 · Loop Feature · DESIGN `docs/design/DESIGN-043.md` · PR: pendiente (rama `feature/hist-043-aqualia-combined-concepts`) · Commit verificado `38931b2` (base G1 `33c752f`) · Iteraciones (dev 1, verify 1, devops 1)
+Origen HIST-043 · Loop Feature · DESIGN `docs/design/DESIGN-043.md` · PR #38 (https://github.com/LuisMiguel/app-house-lite/pull/38, rama `feature/hist-043-aqualia-combined-concepts`) · Commit verificado `38931b2` (HEAD `0741df2`, solo REPORT-043; base G1 `33c752f`) · Iteraciones (dev 1, verify 1, devops 1, review 2)
 
 ## Gates
 
@@ -35,15 +35,17 @@ Origen HIST-043 · Loop Feature · DESIGN `docs/design/DESIGN-043.md` · PR: pen
 | 10 | Tests intactos (Refactor) | n.a. | Loop Feature, no Refactor | 38931b2 |
 | 11 | Documentación | ✅ | `git diff 33c752f..HEAD -- backend/README.md`: descripción de tolerancia a cabeceras combinadas, fixtures/tests nuevos y entrada de changelog 2027-01-01; sin cambios de API/OpenAPI | 38931b2 |
 | 12 | Operación | ✅ | Versiones fijadas, no root, `up --wait` healthy (backend/postgres/nginx), ping `/api/v1/ping` 200, recuperación tras `restart` healthy, arranque inválido controlado (exit 1), build reproducible bit a bit con `rewrite-timestamp` (ADR-029), 0 secretos; detalle en §Operación | 38931b2 |
-| 13 | Trazabilidad | ❌ | Cadena HIST-043 → DESIGN-043 → commits `62e3afe`/`38931b2` → `AqualiaBillParserTest`/`PdfBoxDocumentReaderTest` → REPORT-043 completa, pero **falta el eslabón PR**: `gh pr view` → `no pull requests found for branch "feature/hist-043-aqualia-combined-concepts"`; sin PR no hay revisión técnica por persona distinta del autor (git.md, Done). Revisado por review en `38931b2` | 38931b2 |
+| 13 | Trazabilidad | ✅ | Cadena HIST-043 → DESIGN-043 → commits `33c752f`/`62e3afe`/`38931b2`/`0741df2` → `AqualiaBillParserTest`/`PdfBoxDocumentReaderTest` → REPORT-043 → PR #38 (OPEN, `master` ← `feature/hist-043-aqualia-combined-concepts`, head `0741df2` = HEAD local, 8 ficheros todos de HIST-043). Revalidado por review en `0741df2`; REV-043 resuelto y REV-044 resuelto en G2 por confirmación de la persona (cuerpo de la PR actualizado). Sigue pendiente la revisión técnica por persona distinta del autor antes del merge (0 revisiones/0 revisores asignados en la última comprobación) | 0741df2 |
 
-## Hallazgos abiertos
+## Hallazgos
 
 | ID | Severidad | Descripción | Acción / etapa de retorno |
 |---|---|---|---|
-| REV-043 | Alta | No existe PR abierta para la rama `feature/hist-043-aqualia-combined-concepts` (`gh pr view` y `gh pr checks`: `no pull requests found`). Falta el eslabón PR de la cadena de trazabilidad (gate 13) y la revisión técnica por una persona distinta del autor exigida por `docs/framework/standards/git.md` y la Definition of Done; `REPORT-043` recoge la PR como "pendiente". | Volver a dev: push de la rama (con confirmación de la persona) y apertura de la PR vinculada a HIST-043 y DESIGN-043 enlazando `REPORT-043.md`; después review revalida gate 13 y revisa la PR (autor de commits: `lld16f`; revisor técnico distinto del autor: pendiente) |
+| REV-044 | Media · resuelto en G2 | La PR #38 no enlazaba en su descripción los artefactos del cambio: el cuerpo solo listaba los 4 titulares de commit, sin enlace/URL a `docs/backlog/HIST-043.md`, `docs/design/DESIGN-043.md` ni `docs/reports/REPORT-043.md`, ni estado de las etapas (devops, verify, review), como pide `docs/framework/standards/git.md` (§Pull Requests). Los IDs sí aparecen (título con HIST-043; cuerpo con DESIGN-043 y REPORT-043), por lo que la cadena de trazabilidad existe y el gate 13 se cumple. | Resuelto el 2027-01-01 por confirmación de la persona en G2: el cuerpo de la PR #38 ya está actualizado. |
 
-Sin hallazgos de código, pruebas, documentación, secretos ni operación en esta revisión: el diff `33c752f..HEAD` es coherente con DESIGN-043.
+REV-043 queda **resuelto** el 2027-01-01 en `0741df2`: existe la PR #38 (abierta, `master` ← `feature/hist-043-aqualia-combined-concepts`, head `0741df2` = HEAD local), vinculada a HIST-043 y abierta por `LuisMiguel`, sin PDFs de `docs/evidence`, secretos ni ficheros ajenos. Sigue pendiente la revisión técnica por una persona distinta de quien generó el cambio (`gh pr view 38`: 0 revisiones, 0 revisores asignados), que es acción humana antes del merge.
+
+Sin hallazgos de código, pruebas, documentación, secretos ni operación en esta revisión: no hay cambios de código posteriores a `38931b2` y el diff `33c752f..0741df2` es coherente con DESIGN-043.
 
 ## Riesgos abiertos y excepciones
 
@@ -72,15 +74,18 @@ Ninguna. Revisión de coherencia diseño ↔ código ↔ documentación en `3893
 | Diseño | `docs/design/DESIGN-043.md` (G1: Persona usuaria · 2027-01-01 · Aprobado); ADR: ninguno (el diseño declara que mantiene ADR-032 y no hay decisión arquitectónica nueva) | ✅ |
 | Código | Commit `62e3afe` (`feat: handle combined Aqualia concept headers in parser (HIST-043)`): `AqualiaBillParser.java`; commit `38931b2` (`docs: document Aqualia combined concept header support (HIST-043)`): `backend/README.md`; commit `33c752f` (`docs: add DESIGN-043`) | ✅ |
 | Tests | `backend/src/test/java/com/apphouse/invoices/domain/service/AqualiaBillParserTest.java` (2 tests nuevos), `backend/src/test/java/com/apphouse/invoices/infrastructure/pdf/PdfBoxDocumentReaderTest.java` (1 test nuevo), fixture `backend/src/test/resources/invoices/aqualia-sample-combined-header-anonymized.pdf` | ✅ |
-| Verificación | `docs/reports/REPORT-043.md` (gates 1-9, 11-12 ✅ en `38931b2`; gate 10 n.a.; detalle en §Detalle de verificación y §Operación) | ✅ |
-| PR | Rama `feature/hist-043-aqualia-combined-concepts`; `gh pr view` → `no pull requests found`; `gh pr checks` → `no pull requests found`. Autor de commits (`git log`): `lld16f`. Revisores: ninguno asignado | ❌ (REV-043) |
+| Verificación | `docs/reports/REPORT-043.md` (gates 1-9, 11-12 ✅ en `38931b2`; gate 10 n.a.; gate 13 ✅ revalidado en `0741df2`; detalle en §Detalle de verificación y §Operación) | ✅ |
+| PR | **#38** (https://github.com/LuisMiguel/app-house-lite/pull/38) · OPEN · `master` ← `feature/hist-043-aqualia-combined-concepts` · head `0741df2` (= HEAD local) · `mergeable` MERGEABLE, `mergeStateStatus` CLEAN · Autor de la PR: `LuisMiguel`; autor de commits (`git log`): `lld16f` (`luis-miguel-getronics`); revisiones: 0, revisores asignados: 0 · Título `feature: Aqualia Combined Concepts (HIST-043)`; cuerpo actualizado según confirmación de la persona en G2 (REV-044 resuelto) | ✅ (REV-043 y REV-044 resueltos; revisión técnica humana pendiente) |
 
-Comprobaciones de revisión en `38931b2`:
-- `git diff --stat 38931b2..HEAD` y `git diff --stat 38931b2..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` → sin salida: `HEAD = 38931b2`, lo verificado por verify/devops sigue vigente y no hay cambios posteriores.
-- Commits `33c752f..HEAD`: 3 commits con formato `tipo: descripción` en inglés (`docs`, `feat`, `docs`), todos del origen HIST-043; sin commits ajenos ni de otro tipo. Sin commits en `main`.
-- Ficheros cambiados vs base G1: 7 (`AqualiaBillParser.java`, 2 tests, fixture anonimizado, `DESIGN-043.md`, `HIST-043.md`, `backend/README.md`); sin `pom.xml`, `package*.json`, migraciones, OpenAPI ni frontend.
-- PDFs y secretos: `git ls-files "*.pdf"` solo devuelve los 3 fixtures de test (`aqualia-sample-anonymized.pdf`, `aqualia-sample-combined-header-anonymized.pdf`, `iberdrola-sample-anonymized.pdf`); `docs/evidence/15522601P0010480.pdf`, `15522601P0016032.pdf`, `15522601P0023563.pdf`, `docs/backlog/aqualia.pdf` y `utils/` siguen sin seguimiento (`repo-state.py`), no versionados. El árbol de trabajo solo tiene sin seguimiento esos PDFs/utils y este `REPORT-043.md`; ningún cambio en ficheros versionados. Sin secretos en el diff revisado (el gate 6 de verify da 0 en `38931b2`).
-- PR: no existe; este es el único bloqueo para G2.
+Comprobaciones de revisión en `0741df2` (revalidación de gate 13; sin cambios de código desde `38931b2`):
+- `git diff --stat 38931b2..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` → sin salida; `git diff --stat 38931b2..HEAD` → solo `docs/reports/REPORT-043.md` (+161): lo verificado por verify/devops en `38931b2` sigue vigente y no hay cambios de código posteriores.
+- Commits `33c752f..HEAD`: 4 commits con formato `tipo: descripción` en inglés (`docs`/`feat`/`docs`/`docs`: `33c752f`, `62e3afe`, `38931b2`, `0741df2`), todos del origen HIST-043; sin commits ajenos ni de otro tipo. Sin commits en `main`.
+- Ficheros cambiados vs base G1: 8 (`AqualiaBillParser.java`, 2 tests, fixture anonimizado, `DESIGN-043.md`, `HIST-043.md`, `REPORT-043.md`, `backend/README.md`); sin `pom.xml`, `package*.json`, migraciones, OpenAPI ni frontend.
+- `gh pr view 38 --json files`: los mismos 8 ficheros; sin `docs/evidence/*.pdf`, `docs/backlog/aqualia.pdf`, `utils/`, `.env` ni ficheros ajenos a HIST-043.
+- `gh pr checks 38` → `no checks reported on the 'feature/hist-043-aqualia-combined-concepts' branch` (exit 1): la rama no tiene checks de CI; no sustituyen a los gates medidos en `38931b2`.
+- `python3 scripts/secret-scan.py --base 33c752f` reejecutado en `0741df2`: 0 `.env` versionados, 0 secretos confirmados, 0 a revisar, 0 lint.
+- PDFs y secretos: `git ls-files "*.pdf"` solo devuelve los 3 fixtures de test (`aqualia-sample-anonymized.pdf`, `aqualia-sample-combined-header-anonymized.pdf`, `iberdrola-sample-anonymized.pdf`); `docs/evidence/15522601P0010480.pdf`, `15522601P0016032.pdf`, `15522601P0023563.pdf`, `docs/backlog/aqualia.pdf` y `utils/` siguen sin seguimiento (`git status --short`), no versionados ni en la PR. El árbol de trabajo no tiene cambios en ficheros versionados (tras esta actualización, solo `REPORT-043.md`). Sin secretos en el diff revisado (el gate 6 de verify da 0 en `38931b2`).
+- PR #38: existe, abierta por `LuisMiguel`; sin revisiones (0 reviews, 0 reviewRequests en la última comprobación) → la revisión técnica por persona distinta de quien generó el cambio sigue pendiente antes del merge (DoD y `git.md` §Antes del merge). REV-043 resuelto; REV-044 resuelto en G2 por confirmación de la persona (cuerpo de la PR actualizado).
 
 ## Operación (solo si aplica)
 
@@ -159,3 +164,5 @@ Medición independiente de verify sobre `38931b2` (base G1 `33c752f`), 2027-01-0
 ## Historial
 
 - it.1 (2027-01-01): verify independiente sobre `38931b2`: gates 1-9, 11-13 ✅ (10 n.a.), 0 hallazgos abiertos; devolver a review/G2.
+- it.2 (2027-01-01): review en `38931b2`: gate 13 ❌ y REV-043 (Alta) por ausencia de PR; recomendación Rechazado → dev.
+- it.3 (2027-01-01): review en `0741df2`: sin cambios de código desde `38931b2`; PR #38 abierta y trazada → gate 13 ✅ y REV-043 resuelto; abierto REV-044 (Media, descripción de la PR sin enlaces); pendiente revisión técnica humana; recomendación Aprobado con observaciones.
