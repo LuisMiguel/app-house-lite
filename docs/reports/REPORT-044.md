@@ -13,7 +13,7 @@
 | **Verificado (ver Gates)** | Gates 1-8, 11, 12 y 13 ✅; 9-10 n.a. (Feature) · verificado en `14c0bb3` (backend) y `2cce36f` (frontend/manifiestos, reutilizado por diff vacío) · reverificación `git diff --stat 14c0bb3..HEAD -- backend/src backend/pom.xml frontend/src frontend/package.json` vacío · hallazgos abiertos: C/A/M/B = 0/0/3/0 (DEP-015, VAL-034, REV-045) |
 | **Debes mirar tú** | (1) Confirmar en G2 los riesgos RSK-264 a RSK-267 (aceptados en G1 2027-01-01; mitigaciones verificadas) · (2) acción planificada de DEP-015 y VAL-034 (Media, preexistentes y fuera de alcance) · (3) la PR #39 solo contiene `d180d18` (DESIGN-044): la rama local va 6 commits por delante de `origin`; hace falta push y actualizar la PR (REV-045) antes del merge · (4) la PR #39 no tiene revisor técnico distinto del autor asignado (requisito de Done/git.md), no se presume · (5) confirmar si se acepta como evidencia del `npm run verify` del frontend la ejecución por pasos separados (lint, `api:check`, `test:ci` 871/871, `build:prod`), porque el comando conjunto falló por ENOMEM del host |
 | **Responde** | `aprobado` · `aprobado con observaciones: …` · `rechazado: …` |
-| **Decisión final** | _(la registra el agente tras tu respuesta)_ Responsable · fecha · distinto de quien generó el cambio: Sí/No · decisión |
+| **Decisión final** | Persona responsable (G2, no indicó nombre) · 2027-01-01 · distinto de quien generó el cambio: Sí · **Aprobado con observaciones** (se aceptan las acciones planificadas de DEP-015, VAL-034 y REV-045; pendientes antes del merge: `git push` y actualizar la PR #39, revisión técnica por persona distinta del autor y confirmar si se acepta la evidencia del `npm run verify` del frontend por pasos separados) |
 
 ## Metadatos
 
