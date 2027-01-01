@@ -244,6 +244,73 @@ class AqualiaBillParserTest {
                 .isEqualTo(AqualiaInvoiceFailureReasons.INVOICE_TOTALS_MISMATCH);
     }
 
+    @Test
+    void parsesDocumentWithCombinedConceptHeaderInBothSections() {
+        AqualiaInvoiceParseResult result =
+                parser.parse(withCombinedConceptHeaders(baseLines()));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(result.failureReason()).isNull();
+        InvoiceDocument document = result.document();
+        assertThat(document.invoices()).hasSize(2);
+
+        InvoiceDraft waterDraft = document.invoices().get(0);
+        Invoice water = waterDraft.invoice();
+        assertThat(water.type()).isEqualTo(InvoiceType.WATER);
+        assertThat(water.vatAmount()).isEqualByComparingTo("2.54");
+        assertThat(water.totalAmount()).isEqualByComparingTo("24.40");
+        assertThat(water.paymentTotalAmount()).isEqualByComparingTo("68.40");
+        assertThat(waterDraft.lines()).extracting(InvoiceLine::lineType).containsExactly(
+                InvoiceLineType.WATER_CONSUMPTION,
+                InvoiceLineType.METER_CANON,
+                InvoiceLineType.SUPPLY_CONNECTION,
+                InvoiceLineType.WATER_SUBTOTAL,
+                InvoiceLineType.WATER_VAT,
+                InvoiceLineType.WATER_TOTAL,
+                InvoiceLineType.TOTAL_TO_PAY);
+        InvoiceLine consumption = waterDraft.lines().get(0);
+        assertThat(consumption.concept()).isEqualTo("CONSUMO DE AGUA");
+        assertThat(consumption.unitPrice()).isEqualByComparingTo("1.2433");
+        assertThat(consumption.taxBaseAmount()).isEqualByComparingTo("18.65");
+        assertThat(consumption.vatRate()).isEqualByComparingTo("10");
+        assertThat(consumption.vatAmount()).isEqualByComparingTo("1.87");
+        assertThat(consumption.totalAmount()).isEqualByComparingTo("20.52");
+        assertThat(waterDraft.lines().get(1).amount()).isEqualByComparingTo("1.34");
+        assertThat(waterDraft.lines().get(1).vatAmount()).isEqualByComparingTo("0.28");
+        assertThat(waterDraft.lines().get(2).amount()).isEqualByComparingTo("1.87");
+        assertThat(waterDraft.lines().get(2).vatAmount()).isEqualByComparingTo("0.39");
+        assertThat(waterDraft.lines().get(3).amount()).isEqualByComparingTo("21.86");
+        assertThat(waterDraft.lines().get(4).amount()).isEqualByComparingTo("2.54");
+        assertThat(waterDraft.lines().get(5).amount()).isEqualByComparingTo("24.40");
+        assertThat(waterDraft.lines().get(6).amount()).isEqualByComparingTo("68.40");
+
+        InvoiceDraft wasteDraft = document.invoices().get(1);
+        Invoice waste = wasteDraft.invoice();
+        assertThat(waste.type()).isEqualTo(InvoiceType.WASTE);
+        assertThat(waste.vatAmount()).isEqualByComparingTo("0");
+        assertThat(waste.totalAmount()).isEqualByComparingTo("44.00");
+        assertThat(wasteDraft.lines()).extracting(InvoiceLine::lineType).containsExactly(
+                InvoiceLineType.WASTE_COLLECTION, InvoiceLineType.WASTE_TOTAL);
+        assertThat(wasteDraft.lines().get(0).concept()).isEqualTo("BASURA");
+        assertThat(wasteDraft.lines().get(0).amount()).isEqualByComparingTo("44.00");
+        assertThat(wasteDraft.lines().get(0).vatRate()).isEqualByComparingTo("0");
+        assertThat(wasteDraft.lines().get(0).vatAmount()).isEqualByComparingTo("0");
+        assertThat(wasteDraft.lines().get(1).amount()).isEqualByComparingTo("44.00");
+    }
+
+    @Test
+    void returnsNotAqualiaWhenCombinedConceptHeaderHasNoDeterminableColumns() {
+        List<PdfTextLine> lines =
+                withoutRightValueColumns(withCombinedConceptHeaders(baseLines()));
+
+        AqualiaInvoiceParseResult result = parser.parse(lines);
+
+        assertThat(result.isSuccess()).isFalse();
+        assertThat(result.failureReason())
+                .isEqualTo(AqualiaInvoiceFailureReasons.NOT_AQUALIA_INVOICE);
+        assertThatThrownBy(result::document).isInstanceOf(IllegalStateException.class);
+    }
+
     private static List<PdfTextLine> withFragment(
             List<PdfTextLine> lines, int page, double x, double y, String text) {
         List<PdfTextLine> result = new ArrayList<>(lines);
@@ -264,6 +331,29 @@ class AqualiaBillParserTest {
 
     private static List<PdfTextLine> withoutText(List<PdfTextLine> lines, String text) {
         return lines.stream().filter(line -> !text.equals(line.text())).toList();
+    }
+
+    private static List<PdfTextLine> withCombinedConceptHeaders(List<PdfTextLine> lines) {
+        List<PdfTextLine> result = new ArrayList<>();
+        for (PdfTextLine line : lines) {
+            boolean rightHeaderFragment = line.page() == 2
+                    && (Math.abs(line.y() - 140) < 0.01 || Math.abs(line.y() - 210) < 0.01)
+                    && line.x() >= 360;
+            if (!rightHeaderFragment) {
+                result.add(line);
+            }
+        }
+        result.add(line(2, 360, 140, "Base Imponible Importe I .V.A. Importe Total"));
+        result.add(line(2, 360, 210, "Base Imponible Importe I .V.A. Importe Total"));
+        return result;
+    }
+
+    private static List<PdfTextLine> withoutRightValueColumns(List<PdfTextLine> lines) {
+        return lines.stream()
+                .filter(line -> line.page() != 2
+                        || (Math.abs(line.x() - 420) >= 0.01
+                                && Math.abs(line.x() - 480) >= 0.01))
+                .toList();
     }
 
     private static List<PdfTextLine> baseLines() {

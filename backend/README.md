@@ -1365,7 +1365,10 @@ de agua y el total a pagar, y los expone por la API de solo lectura existente.
   `waterDetail` nullable. `AqualiaBillParser` reutiliza `InvoicePdfTextSupport` (normalización
   tolerante de acentos, mayúsculas, espacios, `Nº`/puntos de relleno, números y fechas españoles)
   compartido con `IberdrolaBillParser` sin cambiar su comportamiento. Reconoce `Aqualia`/`FCC
-  Aqualia` y la estructura de dos facturas; extrae contrato, suministro (dirección y población
+  Aqualia` y la estructura de dos facturas; tolera cabeceras de conceptos con rótulos combinados
+  en un mismo fragmento (`Base Imponible Importe I.V.A. Importe Total`) detectando los rótulos
+  por texto normalizado y reconstruyendo las columnas faltantes de cada sección a partir de los
+  valores numéricos de sus filas de datos; extrae contrato, suministro (dirección y población
   concatenadas en `supply_address`), contador/lecturas/consumo, bloques de consumo, conceptos con
   base e IVA (`vat_rate` 0 para exento), factura de agua y recibo de basura, y total a pagar del
   documento. Las líneas de agua son una `WATER_CONSUMPTION` por bloque, `METER_CANON`,
@@ -1414,10 +1417,13 @@ de agua y el total a pagar, y los expone por la API de solo lectura existente.
   agua y basura son obligatorios y distintos porque comparten clave única (RSK-254); `TOTAL_TO_PAY`
   se guarda una vez en la factura del agua y `payment_total_amount` se repite en ambas cabeceras
   (RSK-255); los `CHECK` ampliados de `V18` exigen persistir los nuevos valores (RSK-256).
-- **Pruebas**: `AqualiaBillParserTest` (fixture anonimizado
-  `invoices/aqualia-sample-anonymized.pdf`, casos límite, formatos españoles, bloques, conceptos,
-  IVA exento, totales incoherentes, documento no Aqualia, texto vacío y números ausentes o
-  coincidentes), `AqualiaWaterBillProcessorTest` (motivos de contraseña/texto, varios PDFs con
+- **Pruebas**: `AqualiaBillParserTest` (fixtures anonimizados
+  `invoices/aqualia-sample-anonymized.pdf` e
+  `invoices/aqualia-sample-combined-header-anonymized.pdf`, cabeceras de conceptos combinadas y
+  separadas, reconstrucción de columnas e inferencia imposible, casos límite, formatos españoles,
+  bloques, conceptos, IVA exento, totales incoherentes, documento no Aqualia, texto vacío y
+  números ausentes o coincidentes), `PdfBoxDocumentReaderTest` (lectura del fixture anonimizado
+  con cabecera combinada), `AqualiaWaterBillProcessorTest` (motivos de contraseña/texto, varios PDFs con
   fallo aislado, idempotencia y logs sin datos sensibles), `InvoicePdfTextSupportTest`,
   `InvoiceDomainModelTest`, `InvoiceIngestionServiceTest`, `InvoicePersistenceIntegrationTest`
   (dos filas por documento, detalle de agua, checks y unicidad), `InvoiceProcessingIntegrationTest`
@@ -1974,6 +1980,7 @@ de Loops anteriores que no están en este repositorio no se enlazan desde aquí.
 
 | Fecha | Cambio |
 |---|---|
+| 2027-01-01 | Development Backend (HIST-043): `AqualiaBillParser` detecta rótulos de cabecera combinados por texto normalizado y reconstruye las columnas faltantes de `base`, `iva` y `total` a partir de los valores numéricos de cada sección (agua y basura), manteniendo el formato separado y el fallo `NOT_AQUALIA_INVOICE` si no hay columnas determinables; pruebas de regresión, caso negativo y fixture anonimizado con cabecera combinada; README actualizado sin cambios de API, modelo, migraciones ni dependencias |
 | 2026-12-31 | Development Backend (HIST-041, tanda 3): procesador `AQUALIA_WATER_BILL` con `AqualiaBillParser` y `InvoicePdfTextSupport` compartido con Iberdrola, modelos `WaterInvoiceDetail`/`InvoiceDocument`/`InvoiceDraft`/`AqualiaInvoiceParseResult`/`AqualiaInvoiceFailureReasons`, migración `V18` (columnas y `water_invoice_detail`, checks ampliados), persistencia transaccional e idempotente de dos facturas por documento, total a pagar en la factura del agua, detalle de agua y campos fiscales en la API, filtro `documentNumber`, OpenAPI/cliente y README actualizados; sin dependencias ni variables de entorno nuevas |
 | 2026-12-31 | Development Backend (HIST-040): contraseña de procesador cifrada por filtro (`V15`, AES-256-GCM con la clave existente), entrega redactada en `MailProcessingContext`, procesador real `IBERDROLA_ELECTRICITY_BILL` con PDFBox 3.0.8/BouncyCastle 1.86 y parser Iberdrola, tablas `invoice`/`invoice_line` (`V16`), módulo `invoices` y `ADMIN` inicial (`V17`), API de consulta `GET /api/v1/invoices*`, OpenAPI/cliente, catálogos de error/auditoría, pruebas de dominio/aplicación/integración y README; sin variables de entorno nuevas |
 | 2026-12-30 | Development Backend (HIST-039, tanda 2): `MailSyncService` deriva `hasAttachments` de los adjuntos extraídos en correos nuevos y reconcilia los correos existentes sin adjuntos una vez por cuenta con `attachments_reconciled_at` (lotes keyset de 100, `getMessage` con `format=full`, actualización y alta de faltantes preservando adjuntos existentes, fallo aislado por mensaje con logs sin contenido, marca solo si se revisan todos sin fallos, reintento si falla parcialmente, conservación de la marca previa en `SUCCESS`/`PARTIAL`/`FAILED`, marca de agua y `result` sin alterar por reconciliación); pruebas unitarias, de integración API (adjunto raíz `root` en detalle, reconciliación conservando adjuntos existentes, fallo que no marca y reintenta) y README actualizado con `format=full`, cuota, reconciliación, tabla `mail_sync_state`, tests y notas de logs; sin cambios de API, OpenAPI, frontend ni configuración |

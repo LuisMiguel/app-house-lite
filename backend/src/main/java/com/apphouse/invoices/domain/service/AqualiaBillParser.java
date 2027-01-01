@@ -44,6 +44,9 @@ public class AqualiaBillParser {
     private static final Pattern USERS_IN_FRAGMENT_PATTERN = Pattern.compile(
             "(?i)usuarios\\s*:?\\s*(\\d+)");
     private static final BigDecimal ZERO = new BigDecimal("0.00");
+    private static final double COLUMN_MARGIN = 20.0;
+    private static final double COLUMN_CLUSTER_GAP = 20.0;
+    private static final double COLUMN_MATCH_TOLERANCE = 30.0;
 
     public AqualiaInvoiceParseResult parse(List<PdfTextLine> lines) {
         List<Fragment> fragments = InvoicePdfTextSupport.toFragments(lines);
@@ -698,52 +701,187 @@ public class AqualiaBillParser {
 
     private static Columns parseColumns(List<Row> rows, int headerIndex) {
         Row header = rows.get(headerIndex);
-        double m3Fac = columnX(header, f -> f.plain().startsWith("m3"));
-        double importe = columnX(header, f -> f.plain().equals("importe"));
-        double pct = columnX(header, f -> f.plain().startsWith("%"));
-        double tipo = columnX(header, f -> f.plain().startsWith("tipo"));
-        double base = columnX(header, f -> f.plain().startsWith("base"));
-        double vat = columnX(header, f -> f.plain().startsWith("importe i"));
-        double total = columnX(header, f -> f.plain().startsWith("importe t"));
-        if (Double.isNaN(total) && !Double.isNaN(vat)) {
-            // Algunos PDF fusionan "Importe I.V.A. Importe Total" en un único fragmento de
-            // cabecera; se infiere la columna total a partir de los valores de las filas.
-            total = inferRightmostColumnX(rows, headerIndex, vat);
+        Columns columns = new Columns(
+                columnX(header, f -> canonical(f).startsWith("m3")),
+                columnX(header, f -> canonical(f).equals("importe")),
+                columnX(header, f -> f.plain().startsWith("%")),
+                columnX(header, f -> f.plain().startsWith("tipo")),
+                columnX(header, f -> canonical(f).startsWith("baseimponible")),
+                columnX(header, f -> canonical(f).startsWith("importeiva")),
+                columnX(header, f -> canonical(f).startsWith("importetotal")));
+        boolean baseLabel = headerContainsLabel(header, "baseimponible");
+        boolean vatLabel = headerContainsLabel(header, "importeiva");
+        boolean totalLabel = headerContainsLabel(header, "importetotal");
+        boolean missingRight = (baseLabel && Double.isNaN(columns.base()))
+                || (vatLabel && Double.isNaN(columns.vat()))
+                || (totalLabel && Double.isNaN(columns.total()));
+        if (missingRight) {
+            // Algunos PDF fusionan rótulos de la zona derecha ("Base Imponible Importe I.V.A.
+            // Importe Total") en un único fragmento; se reconstruyen sus columnas a partir de
+            // los valores numéricos de las filas de datos de la sección.
+            columns = reconstructRightColumns(
+                    rows, headerIndex, columns, baseLabel, vatLabel, totalLabel);
         }
-        if (Double.isNaN(importe) || Double.isNaN(base) || Double.isNaN(vat)
-                || Double.isNaN(total)) {
+        if (Double.isNaN(columns.importe()) || Double.isNaN(columns.base())
+                || Double.isNaN(columns.vat()) || Double.isNaN(columns.total())) {
             throw new IllegalArgumentException("Missing concept columns");
         }
-        return new Columns(m3Fac, importe, pct, tipo, base, vat, total);
+        return columns;
     }
 
-    private static double inferRightmostColumnX(
-            List<Row> rows, int headerIndex, double vatColumnX) {
-        int page = rows.get(headerIndex).page();
+    private static String canonical(Fragment fragment) {
+        return InvoicePdfTextSupport.canonical(fragment.original());
+    }
+
+    private static boolean headerContainsLabel(Row header, String canonicalLabel) {
+        return header.fragments().stream()
+                .map(AqualiaBillParser::canonical)
+                .anyMatch(text -> text.contains(canonicalLabel));
+    }
+
+    private static Columns reconstructRightColumns(
+            List<Row> rows,
+            int headerIndex,
+            Columns columns,
+            boolean baseLabel,
+            boolean vatLabel,
+            boolean totalLabel) {
+        double leftBoundary = maxFinite(
+                columns.m3Fac(), columns.importe(), columns.pct(), columns.tipo());
+        if (Double.isNaN(leftBoundary)) {
+            return columns;
+        }
         List<Double> candidates = new ArrayList<>();
+        for (Row row : conceptDataRows(rows, headerIndex)) {
+            for (Fragment fragment : row.fragments()) {
+                if (fragment.x() > leftBoundary + COLUMN_MARGIN
+                        && InvoicePdfTextSupport.parseDecimal(fragment.original()) != null) {
+                    candidates.add(fragment.x());
+                }
+            }
+        }
+        List<Double> clusters = columnClusters(candidates);
+        boolean[] used = new boolean[clusters.size()];
+        double[] positions = {columns.base(), columns.vat(), columns.total()};
+        boolean[] labels = {baseLabel, vatLabel, totalLabel};
+        for (int i = 0; i < positions.length; i++) {
+            if (!Double.isNaN(positions[i])) {
+                int match = nearestCluster(clusters, used, positions[i]);
+                if (match >= 0) {
+                    used[match] = true;
+                }
+            }
+        }
+        for (int i = 0; i < positions.length; i++) {
+            if (!Double.isNaN(positions[i]) || !labels[i]) {
+                continue;
+            }
+            double lower = leftBoundary;
+            for (int j = i - 1; j >= 0; j--) {
+                if (!Double.isNaN(positions[j])) {
+                    lower = positions[j];
+                    break;
+                }
+            }
+            double upper = Double.MAX_VALUE;
+            for (int j = i + 1; j < positions.length; j++) {
+                if (!Double.isNaN(positions[j])) {
+                    upper = positions[j];
+                    break;
+                }
+            }
+            for (int c = 0; c < clusters.size(); c++) {
+                double x = clusters.get(c);
+                if (!used[c] && x > lower && x < upper) {
+                    positions[i] = x;
+                    used[c] = true;
+                    break;
+                }
+            }
+        }
+        return new Columns(
+                columns.m3Fac(),
+                columns.importe(),
+                columns.pct(),
+                columns.tipo(),
+                positions[0],
+                positions[1],
+                positions[2]);
+    }
+
+    private static List<Row> conceptDataRows(List<Row> rows, int headerIndex) {
+        int page = rows.get(headerIndex).page();
+        List<Row> dataRows = new ArrayList<>();
         for (int i = headerIndex + 1; i < rows.size(); i++) {
             Row row = rows.get(i);
             if (row.page() != page) {
                 break;
             }
             String lower = row.lowerText();
-            if (lower.contains("factura no") || lower.contains("total a pagar")
-                    || (lower.contains("conceptos facturados")
-                            && lower.contains("base imponible"))) {
+            if ((lower.contains("conceptos facturados") && lower.contains("base imponible"))
+                    || lower.contains("factura no")
+                    || lower.contains("total a pagar")) {
                 break;
             }
-            for (Fragment fragment : row.fragments()) {
-                if (fragment.x() > vatColumnX + 10.0
-                        && InvoicePdfTextSupport.parseDecimal(fragment.original()) != null) {
-                    candidates.add(fragment.x());
-                }
+            dataRows.add(row);
+        }
+        return dataRows;
+    }
+
+    private static List<Double> columnClusters(List<Double> candidates) {
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+        List<Double> sorted = new ArrayList<>(candidates);
+        sorted.sort(Double::compare);
+        List<Double> clusters = new ArrayList<>();
+        List<Double> current = new ArrayList<>();
+        for (double x : sorted) {
+            if (!current.isEmpty()
+                    && x - current.get(current.size() - 1) > COLUMN_CLUSTER_GAP) {
+                clusters.add(median(current));
+                current = new ArrayList<>();
+            }
+            current.add(x);
+        }
+        clusters.add(median(current));
+        return clusters;
+    }
+
+    private static double median(List<Double> values) {
+        List<Double> sorted = new ArrayList<>(values);
+        sorted.sort(Double::compare);
+        int middle = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) {
+            return sorted.get(middle);
+        }
+        return (sorted.get(middle - 1) + sorted.get(middle)) / 2.0;
+    }
+
+    private static int nearestCluster(List<Double> clusters, boolean[] used, double target) {
+        int best = -1;
+        double bestDistance = COLUMN_MATCH_TOLERANCE;
+        for (int i = 0; i < clusters.size(); i++) {
+            if (used[i]) {
+                continue;
+            }
+            double distance = Math.abs(clusters.get(i) - target);
+            if (distance <= bestDistance) {
+                bestDistance = distance;
+                best = i;
             }
         }
-        if (candidates.isEmpty()) {
-            return Double.NaN;
+        return best;
+    }
+
+    private static double maxFinite(double... values) {
+        double max = Double.NaN;
+        for (double value : values) {
+            if (!Double.isNaN(value) && (Double.isNaN(max) || value > max)) {
+                max = value;
+            }
         }
-        candidates.sort(Double::compare);
-        return candidates.get(candidates.size() / 2);
+        return max;
     }
 
     private static double columnX(Row header, java.util.function.Predicate<Fragment> predicate) {
