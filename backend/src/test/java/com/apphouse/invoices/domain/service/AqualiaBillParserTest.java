@@ -252,6 +252,43 @@ class AqualiaBillParserTest {
     }
 
     @Test
+    void handlesLongTokenizedActivityUpToMaximumLengthWithUsersSuffix() {
+        String words = "A ".repeat(125);
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: " + words + "USUARIOS: 9");
+
+        InvoiceDocument document = parser.parse(lines).document();
+
+        WaterInvoiceDetail detail = document.invoices().get(0).waterDetail();
+        assertThat(detail.mainActivity()).isEqualTo(words.trim());
+        assertThat(detail.mainActivity()).hasSize(249);
+        assertThat(detail.users()).isEqualTo(9);
+    }
+
+    @Test
+    void usesLastUsersSuffixAndRequiresWhitespaceBeforeKeyword() {
+        List<PdfTextLine> lines = replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS ANTIGUOS   USUARIOS: 4");
+
+        WaterInvoiceDetail detail = parser.parse(lines).document().invoices().get(0).waterDetail();
+
+        assertThat(detail.mainActivity()).isEqualTo("DOMESTICA USUARIOS ANTIGUOS");
+        assertThat(detail.users()).isEqualTo(4);
+
+        List<PdfTextLine> gluedLines = withFragment(replaceText(baseLines(),
+                "ACTIVIDAD PPAL.: DOMESTICA USUARIOS: 1",
+                "ACTIVIDAD PPAL.: DOMESTICAusuarios: 6"), 1, 300, 400, "USUARIOS 6");
+
+        WaterInvoiceDetail gluedDetail = parser.parse(gluedLines).document()
+                .invoices().get(0).waterDetail();
+
+        assertThat(gluedDetail.mainActivity()).isEqualTo("DOMESTICAusuarios: 6");
+        assertThat(gluedDetail.users()).isEqualTo(6);
+    }
+
+    @Test
     void returnsPdfTextUnavailableWhenThereAreNoUsefulLines() {
         assertThat(parser.parse(null).failureReason())
                 .isEqualTo(AqualiaInvoiceFailureReasons.PDF_TEXT_UNAVAILABLE);

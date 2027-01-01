@@ -44,7 +44,7 @@ public class AqualiaBillParser {
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
                     | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern USERS_SUFFIX_PATTERN = Pattern.compile(
-            "^(\\S*+(?:\\s++\\S++)*)\\s++usuarios\\s*+(?::\\s*+)?(\\d+)\\s*+$",
+            "(?<=\\s)usuarios\\s*+(?::\\s*+)?(\\d+)\\s*+\\z",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
                     | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern USERS_IN_FRAGMENT_PATTERN = Pattern.compile(
@@ -160,11 +160,11 @@ public class AqualiaBillParser {
         String mainActivity = activityRaw;
         Integer users = InvoicePdfTextSupport.parseInteger(rowValue(rows, "usuarios", null));
         if (activityRaw != null) {
-            Matcher usersMatcher = USERS_SUFFIX_PATTERN.matcher(activityRaw);
-            if (usersMatcher.matches()) {
-                mainActivity = InvoicePdfTextSupport.collapseSpaces(usersMatcher.group(1));
+            UsersSuffix usersSuffix = matchUsersSuffix(activityRaw);
+            if (usersSuffix != null) {
+                mainActivity = usersSuffix.activity();
                 if (users == null) {
-                    users = Integer.valueOf(usersMatcher.group(2));
+                    users = Integer.valueOf(usersSuffix.users());
                 }
             }
         }
@@ -1145,11 +1145,24 @@ public class AqualiaBillParser {
         return null;
     }
 
+    private static UsersSuffix matchUsersSuffix(String value) {
+        Matcher matcher = USERS_SUFFIX_PATTERN.matcher(value);
+        if (matcher.find()) {
+            return new UsersSuffix(
+                    InvoicePdfTextSupport.collapseSpaces(value.substring(0, matcher.start())),
+                    matcher.group(1));
+        }
+        return null;
+    }
+
     private static String required(String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("Missing required field");
         }
         return value;
+    }
+
+    private record UsersSuffix(String activity, String users) {
     }
 
     private record IssuerInfo(String name, String taxId, Fragment fragment) {
