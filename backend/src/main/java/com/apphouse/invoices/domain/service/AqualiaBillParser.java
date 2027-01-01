@@ -36,13 +36,21 @@ public class AqualiaBillParser {
 
     private static final Pattern CIF_PATTERN = Pattern.compile("\\b([A-Z]\\d{7}[A-Z0-9])\\b");
     private static final Pattern INVOICE_NUMBER_PATTERN = Pattern.compile(
-            "(?i)factura\\s+n\\s*[º°o.]+\\s*:?\\s*([A-Za-z0-9/-]+)");
+            "factura\\s+n\\s*+[º°o.]++\\s*+(?::\\s*+)?([A-Za-z0-9/-]+)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                    | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern CONTRACT_NUMBER_PATTERN = Pattern.compile(
-            "(?i)\\bn\\s*[º°o.]+\\s*:?\\s*(.+)$");
+            "\\bn\\s*+[º°o.]++\\s*+(?::\\s*+)?(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                    | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern USERS_SUFFIX_PATTERN = Pattern.compile(
-            "(?i)^(.*?)\\s+usuarios\\s*:?\\s*(\\d+)\\s*$");
+            "^(\\S*+(?:\\s++\\S++)*)\\s++usuarios\\s*+(?::\\s*+)?(\\d+)\\s*+$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                    | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern USERS_IN_FRAGMENT_PATTERN = Pattern.compile(
-            "(?i)usuarios\\s*:?\\s*(\\d+)");
+            "usuarios\\s*+(?::\\s*+)?(\\d+)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                    | Pattern.UNICODE_CHARACTER_CLASS);
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private static final double COLUMN_MARGIN = 20.0;
     private static final double COLUMN_CLUSTER_GAP = 20.0;
@@ -900,11 +908,23 @@ public class AqualiaBillParser {
         }
         String taxId = matcher.group(1);
         String name = InvoicePdfTextSupport.collapseSpaces(
-                original.substring(0, matcher.start()).replaceAll("[,:;]+$", ""));
+                stripTrailingPunctuation(original.substring(0, matcher.start())));
         if (name == null || name.isBlank()) {
             return null;
         }
         return new IssuerInfo(name, taxId, fragment);
+    }
+
+    private static String stripTrailingPunctuation(String value) {
+        int end = value.length();
+        while (end > 0) {
+            char current = value.charAt(end - 1);
+            if (current != ',' && current != ':' && current != ';') {
+                break;
+            }
+            end--;
+        }
+        return value.substring(0, end);
     }
 
     private static List<NumberOccurrence> findInvoiceNumberOccurrences(List<Fragment> fragments) {

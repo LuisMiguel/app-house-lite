@@ -30,14 +30,15 @@ public final class InvoicePdfTextSupport {
 
     public static final Pattern MONEY_IN_TEXT = Pattern.compile(
             "(-?\\s*\\d{1,3}(?:\\.\\d{3})*,\\d{1,2}|-?\\s*\\d+,\\d{1,2})\\s*(?:€|EUR\\b)",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     public static final Pattern MONEY_FRAGMENT = Pattern.compile(
             "^-?\\s*\\d{1,3}(?:\\.\\d{3})*,\\d{1,2}\\s*(?:€|EUR)?$",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     public static final Pattern NUMBER = Pattern.compile("-?\\d+(?:[.,]\\d+)?");
     public static final Pattern QUANTITY_UNIT = Pattern.compile(
             "(\\d+(?:[.,]\\d+)?)\\s*(kWh|kW|meses|mes|días|dias|día|dia)\\b",
-            Pattern.CASE_INSENSITIVE);
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE
+                    | Pattern.UNICODE_CHARACTER_CLASS);
     public static final Pattern UNIT_PRICE = Pattern.compile(
             "(\\d{1,3}(?:\\.\\d{3})*,\\d+|\\d+,\\d+)\\s*€\\s*/");
     public static final Pattern PERCENT = Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*%");
